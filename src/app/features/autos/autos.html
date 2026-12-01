@@ -58,6 +58,12 @@
     </label>
 
     <label>
+      Periodicidade
+      <select [(ngModel)]="filters.periodicity" (ngModelChange)="applyFilters()">
+        <option value="">Todas</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option>
+      </select>
+    </label>
+    <label>
       Período desde
       <input type="date" [(ngModel)]="filters.periodStart" (ngModelChange)="applyFilters()" />
     </label>
@@ -124,7 +130,7 @@
               <span class="material-symbols-rounded" aria-hidden="true">
                 {{ auto.type === 'automatic' ? 'autorenew' : 'person' }}
               </span>
-              {{ typeLabel(auto.type) }}
+              {{ typeLabel(auto.type) }} · {{ periodicityLabel(auto.periodicity) }}
             </span>
           </div>
         </div>
@@ -273,10 +279,18 @@
             [disabled]="isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || isCreating"
             (ngModelChange)="onGenerateProviderChanged()"
           >
-            <option *ngFor="let option of providerOptions" [value]="option.id">{{ option.label }}</option>
+            <option *ngFor="let option of generationProviderOptions" [value]="option.id">{{ option.label }}</option>
           </select>
         </label>
 
+        <label>
+          Periodicidade
+          <select [(ngModel)]="generateForm.periodicity" (ngModelChange)="onGenerateFormChanged()"
+            [disabled]="generateForm.provider === 'vodafone' || isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || isCreating">
+            <option *ngIf="generateForm.provider !== 'vodafone'" value="weekly">Semanal</option>
+            <option value="monthly">Mensal</option>
+          </select>
+        </label>
         <label>
           Data inicial
           <input
@@ -298,8 +312,11 @@
         </label>
       </div>
 
+      <p class="feedback" *ngIf="isLoadingAutoProfiles">A carregar perfis financeiros...</p>
+      <p class="feedback" role="alert" *ngIf="autoProfilesError">{{ autoProfilesError }}</p>
+      <p class="feedback" *ngIf="generateForm.provider === 'vodafone'">O período Vodafone é determinado pela Data de Ativação do contrato. Apenas Autos mensais; comissão fixa por contrato, sem chargebacks.</p>
       <app-auto-generation-filters
-        *ngIf="!hasCurrentPreview"
+        *ngIf="!hasCurrentPreview && generationProviderOptions.length && !isLoadingAutoProfiles"
         [provider]="generateForm.provider"
         [appliedFilters]="generationFilters"
         [disabled]="isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || isCreating"
@@ -307,6 +324,7 @@
       />
 
       <ng-container *ngIf="preview as currentPreview">
+        <p class="feedback">Periodicidade: {{ periodicityLabel(currentPreview.periodicity) }}</p>
         <div class="preview-summary">
           <div><span>Contratos</span><strong>{{ currentPreview.contractsCount }}</strong></div>
           <div><span>A pagar</span><strong>{{ formatCurrency(currentPreview.totalPositive) }}</strong></div>
@@ -331,10 +349,16 @@
 
         <div class="preview-movement-summary">
           <div><span>Pagamentos</span><strong>{{ currentPreview.paymentCount }}</strong></div>
-          <div><span>Retornos</span><strong>{{ currentPreview.refundCount }}</strong></div>
+          <div *ngIf="currentPreview.provider !== 'vodafone'"><span>Retornos</span><strong>{{ currentPreview.refundCount }}</strong></div>
           <div><span>Sem movimento</span><strong>{{ currentPreview.zeroCount }}</strong></div>
           <div><span>Avisos</span><strong>{{ currentPreview.warningCount }}</strong></div>
         </div>
+
+        <app-auto-chargeback-summary
+          *ngIf="hasChargebackInformation(currentPreview)"
+          [info]="currentPreview"
+          style="margin-top: 12px"
+        />
 
         <div class="diagnostics" *ngIf="currentPreview.diagnostics?.length">
           <strong>Diagnóstico</strong>
@@ -345,6 +369,7 @@
           <div class="preview-items-header">
             <div>
               <strong>Contratos do preview</strong>
+              <span *ngIf="currentPreview.provider !== 'vodafone'">Consulte o período e a origem do chargeback no ícone de informação de cada movimento.</span>
               <span>{{ previewLoadedCount }} de {{ previewViewTotalCount }} resultados carregados</span>
             </div>
           </div>
@@ -385,7 +410,7 @@
 
           <div class="selection-financial" *ngIf="previewFinancialSummaryReliable; else previewFinancialUnavailable">
             <span>Pagamentos <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.paymentCount : previewSelectionSummary.paymentCount }}</strong></span>
-            <span>Reembolsos <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.refundCount : previewSelectionSummary.refundCount }}</strong></span>
+            <span *ngIf="currentPreview.provider !== 'vodafone'">Reembolsos <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.refundCount : previewSelectionSummary.refundCount }}</strong></span>
             <span>Sem movimento <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.zeroCount : previewSelectionSummary.zeroCount }}</strong></span>
             <span>A pagar <strong>{{ formatCurrency(previewSelectedCount === previewTotalCount ? currentPreview.totalPositive : previewSelectionSummary.totalPositive) }}</strong></span>
             <span>A devolver <strong>{{ formatCurrency(previewSelectedCount === previewTotalCount ? currentPreview.totalNegative : previewSelectionSummary.totalNegative) }}</strong></span>
@@ -447,7 +472,7 @@
       <button
         type="button"
         class="secondary-button"
-        [disabled]="isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || isCreating"
+        [disabled]="isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || isCreating || isLoadingAutoProfiles || !generationProviderOptions.length"
         [title]="hasCurrentPreview ? 'Descartar esta Preview e configurar uma nova.' : 'Pré-visualizar o período selecionado'"
         (click)="hasCurrentPreview ? startNewPreview() : previewAuto()"
       >
@@ -455,7 +480,7 @@
         {{ isPreviewing ? 'A pré-visualizar...' : (hasCurrentPreview ? 'Nova Preview' : 'Pré-visualizar') }}
       </button>
 
-      <button *ngIf="preview" type="button" class="primary-button" [disabled]="isCreating || isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || !hasCurrentPreview || previewSelectedCount === 0" (click)="createAuto()">
+      <button *ngIf="preview" type="button" class="primary-button" [disabled]="isCreating || isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || !hasCurrentPreview || !canCreatePreviewAuto || previewSelectedCount === 0" (click)="createAuto()">
         <span class="spinner small" *ngIf="isCreating"></span>
         {{ isCreating ? 'A criar...' : 'Criar Auto' }}
       </button>
@@ -487,7 +512,7 @@
 
     <footer class="modal-footer">
       <button type="button" class="secondary-button" [disabled]="isCreating" (click)="cancelCreateAuto()">Cancelar</button>
-      <button type="button" class="primary-button" [disabled]="isCreating || previewSelectedCount === 0" (click)="confirmCreateAuto()">
+      <button type="button" class="primary-button" [disabled]="isCreating || !canCreatePreviewAuto || previewSelectedCount === 0" (click)="confirmCreateAuto()">
         <span class="spinner small" *ngIf="isCreating"></span>
         {{ isCreating ? 'A criar...' : 'Criar Auto' }}
       </button>

@@ -939,7 +939,7 @@
     border-radius: 14px;
   }
 
-  .team-row:last-of-type {
+  .team-row:not(:has(~ .team-row)) {
     margin-bottom: 0;
   }
 
@@ -985,4 +985,50 @@
   .team-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* Independent statement link; the remainder of the row still opens the team. */
+.team-row { position: relative; }
+.team-detail-link {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+
+  &::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+  &:focus-visible { outline: none; }
+  &:focus-visible::after { outline: 2px solid var(--app-accent); outline-offset: -2px; }
+}
+.wallet-action-heading, .wallet-action-cell { text-align: center; }
+.wallet-statement-link {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  color: var(--app-accent-strong);
+  background: var(--app-surface);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+
+  .material-symbols-rounded { font-size: 18px; }
+  &:hover { background: var(--app-accent-soft); border-color: var(--app-accent); }
+  &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+}
+@media (min-width: 701px) {
+  .table-header.with-wallet-action, .team-row.with-wallet-action {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) 64px 86px minmax(134px, auto);
+    gap: clamp(8px, 1.3vw, 24px);
+  }
+  .team-row.with-wallet-action .role-cell { min-width: 0; overflow-wrap: anywhere; }
+}
+@media (max-width: 700px) {
+  .wallet-action-cell { display: flex; align-items: center; justify-content: flex-start; }
 }

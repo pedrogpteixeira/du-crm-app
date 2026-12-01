@@ -1,22 +1,165 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-
+import { ChangeDetectorRef, createEnvironmentInjector, runInInjectionContext } from '@angular/core';
+import { FormBuilder } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { EMPTY, of, throwError } from 'rxjs';
+import { Auth } from '../../../core/services/auth';
+import { SocketService } from '../../../core/services/socket';
+import { Team, TeamService } from '../../../core/services/team';
+import { UserService } from '../../../core/services/user';
+import { ToastService } from '../../../core/services/toast';
+import { BulkTeamCommissionRequest, CreateTeamCommissionRequest, TeamCommission, TeamCommissionField, TeamCommissionProfile, TeamCommissionService, UpdateTeamCommissionRequest } from '../../../core/services/team-commission';
 import { TeamDetail } from './team-detail';
 
-describe('TeamDetail', () => {
-  let component: TeamDetail;
-  let fixture: ComponentFixture<TeamDetail>;
+// Synthetic fixtures verify the frontend's behavior, not the production tariff values.
+const fields: TeamCommissionField[] = ['electricityCommission', 'electricityPowerCommissions', 'gasCommission', 'directDebitCommission', 'electronicInvoiceCommission', 'SVACommission', 'PELCommission', 'PGICommission', 'MGICommission', 'PELPlusCommission'];
+const providers = ['repsol', 'galp-power-gas', 'galp-solar', 'edp', 'edp-solar', 'iberdrola', 'iberdrola-solar', 'wallbox', 'yes-energy', 'meo-energias', 'portulogos', 'portulogos-b2b', 'ezu-b2b', 'nossa-energia-b2b', 'audax-b2b', 'plenitude-b2b', 'endesa-b2b', 'vodafone'];
+const makeProfile = (provider: string, overrides: Partial<TeamCommissionProfile> = {}): TeamCommissionProfile => ({
+  companyId: provider === 'edp' ? 'cmp_ijGIgzDUrA' : `fixture_${provider}`,
+  provider, name: provider === 'edp' ? 'EDP' : provider === 'edp-solar' ? 'EDP Solar' : provider,
+  catalogName: provider === 'edp' ? 'EDP Power & Gas' : null, companyExists: true, companyActive: true,
+  contractSegments: ['business'], availableSegments: ['residential', 'business', 'condominium'], segmentMode: 'enum',
+  suggestedFields: ['electricityCommission'], additionalFields: fields.filter(field => field !== 'electricityCommission'),
+  electricityLabel: provider.includes('solar') ? 'Comissão Solar' : 'Comissão de Luz', autosSupported: false, financialRulesPending: false,
+  ...overrides,
+});
+const makeTeam = (id: string, active = true): Team => ({ id, name: id, role: 'DU', positionList: [], active });
+const makeCommission = (companyId: string, overrides: Partial<TeamCommission> = {}): TeamCommission => ({
+  id: 'tc_fixture', teamId: 'tea_one', companyId, segment: 'business', active: true,
+  electricityCommission: 30, electricityPowerCommissions: [], gasCommission: 0, directDebitCommission: 0,
+  electronicInvoiceCommission: 0, SVACommission: 0, PELCommission: 0, PELPlusCommission: 0, PGICommission: 0, MGICommission: 0, ...overrides,
+});
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [TeamDetail],
-    }).compileComponents();
+function withComponent(test: (component: TeamDetail, state: {
+  created: CreateTeamCommissionRequest[]; updates: UpdateTeamCommissionRequest[]; deleted: string[];
+  bulk: BulkTeamCommissionRequest[]; coverageReads: string[]; authorized: boolean; bulkFails: boolean;
+}) => void): void {
+  const state = { created: [] as CreateTeamCommissionRequest[], updates: [] as UpdateTeamCommissionRequest[], deleted: [] as string[], bulk: [] as BulkTeamCommissionRequest[], coverageReads: [] as string[], authorized: true, bulkFails: false };
+  const teams = [makeTeam('tea_one'), makeTeam('tea_two'), makeTeam('tea_inactive', false)];
+  const profiles = providers.map(provider => makeProfile(provider));
+  const service = {
+    getProfiles: () => of(profiles), getByTeamId: () => of([]),
+    getCoverage: (teamId: string) => { state.coverageReads.push(teamId); return of({ teamId, teamActive: true, entries: [], outOfProfile: [], summary: { total: 0, active: 0, inactive: 0, missing: 0 } }); },
+    getById: () => of(makeCommission(profiles[0].companyId)),
+    create: (body: CreateTeamCommissionRequest) => { state.created.push(body); return of(makeCommission(body.companyId, body)); },
+    update: (_id: string, body: UpdateTeamCommissionRequest) => { state.updates.push(body); return of(makeCommission(profiles[0].companyId, body)); },
+    delete: (id: string) => { state.deleted.push(id); return of(undefined); },
+    bulkAllTeams: (body: BulkTeamCommissionRequest) => {
+      state.bulk.push(body);
+      return state.bulkFails ? throwError(() => ({ error: { message: 'Falha simulada' } })) : of({ message: 'OK', companyId: body.companyId, segment: body.segment, totalTeams: body.teamIds?.length ?? 0, created: 1, updated: 0, skipped: 0, overwriteExisting: body.overwriteExisting ?? false });
+    },
+  };
+  const injector = createEnvironmentInjector([
+    { provide: ActivatedRoute, useValue: { paramMap: EMPTY } }, { provide: Router, useValue: {} },
+    { provide: TeamService, useValue: { teamsState$: EMPTY, getTeamsSnapshot: () => teams, ensureTeamsLoaded: () => of(teams) } },
+    { provide: UserService, useValue: {} }, { provide: SocketService, useValue: { listenTeamMembershipChanged: () => EMPTY, listenUsersChanged: () => EMPTY } },
+    { provide: TeamCommissionService, useValue: service }, { provide: FormBuilder, useValue: new FormBuilder() },
+    { provide: Auth, useValue: { roleIncludes: (role: string) => state.authorized && role === 'Super Admin' } },
+    { provide: ChangeDetectorRef, useValue: { detectChanges: () => {}, markForCheck: () => {} } },
+    { provide: ToastService, useValue: { error: () => {}, success: () => {} } },
+  ], null!);
+  try {
+    const component = runInInjectionContext(injector, () => new TeamDetail());
+    component.ngOnInit();
+    component.teamId = 'tea_one';
+    component.team = teams[0];
+    component.toggleCommissions();
+    test(component, state);
+  } finally { injector.destroy(); }
+}
 
-    fixture = TestBed.createComponent(TeamDetail);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
-  });
+function selectConfiguration(component: TeamDetail, profile: TeamCommissionProfile): void {
+  component.commissionForm.controls.companyId.setValue(profile.companyId);
+  component.commissionForm.controls.segment.setValue('business');
+}
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
+function withConfirm(answer: boolean, test: () => void): void {
+  const original = window.confirm;
+  try { window.confirm = () => answer; test(); } finally { window.confirm = original; }
+}
+
+describe('TeamDetail — TeamCommissions', () => {
+  it('creates with companyId and numeric fields for all 18 synthetic provider profiles', () => withComponent((c, s) => {
+    for (const profile of c.commissionProfiles) {
+      c.openCreateCommissionModal(); selectConfiguration(c, profile);
+      c.commissionForm.controls.electricityCommission.setValue(42); c.saveCommission();
+    }
+    expect(s.created.length).toBe(18);
+    expect(s.created.map(item => item.companyId).sort()).toEqual(c.commissionProfiles.map(item => item.companyId).sort());
+    expect(s.created.every(item => item.electricityCommission === 42 && item.gasCommission === 0 && item.electricityPowerCommissions.length === 0)).toBe(true);
+  }));
+  it('uses EDP profile names, separates solar, respects segment modes and resets data on company change', () => withComponent(c => {
+    const edp = c.commissionProfiles.find(p => p.provider === 'edp')!;
+    const solar = c.commissionProfiles.find(p => p.provider === 'edp-solar')!;
+    c.openCreateCommissionModal(); selectConfiguration(c, edp);
+    expect(c.getCompanyName(edp.companyId)).toBe('EDP');
+    expect(c.getCompanyName(solar.companyId)).toBe('EDP Solar');
+    expect(c.selectableCommissionSegments).toEqual(['business']);
+    c.toggleAdvancedSegments(); expect(c.selectableCommissionSegments.length).toBe(3);
+    c.commissionForm.controls.segment.setValue('residential');
+    c.commissionForm.controls.PELCommission.setValue(9);
+    c.commissionForm.controls.companyId.setValue(solar.companyId);
+    expect(c.commissionForm.controls.segment.value).toBe(null);
+    expect(c.commissionForm.controls.PELCommission.value).toBe(0);
+    expect(c.commissionFieldLabel('electricityCommission')).toBe('Comissão Solar');
+  }));
+  it('includes unknown and inactive catalog profiles, but excludes nonexistent companies', () => withComponent(c => {
+    c.commissionProfiles.push(makeProfile('unknown', { companyActive: false }), makeProfile('missing', { companyExists: false }));
+    expect(c.selectableCommissionProfiles.some(p => p.provider === 'unknown')).toBe(true);
+    expect(c.selectableCommissionProfiles.some(p => p.provider === 'missing')).toBe(false);
+  }));
+  it('locks identity and sends only changed amounts without clearing historical fields', () => withComponent((c, s) => {
+    const existing = makeCommission(c.commissionProfiles[0].companyId, { segment: 'residential', PGICommission: 14, electricityPowerCommissions: [{ powerKva: 6.9, commission: 25 }] });
+    c.teamCommissions = [existing]; c.openEditCommissionModal(existing);
+    expect(c.commissionForm.controls.companyId.disabled).toBe(true);
+    expect(c.commissionForm.controls.segment.disabled).toBe(true);
+    expect(c.commissionForm.controls.PGICommission.value).toBe(14);
+    c.commissionForm.controls.gasCommission.setValue(18); c.saveCommission();
+    expect(s.updates).toEqual([{ gasCommission: 18 }]);
+    expect(s.coverageReads.length).toBe(2);
+  }));
+  it('rejects duplicate identity and duplicate power after two-decimal normalization', () => withComponent((c, s) => {
+    const profile = c.commissionProfiles[0];
+    c.teamCommissions = [makeCommission(profile.companyId)];
+    c.openCreateCommissionModal(); selectConfiguration(c, profile); c.saveCommission();
+    expect(s.created.length).toBe(0); expect(c.commissionFormError.includes('Já existe')).toBe(true);
+    c.teamCommissions = []; c.addPowerCommission(); c.addPowerCommission();
+    c.powerCommissions.at(0).patchValue({ powerKva: 6.901, commission: 3 });
+    c.powerCommissions.at(1).patchValue({ powerKva: 6.90, commission: 3 });
+    c.saveCommission(); expect(s.created.length).toBe(0); expect(c.commissionFormError.includes('potência')).toBe(true);
+  }));
+  it('prefills a missing coverage configuration and prevents creation of an existing one', () => withComponent(c => {
+    const profile = c.commissionProfiles[0]; c.openCoverageCreate(profile.companyId, 'business');
+    expect(c.commissionForm.controls.companyId.value).toBe(profile.companyId);
+    expect(c.commissionForm.controls.segment.value).toBe('business'); c.closeCommissionModal();
+    c.teamCommissions = [makeCommission(profile.companyId, { active: false })];
+    expect(c.canCreateCoverageCommission(profile.companyId, 'business')).toBe(false);
+    c.openCoverageCommission('tc_fixture'); expect(c.editingCommission?.id).toBe('tc_fixture');
+  }));
+  it('refreshes coverage after activation, deactivation and confirmed deletion', () => withComponent((c, s) => {
+    const item = makeCommission(c.commissionProfiles[0].companyId); c.teamCommissions = [item];
+    c.toggleCommissionActive(item); c.toggleCommissionActive({ ...item, active: false });
+    expect(s.updates).toEqual([{ active: false }, { active: true }]);
+    withConfirm(false, () => c.deleteCommission(item)); expect(s.deleted.length).toBe(0);
+    withConfirm(true, () => c.deleteCommission(item)); expect(s.deleted).toEqual(['tc_fixture']); expect(s.coverageReads.length).toBe(4);
+  }));
+  it('bulk requires explicit active teams, defaults to non-overwrite and preserves the result', () => withComponent((c, s) => {
+    c.openBulkCommissionModal(); selectConfiguration(c, c.commissionProfiles[0]); c.saveCommission();
+    expect(s.bulk.length).toBe(0); c.toggleAllCommissionTeams(true);
+    expect(c.selectedCommissionTeamIds.sort()).toEqual(['tea_one', 'tea_two']);
+    c.saveCommission(); expect(s.bulk.length).toBe(1); expect(s.bulk[0].overwriteExisting).toBe(false);
+    expect(s.bulk[0].teamIds?.sort()).toEqual(['tea_one', 'tea_two']); expect(c.bulkCommissionResult?.totalTeams).toBe(2);
+    c.saveCommission(); expect(s.bulk.length).toBe(1);
+  }));
+  it('requires confirmation for overwrites and never retries a failed batch automatically', () => withComponent((c, s) => {
+    c.openBulkCommissionModal(); selectConfiguration(c, c.commissionProfiles[0]); c.toggleCommissionTeam('tea_two', true);
+    c.setBulkOverwriteExisting(true); expect(c.showAdditionalCommissionFields).toBe(true);
+    withConfirm(false, () => c.saveCommission()); expect(s.bulk.length).toBe(0);
+    s.bulkFails = true; withConfirm(true, () => c.saveCommission()); expect(s.bulk.length).toBe(1);
+    expect(s.bulk[0].overwriteExisting).toBe(true); expect(s.bulk[0].teamIds).toEqual(['tea_two']);
+    expect(c.commissionFormError.includes('parcialmente')).toBe(true);
+  }));
+  it('blocks commission management when the current role is not Super Admin', () => withComponent((c, s) => {
+    s.authorized = false; c.openCreateCommissionModal(); c.openBulkCommissionModal();
+    expect(c.showCommissionModal).toBe(false); c.saveCommission(); expect(s.created.length + s.bulk.length).toBe(0);
+  }));
 });

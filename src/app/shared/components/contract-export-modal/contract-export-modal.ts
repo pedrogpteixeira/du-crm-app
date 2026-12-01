@@ -1,8 +1,12 @@
+import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { distinctUntilChanged, finalize, map, skip } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Auth } from '../../../core/services/auth';
+import { commissionSessionKey } from '../../../core/utils/vodafone-commercial-commission';
 
 import { ContractExportService } from '../../../core/services/contract-export';
 import { ToastService } from '../../../core/services/toast';
@@ -38,6 +42,8 @@ export class ContractExportModalComponent implements OnInit {
 
   private readonly exportService = inject(ContractExportService);
   private readonly toast = inject(ToastService);
+  private readonly auth = inject(Auth);
+  private readonly destroyRef = inject(DestroyRef);
 
   fields: ContractExportField[] = [];
   selectedFieldKeys = new Set<string>();
@@ -50,6 +56,14 @@ export class ContractExportModalComponent implements OnInit {
   exportError = '';
 
   ngOnInit(): void {
+    if (this.provider === 'vodafone') {
+      this.auth.currentUser$.pipe(map(commissionSessionKey), distinctUntilChanged(), skip(1), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => {
+          this.fields = [];
+          this.selectedFieldKeys = new Set<string>();
+          this.close.emit();
+        });
+    }
     this.exportMode = this.resolveInitialMode();
     this.loadFields();
   }
@@ -103,10 +117,10 @@ export class ContractExportModalComponent implements OnInit {
 
     this.exportService
       .getFields(this.provider)
-      .pipe(finalize(() => (this.isLoadingFields = false)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => (this.isLoadingFields = false)))
       .subscribe({
         next: (response) => {
-          this.fields = response.fields ?? [];
+          this.fields = (response.fields ?? []).filter(field => this.provider !== 'meo-energias' || !isMeoRemovedGasField(field.key));
           this.applyInitialFieldSelection();
 
           if (!this.fields.length) {
@@ -198,7 +212,7 @@ export class ContractExportModalComponent implements OnInit {
 
     this.exportService
       .exportContracts(this.provider, payload)
-      .pipe(finalize(() => (this.isExporting = false)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => (this.isExporting = false)))
       .subscribe({
         next: (response) => {
           const fallback = `contratos-${this.provider}-${this.todayForFilename()}.xlsx`;

@@ -33,7 +33,7 @@ export const DATA_ATIVACAO_DUAL_ACTIVE_REQUIRED_MESSAGE =
   'Para colocar o contrato como Ativo, pelo menos um dos fornecimentos deve ter uma Data de Ativação.';
 
 export const DATA_ATIVACAO_DUAL_PARTIAL_REQUIRED_MESSAGE =
-  'Para colocar um contrato Luz + Gás como Parcialmente Baixa, é obrigatório preencher pelo menos a Data de Ativação do CPE ou a Data de Ativação do CUI.';
+  'Para colocar um contrato Luz + Gás como Parcialmente Baixa, é obrigatório preencher ambas as datas de ativação (CPE e CUI).';
 
 export const DATA_ATIVACAO_DUAL_CPE_REQUIRED_MESSAGE =
   'Para colocar o contrato como Ativo, indique a Data de Ativação do CPE ou a respetiva Data de Baixa.';
@@ -50,9 +50,9 @@ export function getEnergyActivationDateValidation(
   dataBaixaCUI: unknown,
 ): EnergyActivationDateValidation {
   const isActiveState = estado === 'Ativo';
-  const isPartialDualState = estado === 'Parcialmente Baixa' && tipoProduto === 'Luz + Gás';
+  const isTerminationState = estado === 'Baixa' || estado === 'Parcialmente Baixa';
 
-  if (!isActiveState && !isPartialDualState) {
+  if (!isActiveState && !isTerminationState) {
     return emptyEnergyValidation();
   }
 
@@ -61,21 +61,38 @@ export function getEnergyActivationDateValidation(
   const hasTerminationCpe = hasActivationDateValue(dataBaixaCPE);
   const hasTerminationCui = hasActivationDateValue(dataBaixaCUI);
 
-  if (isPartialDualState) {
-    const missingActiveSupply = !hasActivationCpe && !hasActivationCui;
+  // Baixa requires actual activation dates, never termination dates as substitutes.
+  // The separate Ativo branch below deliberately retains the reactivation exceptions.
+  if (isTerminationState) {
+    const isDual = tipoProduto === 'Luz + Gás';
+    const requireCpe = tipoProduto === 'Luz' || isDual;
+    const requireCui = tipoProduto === 'Gás' || isDual;
+    const missingCpe = requireCpe && !hasActivationCpe;
+    const missingCui = requireCui && !hasActivationCui;
+    let message: string | null = null;
+
+    if (missingCpe && missingCui) {
+      message = estado === 'Parcialmente Baixa'
+        ? DATA_ATIVACAO_DUAL_PARTIAL_REQUIRED_MESSAGE
+        : 'Para colocar o contrato em Baixa, é obrigatório preencher ambas as datas de ativação (CPE e CUI).';
+    } else if (missingCpe) {
+      message = `Para colocar o contrato em ${estado}, é obrigatório preencher a Data de Ativação CPE.`;
+    } else if (missingCui) {
+      message = `Para colocar o contrato em ${estado}, é obrigatório preencher a Data de Ativação CUI.`;
+    }
 
     return {
       isActiveState: false,
-      isDual: true,
-      requireCpe: false,
-      requireCui: false,
-      cpeResolved: hasActivationCpe,
-      cuiResolved: hasActivationCui,
-      missingCpe: false,
-      missingCui: false,
-      missingActiveSupply,
-      valid: !missingActiveSupply,
-      message: missingActiveSupply ? DATA_ATIVACAO_DUAL_PARTIAL_REQUIRED_MESSAGE : null,
+      isDual,
+      requireCpe,
+      requireCui,
+      cpeResolved: !requireCpe || hasActivationCpe,
+      cuiResolved: !requireCui || hasActivationCui,
+      missingCpe,
+      missingCui,
+      missingActiveSupply: false,
+      valid: !missingCpe && !missingCui,
+      message,
     };
   }
 

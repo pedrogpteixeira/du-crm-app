@@ -1,3 +1,4 @@
+import { commissionSessionKey, parseVodafoneCommission, vodafoneCommissionCreatePayload, VODAFONE_COMMISSION_ERROR } from '../../../core/utils/vodafone-commercial-commission';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
 
@@ -11,7 +12,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { EMPTY, catchError, finalize, map, of, switchMap, tap } from 'rxjs';
+import { EMPTY, catchError, distinctUntilChanged, finalize, map, of, skip, switchMap, tap } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ANTIGA_COMERCIALIZADORA_SUGGESTIONS } from '../../../core/constants/contract-energy-options';
@@ -97,6 +98,7 @@ interface VodafoneContractCreateForm {
   debitoDireto: boolean;
   iban: string;
 
+  comissaoComercial: string;
   campanha: string;
 
   antigaComercializadora: string;
@@ -263,6 +265,7 @@ export class VodafoneContractCreate implements OnInit {
     debitoDireto: false,
     iban: '',
 
+    comissaoComercial: '',
     campanha: '',
 
     antigaComercializadora: '',
@@ -275,7 +278,21 @@ export class VodafoneContractCreate implements OnInit {
     return hasInternalObservationsAccess(this.auth.getCurrentUser());
   }
 
+  get canAccessCommercialCommission(): boolean {
+    return this.auth.roleIncludes('Super Admin');
+  }
+
+  get commissionValidationError(): string | null {
+    return this.canAccessCommercialCommission && parseVodafoneCommission(this.contractForm.comissaoComercial) === undefined
+      ? VODAFONE_COMMISSION_ERROR : null;
+  }
+
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => { this.contractForm.comissaoComercial = ''; });
+    this.auth.currentUser$
+      .pipe(map(commissionSessionKey), distinctUntilChanged(), skip(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => { this.contractForm.comissaoComercial = ''; });
+
     this.loadContractLayout();
     this.applyDuplicateContractDraft();
     this.loadCampaigns();
@@ -610,6 +627,11 @@ export class VodafoneContractCreate implements OnInit {
       return;
     }
 
+    if (this.commissionValidationError) {
+      this.errorMessage = this.commissionValidationError;
+      return;
+    }
+
     const payload = this.buildContractPayload();
 
     this.submitContract(payload);
@@ -658,6 +680,7 @@ export class VodafoneContractCreate implements OnInit {
             );
         }),
 
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isCreatingContract = false;
 
@@ -994,6 +1017,10 @@ export class VodafoneContractCreate implements OnInit {
     if (this.canAccessInternalObservations) {
       this.addIfFilled(payload, 'observacoesInternas', this.buildInitialInternalObservation());
     }
+
+    Object.assign(payload, vodafoneCommissionCreatePayload(
+      this.contractForm.comissaoComercial, this.canAccessCommercialCommission,
+    ));
 
     return payload;
   }

@@ -1,0 +1,248 @@
+<section class="wallet-page" [attr.aria-busy]="state().kind === 'loading' || refreshing()">
+  @let view = state();
+  <nav class="wallet-breadcrumb" aria-label="Localização">
+    <a routerLink="/home/teams">Equipas</a>
+    <span aria-hidden="true">›</span>
+    @if (teamId()) {
+      <a [routerLink]="['/home/teams', teamId()]">{{ teamName() || 'Equipa' }}</a>
+      <span aria-hidden="true">›</span>
+    }
+    <strong aria-current="page">Conta corrente</strong>
+  </nav>
+
+  <header class="wallet-header">
+    <div class="wallet-heading">
+      <span class="wallet-icon material-symbols-rounded" aria-hidden="true">account_balance_wallet</span>
+      <div>
+        <span class="wallet-eyebrow">Histórico financeiro</span>
+        <h1>Conta corrente</h1>
+        @if (teamName()) {
+          <p>{{ teamName() }} @if (registrationNumber() != null) { · Nº {{ registrationNumber() }} }</p>
+        } @else {
+          <p>Movimentos financeiros da equipa associados à wallet.</p>
+        }
+      </div>
+    </div>
+    <div class="wallet-header-actions">
+      @if (teamId()) {
+        <a class="wallet-button" [routerLink]="['/home/teams', teamId()]">
+          <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span> Voltar à equipa
+        </a>
+      }
+      @if (teamId()) {
+        <button class="wallet-button" type="button" (click)="reload()" [attr.aria-disabled]="view.kind === 'loading' || refreshing() || (view.kind === 'error' && !view.retryable)">
+          <span class="material-symbols-rounded" aria-hidden="true">refresh</span> Atualizar
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (historicalSummary(); as summary) {
+    <section class="wallet-summary" aria-label="Resumo financeiro histórico">
+      <article class="wallet-card wallet-metric">
+        <span class="wallet-metric-icon material-symbols-rounded" aria-hidden="true">account_balance_wallet</span>
+        <div><span class="wallet-metric-label">Saldo atual da wallet</span>
+          <strong [class.wallet-positive]="summary.walletBalance > 0" [class.wallet-negative]="summary.walletBalance < 0">{{ money(summary.walletBalance) }}</strong>
+          <small>{{ view.kind === 'ready' && !refreshing() ? 'Saldo atual · independente dos filtros' : 'Último saldo consultado' }}</small></div>
+      </article>
+      <article class="wallet-card wallet-metric">
+        <span class="wallet-metric-icon wallet-credit-icon material-symbols-rounded" aria-hidden="true">south_west</span>
+        <div><span class="wallet-metric-label">Total de créditos</span>
+          <strong [class.wallet-positive]="summary.historyTotals.credits > 0">{{ money(summary.historyTotals.credits) }}</strong>
+          <small>Todo o histórico</small></div>
+      </article>
+      <article class="wallet-card wallet-metric">
+        <span class="wallet-metric-icon wallet-debit-icon material-symbols-rounded" aria-hidden="true">north_east</span>
+        <div><span class="wallet-metric-label">Total de débitos</span>
+          <strong [class.wallet-negative]="summary.historyTotals.debits > 0">{{ money(summary.historyTotals.debits) }}</strong>
+          <small>Todo o histórico</small></div>
+      </article>
+      <article class="wallet-card wallet-metric">
+        <span class="wallet-metric-icon material-symbols-rounded" aria-hidden="true">receipt_long</span>
+        <div><span class="wallet-metric-label">Número de movimentos</span>
+          <strong>{{ summary.historyTotals.count }}</strong><small>Todo o histórico</small></div>
+      </article>
+    </section>
+  }
+
+  @if (teamId()) {
+    <section class="wallet-card wallet-filters" aria-labelledby="wallet-filters-title">
+      <div class="wallet-section-heading">
+        <div><h2 id="wallet-filters-title">Filtros</h2><p>Consulte os movimentos por período, comercializadora ou tipo.</p></div>
+        <button class="wallet-button" type="button" (click)="clearFilters()" [disabled]="!hasFilters()">
+          <span class="material-symbols-rounded" aria-hidden="true">filter_alt_off</span> Limpar filtros
+        </button>
+      </div>
+      <div class="wallet-filter-grid">
+        <div class="wallet-field"><label for="wallet-from">Data inicial</label>
+          <input id="wallet-from" type="date" [value]="filters().fromDay" [attr.max]="filters().toDay || null" [attr.aria-invalid]="!!filterError()" [attr.aria-describedby]="filterError() ? 'wallet-date-error' : null" (change)="setFilter('fromDay', $any($event.target).value)" /></div>
+        <div class="wallet-field"><label for="wallet-to">Data final (inclusive)</label>
+          <input id="wallet-to" type="date" [value]="filters().toDay" [attr.min]="filters().fromDay || null" [attr.aria-invalid]="!!filterError()" [attr.aria-describedby]="filterError() ? 'wallet-date-error' : null" (change)="setFilter('toDay', $any($event.target).value)" /></div>
+        <div class="wallet-field"><label for="wallet-provider">Comercializadora</label>
+          <select id="wallet-provider" [value]="filters().provider" (change)="setFilter('provider', $any($event.target).value)">
+            <option value="">Todas</option>
+            @for (option of providerOptions(); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+          </select></div>
+        <div class="wallet-field"><label for="wallet-type">Tipo de movimento</label>
+          <select id="wallet-type" [value]="filters().type" (change)="setFilter('type', $any($event.target).value)">
+            <option value="">Todos</option>
+            @for (option of movementTypes; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+          </select></div>
+        <div class="wallet-field wallet-search"><label for="wallet-search">Pesquisar</label>
+          <div class="wallet-search-control"><span class="material-symbols-rounded" aria-hidden="true">search</span>
+            <input id="wallet-search" type="search" placeholder="Cliente, identificador ou descrição" [value]="filters().search" (input)="setFilter('search', $any($event.target).value)" />
+          </div></div>
+      </div>
+      <p class="wallet-filter-note">As datas e horas são apresentadas no fuso horário de Lisboa.</p>
+      @if (filterError()) { <p id="wallet-date-error" class="wallet-negative" role="alert">{{ filterError() }}</p> }
+    </section>
+  }
+
+  @switch (view.kind) {
+    @case ('loading') {
+      <section class="wallet-card wallet-status" role="status">
+        <span class="wallet-spinner" aria-hidden="true"></span>
+        <strong>A carregar conta corrente...</strong>
+      </section>
+    }
+    @case ('error') {
+      @if (!filterError()) {
+        <section class="wallet-card wallet-status" role="alert">
+          <span class="material-symbols-rounded wallet-error-icon" aria-hidden="true">error_outline</span>
+          <strong>{{ view.message }}</strong>
+          @if (view.retryable) { <button type="button" class="wallet-button" (click)="reload()">Tentar novamente</button> }
+        </section>
+      }
+    }
+    @case ('ready') {
+      @let statement = view.statement;
+      <details class="wallet-card wallet-reconciliation" [class.wallet-unreconciled]="statement.reconciliation.status === 'unreconciled'">
+        <summary>
+          <span class="material-symbols-rounded" aria-hidden="true">{{ statement.reconciliation.status === 'unreconciled' ? 'info' : 'verified' }}</span>
+          <span class="wallet-reconciliation-text">
+            <strong>{{ statement.reconciliation.status === 'unreconciled' ? 'Histórico não reconciliado' : 'Saldo reconciliado' }}</strong>
+            @if (statement.reconciliation.status === 'unreconciled') {
+              <small>O histórico disponível não permite reconciliar integralmente a wallet. Diferença: {{ money(statement.reconciliation.difference) }}.</small>
+            }
+          </span>
+          <span class="wallet-reconciliation-toggle">Diagnóstico <span class="material-symbols-rounded" aria-hidden="true">expand_more</span></span>
+        </summary>
+        <dl class="wallet-diagnostics">
+          <div><dt>Diferença detetada</dt><dd>{{ money(statement.reconciliation.difference) }}</dd></div>
+          <div><dt>Movimentos sem data</dt><dd>{{ statement.reconciliation.undatedCount }}</dd></div>
+          <div><dt>Registos não finalizados excluídos</dt><dd>{{ statement.reconciliation.excludedUnfinalizedCount }}</dd></div>
+          <div><dt>Pagamentos sem associação</dt><dd>{{ statement.reconciliation.orphanedPaymentCount }}</dd></div>
+        </dl>
+        <p>Indicadores do backend relativos ao histórico da wallet, independentes dos filtros. Não alteram o saldo.</p>
+      </details>
+      <section class="wallet-card wallet-ledger" aria-labelledby="wallet-ledger-title">
+        <div class="wallet-section-heading wallet-ledger-heading">
+          <div><h2 id="wallet-ledger-title">Movimentos financeiros</h2><p>{{ statement.total }} {{ statement.total === 1 ? 'movimento' : 'movimentos' }} · {{ hasFilters() ? 'Resultados filtrados' : 'Todo o histórico' }}</p></div>
+          <span class="wallet-order" role="status">@if (refreshing()) { <span class="wallet-spinner wallet-spinner-inline" aria-hidden="true"></span> A atualizar · últimos dados consultados } @else { <span class="material-symbols-rounded" aria-hidden="true">schedule</span> Mais recentes primeiro }</span>
+        </div>
+        <div class="wallet-period" aria-label="Totais do período filtrado">
+          <div class="wallet-period-heading"><strong>Totais do período</strong><small>Todos os resultados, não apenas esta página</small></div>
+          <div><span>Créditos</span><strong [class.wallet-positive]="statement.filteredTotals.credits > 0">{{ money(statement.filteredTotals.credits) }}</strong></div>
+          <div><span>Débitos</span><strong [class.wallet-negative]="statement.filteredTotals.debits > 0">{{ money(statement.filteredTotals.debits) }}</strong></div>
+          <div><span>Líquido</span><strong [class.wallet-positive]="statement.filteredTotals.net > 0" [class.wallet-negative]="statement.filteredTotals.net < 0">{{ money(statement.filteredTotals.net) }}</strong></div>
+          <div><span>Movimentos</span><strong>{{ statement.filteredTotals.count }}</strong></div>
+        </div>
+        @if (statement.items.length) {
+          <p class="wallet-scroll-hint" id="wallet-scroll-hint">Deslize horizontalmente para consultar todas as colunas.</p>
+          <div class="wallet-table-scroll" tabindex="0" role="region" aria-label="Tabela de movimentos financeiros" aria-describedby="wallet-scroll-hint">
+            <table class="wallet-table">
+              <thead><tr>
+                <th scope="col">Data e hora</th><th scope="col">Tipo de movimento</th><th scope="col">Comercializadora</th>
+                <th scope="col">Cliente / Contrato</th><th scope="col">Estado do contrato</th><th scope="col">Descrição</th>
+                <th scope="col" class="wallet-numeric">Crédito</th><th scope="col" class="wallet-numeric">Débito</th><th scope="col" class="wallet-numeric">Saldo</th><th scope="col" class="wallet-actions">Ações</th>
+              </tr></thead>
+              <tbody>
+                @for (item of statement.items; track item.id) {
+                  <tr>
+                    <td class="wallet-date" [attr.title]="item.occurredAt ? null : 'Data de movimento indisponível'">{{ date(item.occurredAt) }}</td>
+                    <td><span class="wallet-type" [class.wallet-type-payment]="item.type === 'payment'" [class.wallet-type-commission]="item.type === 'commission'" [class.wallet-type-refund]="item.type === 'chargeback' || item.type === 'partial-chargeback'">
+                      {{ movementLabel(item.type) }}</span>
+                      @if (item.chargebackProration) { <small class="wallet-secondary">Proporcional</small> }
+                    </td>
+                    <td>{{ providerLabel(item.provider) }}</td>
+                    <td class="wallet-client"><strong>{{ item.clientName || '-' }}</strong>@if (item.contractId) { <small class="wallet-secondary">{{ item.contractId }}</small> }</td>
+                    <td>{{ item.state || '-' }}</td>
+                    <td class="wallet-description" [attr.title]="item.description || null"><span>{{ item.description || '-' }}</span></td>
+                    <td class="wallet-numeric" [class.wallet-positive]="item.amount > 0">{{ item.amount >= 0 ? money(item.amount) : '-' }}</td>
+                    <td class="wallet-numeric" [class.wallet-negative]="item.amount < 0">{{ item.amount < 0 ? money(item.amount) : '-' }}</td>
+                    <td class="wallet-numeric wallet-balance" [class.wallet-positive]="item.balanceAfter !== null && item.balanceAfter > 0" [class.wallet-negative]="item.balanceAfter !== null && item.balanceAfter < 0">{{ money(item.balanceAfter) }}</td>
+                    <td class="wallet-actions">
+                      <button type="button" class="wallet-button wallet-detail-button" (click)="toggleMovement(item)"
+                        [attr.aria-expanded]="expandedMovementId() === item.id" [attr.aria-controls]="expandedMovementId() === item.id ? 'wallet-movement-' + item.id : null"
+                        [attr.aria-label]="(expandedMovementId() === item.id ? 'Ocultar detalhe: ' : 'Ver detalhe: ') + movementLabel(item.type) + ' · ' + (item.clientName || item.id)">
+                        <span class="material-symbols-rounded" aria-hidden="true">{{ expandedMovementId() === item.id ? 'expand_less' : 'info' }}</span>
+                      </button>
+                    </td>
+                  </tr>
+                  @if (expandedMovementId() === item.id) {
+                    <tr class="wallet-expanded-row">
+                      <td colspan="10">
+                        <section class="wallet-movement-detail" [id]="'wallet-movement-' + item.id" aria-label="Detalhe do movimento financeiro">
+                          <div class="wallet-section-heading">
+                            <div><h2>{{ movementLabel(item.type) }} @if (item.chargebackProration) { · Proporcional }</h2><p>{{ item.description || '-' }}</p></div>
+                            <strong class="wallet-movement-amount" [class.wallet-positive]="item.amount > 0" [class.wallet-negative]="item.amount < 0">{{ money(item.amount) }}</strong>
+                          </div>
+                          <dl class="wallet-diagnostics">
+                            <div><dt>Auto associado</dt><dd>{{ item.autoId || '-' }}</dd></div>
+                            <div><dt>Item do Auto</dt><dd>{{ item.autoItemId || '-' }}</dd></div>
+                            <div><dt>Contrato associado</dt><dd>{{ item.contractId || '-' }}</dd></div>
+                            <div><dt>Cliente</dt><dd>{{ item.clientName || '-' }}</dd></div>
+                            <div><dt>Data e hora</dt><dd>{{ date(item.occurredAt) }} · {{ dateSourceLabel(item.dateSource) }}</dd></div>
+                            <div><dt>Saldo após movimento</dt><dd>{{ money(item.balanceAfter) }}</dd></div>
+                            @if (item.productType) { <div><dt>Produto</dt><dd>{{ item.productType }}</dd></div> }
+                            @if (item.segment) { <div><dt>Segmento</dt><dd>{{ item.segment }}</dd></div> }
+                            @if (item.periodicity) { <div><dt>Periodicidade</dt><dd>{{ item.periodicity === 'weekly' ? 'Semanal' : 'Mensal' }}</dd></div> }
+                            @if (item.type === 'payment' || item.paymentMethod) { <div><dt>Método de pagamento</dt><dd>{{ item.paymentMethod || '-' }}</dd></div> }
+                            @if (item.paymentId) { <div><dt>Identificador do pagamento</dt><dd>{{ item.paymentId }}</dd></div> }
+                            @if (item.refundOfAutoItemId) { <div><dt>Item original do estorno</dt><dd>{{ item.refundOfAutoItemId }}</dd></div> }
+                          </dl>
+                          @if (chargebackInfo(item); as info) {
+                            <app-auto-chargeback-summary [info]="info" />
+                            @if (item.chargebackSource === 'contract-rule') { <p>Campo e valor da regra específica não disponibilizados neste extrato. Consulte o Auto associado, se disponível.</p> }
+                            @if (item.chargebackSource && !info.chargebackSource) { <p>Origem comunicada: {{ item.chargebackSource }}</p> }
+                          }
+                          <div class="wallet-detail-links">
+                            @if (autoRoute(item); as route) { <a class="wallet-button" [routerLink]="route"><span class="material-symbols-rounded" aria-hidden="true">receipt_long</span> Abrir Auto</a> }
+                            @if (contractRoute(item); as route) { <a class="wallet-button" [routerLink]="route"><span class="material-symbols-rounded" aria-hidden="true">description</span> Abrir contrato</a> }
+                            @else if (item.contractId) { <small>Ligação ao contrato indisponível para esta comercializadora histórica.</small> }
+                          </div>
+                          <p>O extrato preserva os dados históricos mesmo se o registo associado já não estiver disponível.</p>
+                        </section>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="wallet-status" role="status">
+            <span class="material-symbols-rounded wallet-status-icon" aria-hidden="true">receipt_long</span>
+            <strong>{{ hasFilters() && !statement.total ? 'Nenhum movimento corresponde aos filtros' : 'Nenhum movimento nesta página' }}</strong>
+            <p>{{ hasFilters() ? 'Experimente alterar o período ou os restantes filtros.' : 'Não existem movimentos disponíveis nesta página.' }}</p>
+            @if (hasFilters()) { <button type="button" class="wallet-button" (click)="clearFilters()">Limpar filtros</button> }
+          </div>
+        }
+        <footer class="wallet-pagination">
+          <span aria-live="polite">{{ firstItem(statement) }}–{{ lastItem(statement) }} de {{ statement.total }} movimentos</span>
+          <div class="wallet-pagination-controls">
+            <label for="wallet-limit">Por página</label>
+            <select id="wallet-limit" [disabled]="refreshing()" [value]="limit()" (change)="setLimit(+$any($event.target).value)">
+              @for (size of [25, 50, 100]; track size) { <option [value]="size">{{ size }}</option> }
+            </select>
+            <button type="button" class="wallet-button wallet-page-button" aria-label="Primeira página" (click)="goToPage(1)" [disabled]="statement.page <= 1" [attr.aria-disabled]="refreshing() || statement.page <= 1"><span class="material-symbols-rounded" aria-hidden="true">first_page</span></button>
+            <button type="button" class="wallet-button wallet-page-button" aria-label="Página anterior" (click)="goToPage(statement.page - 1)" [disabled]="statement.page <= 1" [attr.aria-disabled]="refreshing() || statement.page <= 1"><span class="material-symbols-rounded" aria-hidden="true">chevron_left</span></button>
+            <strong class="wallet-page-number">{{ statement.page }} / {{ pageCount(statement) }}</strong>
+            <button type="button" class="wallet-button wallet-page-button" aria-label="Página seguinte" (click)="goToPage(statement.page + 1)" [disabled]="statement.page >= pageCount(statement)" [attr.aria-disabled]="refreshing() || statement.page >= pageCount(statement)"><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></button>
+            <button type="button" class="wallet-button wallet-page-button" aria-label="Última página" (click)="goToPage(pageCount(statement))" [disabled]="statement.page >= pageCount(statement)" [attr.aria-disabled]="refreshing() || statement.page >= pageCount(statement)"><span class="material-symbols-rounded" aria-hidden="true">last_page</span></button>
+          </div>
+        </footer>
+      </section>
+    }
+  }
+</section>

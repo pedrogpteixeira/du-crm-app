@@ -9,6 +9,68 @@ export type TeamCommissionSegment =
   | 'business'
   | 'condominium';
 
+export type TeamCommissionField =
+  | 'electricityCommission'
+  | 'electricityPowerCommissions'
+  | 'gasCommission'
+  | 'directDebitCommission'
+  | 'electronicInvoiceCommission'
+  | 'SVACommission'
+  | 'PELCommission'
+  | 'PELPlusCommission'
+  | 'PGICommission'
+  | 'MGICommission';
+
+export type TeamCommissionSegmentMode = 'enum' | 'free-text' | 'unknown';
+
+export interface TeamCommissionProfile {
+  companyId: string;
+  provider: string;
+  name: string;
+  catalogName: string | null;
+  companyExists: boolean;
+  companyActive: boolean;
+  contractSegments: TeamCommissionSegment[];
+  availableSegments: TeamCommissionSegment[];
+  segmentMode: TeamCommissionSegmentMode;
+  suggestedFields: TeamCommissionField[];
+  additionalFields: TeamCommissionField[];
+  electricityLabel: string;
+  autosSupported: boolean;
+  financialRulesPending: boolean;
+  commissionSource?: 'team-commission' | 'contract-fixed';
+}
+
+export interface TeamCommissionCoverage {
+  teamId: string;
+  teamActive: boolean;
+  entries: {
+    companyId: string;
+    provider: string;
+    name: string;
+    companyExists: boolean;
+    companyActive: boolean;
+    autosSupported: boolean;
+    segmentMode: TeamCommissionSegmentMode;
+    segments: {
+      segment: TeamCommissionSegment;
+      status: 'active' | 'inactive' | 'missing';
+      commissionId: string | null;
+    }[];
+  }[];
+  outOfProfile: {
+    commissionId: string;
+    companyId: string;
+    segment: TeamCommissionSegment;
+  }[];
+  summary: {
+    total: number;
+    active: number;
+    inactive: number;
+    missing: number;
+  };
+}
+
 export interface ElectricityPowerCommission {
   powerKva: number;
   commission: number;
@@ -69,11 +131,24 @@ export interface CreateTeamCommissionRequest {
   PELPlusCommission: number;
 }
 
+export interface BulkTeamCommissionRequest extends Omit<CreateTeamCommissionRequest, 'teamId'> {
+  teamIds?: string[];
+  overwriteExisting?: boolean;
+  active?: boolean;
+}
+
+export interface BulkTeamCommissionResult {
+  message: string;
+  companyId: string;
+  segment: TeamCommissionSegment;
+  totalTeams: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  overwriteExisting: boolean;
+}
+
 export interface UpdateTeamCommissionRequest {
-  companyId?: string;
-
-  segment?: TeamCommissionSegment;
-
   electricityCommission?: number;
 
   electricityPowerCommissions?:
@@ -103,6 +178,20 @@ export class TeamCommissionService {
 
   private readonly baseUrl =
     `${environment.apiUrl}/api/team-commissions`;
+
+  getProfiles(): Observable<TeamCommissionProfile[]> {
+    return this.http.get<TeamCommissionProfile[]>(`${this.baseUrl}/profiles`);
+  }
+
+  getCoverage(teamId: string): Observable<TeamCommissionCoverage> {
+    return this.http.get<TeamCommissionCoverage>(
+      `${this.baseUrl}/team/${encodeURIComponent(teamId)}/coverage`,
+    );
+  }
+
+  bulkAllTeams(payload: BulkTeamCommissionRequest): Observable<BulkTeamCommissionResult> {
+    return this.http.post<BulkTeamCommissionResult>(`${this.baseUrl}/bulk/all-teams`, payload);
+  }
 
   getAll(): Observable<TeamCommission[]> {
     return this.http.get<TeamCommission[]>(

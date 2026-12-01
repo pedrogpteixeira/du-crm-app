@@ -51,16 +51,6 @@
           [class.open]="b2cContractsOpen"
         >
           <a
-            *ngIf="canAccessRoles('Super Admin', 'DU', 'Portulogos')"
-            routerLink="/home/contracts/portulogos"
-            routerLinkActive="active"
-            title="Portulogos"
-          >
-            <span class="icon material-symbols-rounded">description</span>
-            <span class="label">Portulogos</span>
-          </a>
-
-          <a
             *ngIf="canAccessRoles('Super Admin', 'DU', 'Repsol')"
             routerLink="/home/contracts/repsol"
             routerLinkActive="active"
@@ -91,23 +81,13 @@
           </a>
 
           <a
-            *ngIf="canAccessEdp()"
-            routerLink="/home/contracts/edp"
-            routerLinkActive="active"
-            title="EDP"
-          >
-            <span class="icon material-symbols-rounded">description</span>
-            <span class="label">EDP</span>
-          </a>
-
-          <a
             *ngIf="canAccessWallbox()"
             routerLink="/home/contracts/wallbox"
             routerLinkActive="active"
-            title="Wallbox"
+            title="Galp Wallbox"
           >
             <span class="icon material-symbols-rounded">ev_station</span>
-            <span class="label">Wallbox</span>
+            <span class="label">Galp Wallbox</span>
           </a>
 
           <a
@@ -141,13 +121,13 @@
           </a>
 
           <a
-            *ngIf="canAccessRoles('Super Admin', 'DU', 'Vodafone')"
-            routerLink="/home/contracts/vodafone"
+            *ngIf="canAccessRoles('Super Admin', 'DU', 'Portulogos')"
+            routerLink="/home/contracts/portulogos"
             routerLinkActive="active"
-            title="Vodafone"
+            title="Portulogos"
           >
             <span class="icon material-symbols-rounded">description</span>
-            <span class="label">Vodafone</span>
+            <span class="label">Portulogos</span>
           </a>
 
           <a
@@ -158,6 +138,16 @@
           >
             <span class="icon material-symbols-rounded">description</span>
             <span class="label">MEO Energias</span>
+          </a>
+
+          <a
+            *ngIf="canAccessRoles('Super Admin', 'DU', 'Vodafone')"
+            routerLink="/home/contracts/vodafone"
+            routerLinkActive="active"
+            title="Vodafone"
+          >
+            <span class="icon material-symbols-rounded">description</span>
+            <span class="label">Vodafone</span>
           </a>
         </div>
       </div>
@@ -194,6 +184,16 @@
           >
             <span class="icon material-symbols-rounded">business_center</span>
             <span class="label">Portulogos B2B</span>
+          </a>
+
+          <a
+            *ngIf="canAccessEdp()"
+            routerLink="/home/contracts/edp"
+            routerLinkActive="active"
+            title="EDP"
+          >
+            <span class="icon material-symbols-rounded">description</span>
+            <span class="label">EDP</span>
           </a>
 
           <a

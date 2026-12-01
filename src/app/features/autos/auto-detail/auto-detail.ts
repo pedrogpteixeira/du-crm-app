@@ -34,6 +34,16 @@ import {
   AutoStatus,
   AutoType,
   getAutoProviderLabel,
+  isAutoProviderActive,
+  AUTO_PROVIDER_DISABLED_MESSAGE,
+  AUTO_OPERATION_ERROR_LABELS,
+  AUTO_RULES_CHANGED_MESSAGE,
+  AUTO_CHARGEBACK_RULES_CHANGED_CODE,
+  AUTO_CHARGEBACK_DRAFT_MESSAGE,
+  autoChargebackDraftRequiresRecreation,
+  autoRequiresRecreation,
+  getAutoPeriodicityLabel,
+  MISSING_CONTRACT_COMMISSION_LABEL,
 } from '../../../core/services/auto';
 import {
   AutoItemPaymentActionEvent,
@@ -56,9 +66,12 @@ import {
   toAutoItemFilterRequest,
 } from '../auto-items-selection';
 
+import { AutoChargebackSummary } from '../auto-chargeback-summary/auto-chargeback-summary';
+import { hasChargebackInformation, providedChargebackInformation, CHARGEBACK_RULE_UNAVAILABLE_LABEL } from '../auto-chargeback-info';
+
 @Component({
   selector: 'app-auto-detail',
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, AutoItemsTable, AutoItemsFilters, FileDropzone],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, AutoItemsTable, AutoItemsFilters, FileDropzone, AutoChargebackSummary],
   templateUrl: './auto-detail.html',
   styleUrl: './auto-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -260,6 +273,7 @@ export class AutoDetail implements OnInit {
           }
 
           this.auto = auto;
+          if (this.requiresRecreation) this.showFinalizeConfirm = false;
 
           if (auto.status === 'draft') {
             this.refreshDraftDerivedState();
@@ -347,6 +361,7 @@ export class AutoDetail implements OnInit {
 
           this.auto = {
             ...this.auto,
+            ...providedChargebackInformation(response),
             items: this.appendUniqueItems(
               this.auto.items,
               response.items,
@@ -693,6 +708,12 @@ export class AutoDetail implements OnInit {
     );
   }
 
+  readonly providerDisabledMessage = AUTO_PROVIDER_DISABLED_MESSAGE;
+
+  get isHistoricalProvider(): boolean {
+    return !!this.auto && !isAutoProviderActive(this.auto.provider);
+  }
+
   get canManagePayments(): boolean {
     return Boolean(this.isSuperAdmin && this.auto?.status === 'finalized');
   }
@@ -816,6 +837,7 @@ export class AutoDetail implements OnInit {
       return;
     }
 
+    const finalizingAutoId = this.auto.id;
     this.isFinalizing = true;
     this.errorMessage = '';
 
@@ -823,6 +845,8 @@ export class AutoDetail implements OnInit {
       .finalizeAuto(
         this.auto.id,
         selection ? { selection } : {},
+        this.auto.provider,
+        this.auto.chargebackRulesVersion,
       )
       .pipe(
         finalize(() => {
@@ -832,7 +856,8 @@ export class AutoDetail implements OnInit {
       )
       .subscribe({
         next: (updated) => {
-          if (this.auto) {
+          if (this.autoId !== finalizingAutoId) return;
+          if (this.auto?.id === finalizingAutoId) {
             this.auto = {
               ...this.auto,
               ...updated,
@@ -849,6 +874,12 @@ export class AutoDetail implements OnInit {
           this.loadAuto(false);
         },
         error: (error) => {
+          const code = this.getBackendErrorCode(error);
+          if ([AUTO_CHARGEBACK_RULES_CHANGED_CODE, 'auto-rules-changed', 'auto-vodafone-contract-changed', 'auto-periodicity-required', 'auto-periodicity-not-supported'].includes(code)) {
+            this.rejectedDrafts.set(finalizingAutoId, code);
+          }
+          if (this.autoId !== finalizingAutoId) return;
+          if (this.requiresRecreation) this.showFinalizeConfirm = false;
           this.errorMessage = this.getOperationError(
             error,
             'Não foi possível finalizar o Auto.',
@@ -990,10 +1021,28 @@ export class AutoDetail implements OnInit {
     return hasActiveAutoItemFilters(this.draftFilters);
   }
 
+  readonly periodicityLabel = getAutoPeriodicityLabel;
+  private readonly rejectedDrafts = new Map<string, string>();
+  get requiresChargebackRecreation(): boolean {
+    return !!this.auto && this.auto.status === 'draft' && (
+      autoChargebackDraftRequiresRecreation(this.auto) ||
+      this.rejectedDrafts?.get(this.auto.id) === AUTO_CHARGEBACK_RULES_CHANGED_CODE
+    );
+  }
+  get rulesChangedMessage(): string {
+    return this.requiresChargebackRecreation ? AUTO_CHARGEBACK_DRAFT_MESSAGE : AUTO_RULES_CHANGED_MESSAGE;
+  }
+  get requiresRecreation(): boolean {
+    return !!this.auto && (this.requiresChargebackRecreation || autoRequiresRecreation(this.auto) ||
+      (this.auto.status === 'draft' && !!this.rejectedDrafts?.has(this.auto.id)));
+  }
   get canFinalize(): boolean {
     return Boolean(
       this.isSuperAdmin &&
       this.auto?.status === 'draft' &&
+      !this.isHistoricalProvider &&
+      !this.requiresRecreation &&
+      !this.isLoadingAuto &&
       this.draftSelectedCount > 0 &&
       !this.isFilteringItems,
     );
@@ -1018,10 +1067,16 @@ export class AutoDetail implements OnInit {
     return status === 'finalized' ? 'Finalizado' : 'Rascunho';
   }
 
+  readonly hasChargebackInformation = hasChargebackInformation;
+
   diagnosticLabel(entry: AutoDiagnosticEntry): string {
-    if (typeof entry === 'string') {
-      return entry;
+    if ((typeof entry === 'string' ? entry : entry.code) === 'chargeback-rule-unavailable') {
+      return CHARGEBACK_RULE_UNAVAILABLE_LABEL;
     }
+    if (typeof entry === 'string') {
+      return entry === 'missing-contract-commission' ? MISSING_CONTRACT_COMMISSION_LABEL : entry;
+    }
+    if (entry.code === 'missing-contract-commission') return MISSING_CONTRACT_COMMISSION_LABEL;
 
     return entry.message ?? entry.detail ?? entry.code ?? 'Diagnóstico sem descrição';
   }
@@ -1102,6 +1157,7 @@ export class AutoDetail implements OnInit {
   }
 
   private canManagePaymentForItem(item: AutoItem): boolean {
+    if (this.isHistoricalProvider || item.paymentBlockReason === 'provider-disabled') return false;
     const itemId = this.getAutoItemId(item);
     const paymentAllowed =
       item.paymentAllowed !== undefined
@@ -1270,6 +1326,7 @@ export class AutoDetail implements OnInit {
 
           this.auto = {
             ...this.auto,
+            ...providedChargebackInformation(response),
             items: this.appendUniqueItems(this.auto.items, response.items),
             pagination: response.pagination,
             diagnostics: response.diagnostics ?? this.auto.diagnostics,
@@ -1366,6 +1423,7 @@ export class AutoDetail implements OnInit {
   private isPaymentEligibilityError(error: unknown): boolean {
     const code = this.getBackendErrorCode(error);
     return (
+      code === 'auto-provider-disabled' ||
       code === 'auto-item-refund-pending' ||
       code === 'auto-item-refunded' ||
       code === 'auto-item-no-longer-payable'
@@ -1407,6 +1465,8 @@ export class AutoDetail implements OnInit {
     }
 
     const code = this.getBackendErrorCode(error);
+    if (code === 'auto-provider-disabled') return AUTO_PROVIDER_DISABLED_MESSAGE;
+    if (AUTO_OPERATION_ERROR_LABELS[code]) return AUTO_OPERATION_ERROR_LABELS[code];
     if (code === 'auto-selection-empty') {
       return 'Selecione pelo menos uma linha antes de continuar.';
     }

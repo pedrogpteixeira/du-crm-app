@@ -11,11 +11,14 @@ import {
   ViewChild,
 } from '@angular/core';
 
+import type { ChargebackItemInformation } from '../../../core/models/chargeback.model';
+import { AutoChargebackSummary } from '../auto-chargeback-summary/auto-chargeback-summary';
+
 import { AutoMovementType } from '../../../core/services/auto';
 
 @Component({
   selector: 'app-auto-movement-description-modal',
-  imports: [CommonModule],
+  imports: [CommonModule, AutoChargebackSummary],
   templateUrl: './auto-movement-description-modal.html',
   styleUrl: './auto-movement-description-modal.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,6 +28,8 @@ export class AutoMovementDescriptionModal implements AfterViewInit {
   @Input() movementType?: AutoMovementType;
   @Input() amount?: number | null;
   @Input() refundOutsideChargeback = false;
+  @Input() chargebackInfo: ChargebackItemInformation | null = null;
+  @Input() diagnostic: string | null = null;
 
   @Output() closed = new EventEmitter<void>();
 

@@ -2552,3 +2552,275 @@ label {
     justify-content: flex-end;
   }
 }
+
+// Compact disclosure for profile-dependent fields and segments.
+.commission-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  padding: 8px 0;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  .material-symbols-rounded { font-size: 18px; }
+}
+
+
+// Match the other form section headings and keep the disclosure icon aligned.
+.commission-disclosure.commission-additional-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.4;
+  text-decoration: none;
+
+  .material-symbols-rounded {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--app-text-muted);
+  }
+
+  &[aria-expanded='true'] {
+    margin-bottom: 14px;
+  }
+
+  &:hover:not(:disabled) {
+    color: var(--app-accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+.commission-card-additional {
+  summary { cursor: pointer; color: var(--app-text-muted); font-size: 12px; font-weight: 700; }
+  &[open] summary { margin-bottom: 8px; }
+}
+.commission-form-grid select:disabled {
+  opacity: 1;
+  background: var(--app-surface-muted);
+  color: var(--app-text-muted);
+  cursor: not-allowed;
+}
+.commission-card-header, .commission-actions {
+  background: var(--app-surface-muted);
+  border-color: var(--app-border);
+}
+.commission-card-header strong, .commission-line strong, .commission-form-section-title { color: var(--app-text); }
+.commission-card-header > div > span, .commission-line span, .power-commissions-title { color: var(--app-text-muted); }
+.commission-helper { color: var(--app-text-muted); }
+.commission-block, .commission-form-section, .power-commissions { border-color: var(--app-border); }
+
+.commission-coverage {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  color: var(--app-text);
+  background: var(--app-surface);
+  font-size: 12px;
+}
+.coverage-heading, .coverage-segment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.coverage-loading, .coverage-company-name small { color: var(--app-text-muted); }
+.coverage-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(85px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  > div { padding: 9px; border-radius: 8px; background: var(--app-surface-muted); display: flex; flex-direction: column; gap: 3px; }
+  strong { font-size: 17px; }
+  span { color: var(--app-text-muted); }
+}
+.coverage-details { margin-top: 10px; }
+.coverage-details summary { cursor: pointer; font-weight: 700; color: var(--app-text-muted); }
+.coverage-company {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+.coverage-company-name { display: flex; flex-direction: column; gap: 3px; }
+.coverage-segment { min-height: 30px; }
+.coverage-segment > span:first-child { flex: 1 1 auto; }
+.coverage-status { font-weight: 700; padding: 3px 7px; border-radius: 6px; }
+.coverage-status[data-status='active'] { color: var(--app-success); background: var(--app-success-soft); }
+.coverage-status[data-status='inactive'] { color: var(--app-text-muted); background: var(--app-surface-muted); }
+.coverage-status[data-status='missing'] { color: var(--app-warning); background: var(--app-warning-soft); }
+.coverage-error { color: var(--app-danger); padding: 8px 0; }
+.coverage-out-of-profile { padding-top: 12px; }
+.commission-disclosure:disabled { cursor: not-allowed; opacity: .55; }
+@media (max-width: 600px) { .coverage-company { grid-template-columns: 1fr; gap: 4px; } }
+
+.commission-editor-fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.bulk-team-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+
+  .commission-form-section-title { margin: 0; }
+}
+
+.bulk-team-count {
+  color: var(--app-text-muted);
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulk-team-picker {
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+  overflow: hidden;
+}
+
+.bulk-team-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 224px;
+  overflow-y: auto;
+  padding: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border-strong) transparent;
+}
+
+// Override the generic vertical form-label layout for checkbox rows only.
+.bulk-team-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+
+  input {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--app-accent);
+    cursor: inherit;
+  }
+
+  span {
+    min-width: 0;
+    color: var(--app-text);
+    overflow-wrap: anywhere;
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--app-accent);
+    outline-offset: -2px;
+  }
+}
+
+.bulk-select-all {
+  min-height: 40px;
+  padding: 10px 12px;
+  background: var(--app-surface-muted);
+  border-bottom: 1px solid var(--app-border);
+
+  span { font-weight: 800; }
+}
+
+.bulk-team-item {
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface);
+
+  &:hover { background: var(--app-surface-hover); }
+
+  &.is-selected {
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
+  }
+}
+
+.bulk-overwrite-option {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-surface-muted);
+}
+
+.commission-editor-fieldset:disabled .bulk-team-option {
+  cursor: not-allowed;
+  opacity: .65;
+}
+
+.bulk-overwrite-warning { padding: 10px; border-radius: 8px; color: var(--app-warning); background: var(--app-warning-soft); font-size: 12px; }
+.bulk-commission-result { font-size: 13px; color: var(--app-text); }
+@media (max-width: 600px) { .bulk-team-list { grid-template-columns: 1fr; } }
+
+.wallet-balance-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+
+  > strong { color: var(--app-accent); font-size: 15px; font-weight: 800; }
+}
+.wallet-statement-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  color: var(--app-accent-strong);
+  background: var(--app-surface);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+
+  .material-symbols-rounded { font-size: 18px; }
+  &:hover { background: var(--app-accent-soft); border-color: var(--app-accent); }
+  &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+}

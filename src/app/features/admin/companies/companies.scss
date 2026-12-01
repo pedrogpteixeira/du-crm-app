@@ -119,10 +119,10 @@
 .company-row {
   display: grid;
   grid-template-columns:
-    minmax(220px, 1.5fr)
-    140px
-    minmax(220px, 1fr)
-    120px;
+    minmax(130px, 1.5fr)
+    105px
+    minmax(160px, 1fr)
+    minmax(220px, auto);
   align-items: center;
   gap: 18px;
 }
@@ -202,6 +202,7 @@
 .row-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
 }
 
 .edit-btn,
@@ -571,7 +572,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .page-header {
     flex-direction: column;
   }
@@ -686,4 +687,11 @@
   .modal-actions button {
     width: 100%;
   }
+}
+
+.chargeback-btn {
+  background: var(--companies-surface-soft);
+  color: var(--companies-heading);
+  border: 1px solid var(--companies-border);
+  &:hover:not(:disabled) { background: var(--companies-surface-hover); }
 }

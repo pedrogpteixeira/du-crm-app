@@ -82,7 +82,7 @@ export class AutoItemsFilters implements OnChanges {
   hasPreviousSettled = false;
   hasSignatureDate = false;
 
-  readonly movementOptions: ReadonlyArray<{
+  private readonly allMovementOptions: ReadonlyArray<{
     value: AutoMovementType;
     label: string;
   }> = [
@@ -91,9 +91,14 @@ export class AutoItemsFilters implements OnChanges {
     { value: 'zero', label: 'Sem movimento' },
   ];
 
+  get movementOptions() {
+    return this.provider === 'vodafone' ? this.allMovementOptions.filter(option => option.value !== 'refund') : this.allMovementOptions;
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['appliedFilters']) {
       this.draftFilters = cloneAutoItemFilters(this.appliedFilters);
+    if (this.provider === 'meo-energias') this.draftFilters.productTypes = this.draftFilters.productTypes.filter(product => product === 'Luz');
     }
 
     if (changes['items'] || changes['provider']) {
@@ -113,12 +118,14 @@ export class AutoItemsFilters implements OnChanges {
     this.showPanel = !this.showPanel;
     if (this.showPanel) {
       this.draftFilters = cloneAutoItemFilters(this.appliedFilters);
+    if (this.provider === 'meo-energias') this.draftFilters.productTypes = this.draftFilters.productTypes.filter(product => product === 'Luz');
     }
   }
 
   closePanel(): void {
     this.showPanel = false;
     this.draftFilters = cloneAutoItemFilters(this.appliedFilters);
+    if (this.provider === 'meo-energias') this.draftFilters.productTypes = this.draftFilters.productTypes.filter(product => product === 'Luz');
   }
 
   apply(): void {
@@ -281,13 +288,14 @@ export class AutoItemsFilters implements OnChanges {
       this.appliedFilters.tipoSegmentos,
     );
     this.productTypeOptions = this.buildStringOptions(
-      this.items.map((item) => item.tipoProduto),
-      this.appliedFilters.productTypes,
+      this.provider === 'meo-energias' ? ['Luz'] : this.items.map((item) => item.tipoProduto),
+      this.provider === 'meo-energias' ? [] : this.appliedFilters.productTypes,
     );
     this.calculationStatusOptions = this.buildStringOptions(
       this.items.map((item) => item.calculationStatus),
       this.appliedFilters.calculationStatuses,
     );
+    this.calculationStatusOptions = this.calculationStatusOptions.map(option => option.value === 'missing-contract-commission' ? { ...option, label: 'Comissão Comercial não definida no contrato Vodafone.' } : option);
     this.powerOptions = this.buildStringOptions(
       this.items.map((item) => String(item.power ?? '').trim()),
       this.appliedFilters.powerValues,

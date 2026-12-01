@@ -87,6 +87,17 @@ export const routes: Routes = [
         loadComponent: () => import('./features/teams/teams').then((m) => m.Teams),
       },
       {
+        path: 'teams/:id/wallet',
+        canActivate: [roleIncludesGuard],
+        data: {
+          allowedRoles: ['Super Admin'],
+        },
+        loadComponent: () =>
+          import('./features/teams/team-wallet-statement/team-wallet-statement').then(
+            (m) => m.TeamWalletStatementPage,
+          ),
+      },
+      {
         path: 'teams/:id',
         loadComponent: () =>
           import('./features/teams/team-detail/team-detail').then((m) => m.TeamDetail),
@@ -689,6 +700,7 @@ export const routes: Routes = [
       {
         path: 'companies',
         canActivate: [roleIncludesGuard],
+        canDeactivate: [(component: import('./features/admin/companies/companies').Companies) => component.canLeaveChargeback()],
         data: {
           allowedRoles: ['Super Admin'],
         },

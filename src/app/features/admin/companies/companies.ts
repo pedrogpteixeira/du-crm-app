@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild, inject } from '@angular/core';
 import {
   AbstractControl,
   FormBuilder,
@@ -10,6 +10,8 @@ import {
 } from '@angular/forms';
 import { finalize } from 'rxjs';
 
+import { Auth } from '../../../core/services/auth';
+import { CompanyChargeback } from './company-chargeback/company-chargeback';
 import { ToastService } from '../../../core/services/toast';
 
 import { Company, CompanyService, UpdateCompanyRequest } from '../../../core/services/company';
@@ -28,7 +30,7 @@ const integerValidator: ValidatorFn = (control: AbstractControl): ValidationErro
 
 @Component({
   selector: 'app-companies',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, CompanyChargeback],
   templateUrl: './companies.html',
   styleUrl: './companies.scss',
 })
@@ -69,6 +71,18 @@ export class Companies implements OnInit {
   }
 
   editingCompany: Company | null = null;
+  chargebackCompany: Company | null = null;
+  private readonly auth = inject(Auth);
+  @ViewChild(CompanyChargeback) private chargebackModal?: CompanyChargeback;
+
+  get canManageChargeback(): boolean { return this.auth.isSuperAdmin(); }
+
+  openChargeback(company: Company): void {
+    if (!this.canManageChargeback || this.editingCompany || this.isSaving || this.chargebackCompany) return;
+    this.chargebackCompany = company;
+  }
+
+  canLeaveChargeback(): boolean { return this.chargebackModal?.canLeave() ?? true; }
 
   private backdropPointerId: number | null = null;
 
@@ -134,6 +148,7 @@ export class Companies implements OnInit {
   }
 
   openEdit(company: Company): void {
+    if (this.chargebackCompany) return;
     this.editingCompany = company;
     this.successMessage = '';
 

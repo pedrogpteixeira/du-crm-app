@@ -1,3 +1,4 @@
+import { isMeoElectricityProduct, meoElectricityPayload } from './meo-electricity';
 import type { ClientContractProvider, Client } from '../services/client';
 
 const DUPLICATE_CONTRACT_STORAGE_KEY = 'certo:contract-duplicate-draft';
@@ -49,9 +50,9 @@ const SYSTEM_FIELDS = new Set([
   'ticketIds',
 ]);
 
-function cloneBusinessFields(value: unknown, depth = 0): unknown {
+function cloneBusinessFields(value: unknown, depth = 0, omitVodafoneCommission = false): unknown {
   if (Array.isArray(value)) {
-    return value.map((item) => cloneBusinessFields(item, depth + 1));
+    return value.map((item) => cloneBusinessFields(item, depth + 1, omitVodafoneCommission));
   }
 
   if (!value || typeof value !== 'object') {
@@ -62,11 +63,11 @@ function cloneBusinessFields(value: unknown, depth = 0): unknown {
   const result: Record<string, unknown> = {};
 
   for (const [key, item] of Object.entries(source)) {
-    if (depth === 0 && SYSTEM_FIELDS.has(key)) {
+    if ((omitVodafoneCommission && key === 'comissaoComercial') || (depth === 0 && SYSTEM_FIELDS.has(key))) {
       continue;
     }
 
-    result[key] = cloneBusinessFields(item, depth + 1);
+    result[key] = cloneBusinessFields(item, depth + 1, omitVodafoneCommission);
   }
 
   return result;
@@ -84,9 +85,14 @@ export function storeContractDuplicateDraft(
     return;
   }
 
+  const source = cloneBusinessFields(contract, 0, provider === 'vodafone') as Record<string, unknown>;
+  if (provider === 'meo-energias' && !isMeoElectricityProduct(source['tipoProduto'])) {
+    clearContractDuplicateDraft();
+    return;
+  }
   const draft: StoredContractDuplicateDraft = {
     provider,
-    contract: cloneBusinessFields(contract) as Record<string, unknown>,
+    contract: provider === 'meo-energias' ? meoElectricityPayload(source) : source,
     createdAt: Date.now(),
   };
 
@@ -194,10 +200,11 @@ export function applyContractDuplicateDraft<T extends object>(
   }
 
   const source = draft.contract;
+  if (provider === 'meo-energias' && !isMeoElectricityProduct(source['tipoProduto'])) return null;
   const formRecord = contractForm as Record<string, unknown>;
 
   for (const key of Object.keys(formRecord)) {
-    if (key === 'companyId' || !(key in source)) {
+    if (key === 'companyId' || (provider === 'vodafone' && key === 'comissaoComercial') || !(key in source)) {
       continue;
     }
 

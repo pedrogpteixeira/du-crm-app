@@ -59,10 +59,20 @@
             <span class="material-symbols-rounded">edit</span>
             Editar
           </button>
+          @if (canManageChargeback) {
+            <button type="button" class="edit-btn chargeback-btn" [disabled]="isSaving" (click)="openChargeback(company)">
+              <span class="material-symbols-rounded">rule</span>
+              Chargeback
+            </button>
+          }
         </div>
       </div>
     </ng-container>
   </section>
+
+  @if (chargebackCompany; as company) {
+    <app-company-chargeback [company]="company" (closed)="chargebackCompany = null" />
+  }
 
   <div
     class="modal-backdrop"

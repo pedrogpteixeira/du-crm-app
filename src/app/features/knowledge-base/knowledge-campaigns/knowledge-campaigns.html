@@ -258,13 +258,14 @@
             min="0"
             step="1"
             inputmode="numeric"
+            placeholder="Não definido"
             [(ngModel)]="newCampaign.chargebackDays"
             [class.input-error]="
               newChargebackDaysModel.dirty && !!newCampaignChargebackError
             "
           />
           <small class="field-help">
-            Número de dias durante os quais a campanha está sujeita a chargeback.
+            Quando não definido, será utilizado o chargeback geral da comercializadora, desde que não exista uma regra específica aplicável ao contrato.
           </small>
           <small
             class="field-error"
@@ -455,13 +456,14 @@
         min="0"
         step="1"
         inputmode="numeric"
+        placeholder="Não definido"
         [(ngModel)]="editCampaign.chargebackDays"
         [class.input-error]="
           editChargebackDaysModel.dirty && !!editCampaignChargebackError
         "
       />
       <small class="field-help">
-        Número de dias durante os quais a campanha está sujeita a chargeback.
+        Quando não definido, será utilizado o chargeback geral da comercializadora, desde que não exista uma regra específica aplicável ao contrato.
       </small>
       <small
         class="field-error"

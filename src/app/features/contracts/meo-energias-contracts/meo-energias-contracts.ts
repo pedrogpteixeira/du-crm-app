@@ -1,3 +1,4 @@
+import { MEO_CANCELLATION_REASONS } from '../../../core/constants/contract-cancellation-reasons';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -476,7 +477,12 @@ export class MeoEnergiasContracts implements OnInit {
   }
 
   private buildApiFilters(): ContractApiFilters {
-    return buildContractApiFiltersFromDefinitions(this.appliedFilters, this.filterFields);
+    return buildContractApiFiltersFromDefinitions({
+      ...this.appliedFilters,
+      product: this.appliedFilters.product === 'Luz' ? 'Luz' : '',
+      cancellationReasons: this.appliedFilters.cancellationReasons.filter(reason =>
+        (MEO_CANCELLATION_REASONS as readonly string[]).includes(reason)),
+    }, this.filterFields);
   }
 
   private replaceWithTableResponse(
@@ -548,11 +554,16 @@ export class MeoEnergiasContracts implements OnInit {
   private refreshFilterFields(): void {
     const context = {
       segments: [],
-      products: [],
+      products: ['Luz'],
       users: [],
     };
 
-    this.filterFields = buildEnergyContractFilterFields(context, { includeSocialTariff: true });
+    const removed = new Set(['cui', 'gasLevel', 'gasContracting', 'cuiActivationFrom', 'cuiActivationTo', 'cuiDeactivationFrom', 'cuiDeactivationTo']);
+    this.filterFields = buildEnergyContractFilterFields(context, { includeSocialTariff: true })
+      .filter(field => !removed.has(field.key))
+      .map(field => field.key === 'cancellationReasons'
+        ? { ...field, options: MEO_CANCELLATION_REASONS.map(value => ({ value, label: value })) }
+        : field);
   }
 
   private handleSocketContract(

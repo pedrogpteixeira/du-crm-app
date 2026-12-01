@@ -77,7 +77,7 @@
           <button
             type="button"
             class="primary-button save-action-button"
-            [disabled]="isSaving"
+            [disabled]="isSaving || !!commissionValidationError"
             (click)="saveChanges()"
           >
             {{ isSaving ? 'A guardar...' : 'Guardar alterações' }}
@@ -668,6 +668,17 @@
                 <strong>
                   {{ getValue(contract.campaign?.name) }}
                 </strong>
+              </label>
+
+              <label *ngIf="canAccessCommercialCommission">
+                {{ isEditing ? 'Comissão Comercial (€)' : 'Comissão Comercial' }}
+                <input *ngIf="isEditing; else commercialCommissionView" type="text" inputmode="decimal"
+                  [(ngModel)]="editForm.comissaoComercial" [attr.aria-invalid]="!!commissionValidationError"
+                  [disabled]="isSaving" placeholder="Ex.: 125,50" />
+                <small class="error-message" *ngIf="isEditing && commissionValidationError">{{ commissionValidationError }}</small>
+                <ng-template #commercialCommissionView>
+                  <strong>{{ formatCommercialCommission(contract.comissaoComercial) }}</strong>
+                </ng-template>
               </label>
 
               <label>

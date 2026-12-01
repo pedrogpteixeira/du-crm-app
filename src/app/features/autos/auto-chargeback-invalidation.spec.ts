@@ -1,0 +1,256 @@
+import { HttpClient } from '@angular/common/http';
+import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
+import { Auth } from '../../core/services/auth';
+import { SocketService, AutosInvalidationEvent } from '../../core/services/socket';
+import { TeamCommissionService } from '../../core/services/team-commission';
+import { ToastService } from '../../core/services/toast';
+import { DocumentPreviewService } from '../../core/services/document-preview';
+import { FileAccessService } from '../../core/services/file-access';
+import {
+  ActiveAutoProvider, AutoDetail as AutoDetailModel, AutoItem, AutoPreview, AutoPreviewChunk,
+  AUTO_PROVIDER_OPTIONS, AutoService, autoChargebackDraftRequiresRecreation,
+  AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_CHARGEBACK_PREVIEW_MESSAGE,
+} from '../../core/services/auto';
+import { Autos } from './autos';
+import { AutoDetail } from './auto-detail/auto-detail';
+import { AutoItemsTable } from './auto-items-table/auto-items-table';
+import { AutoChargebackSummary } from './auto-chargeback-summary/auto-chargeback-summary';
+import { AutoMovementDescriptionModal } from './auto-movement-description-modal/auto-movement-description-modal';
+import { chargebackTooltip, hasChargebackInformation } from './auto-chargeback-info';
+
+const event = (reason: string): AutosInvalidationEvent => ({ reason, timestamp: '2026-11-28T00:00:00Z' });
+const changed = { status: 409, error: { code: AUTO_CHARGEBACK_RULES_CHANGED_CODE } };
+const reasons = ['auto:chargeback-config-changed', 'auto:campaign-chargeback-config-changed'];
+const preview = (provider: ActiveAutoProvider = 'repsol'): AutoPreview => ({
+  provider, periodicity: 'monthly', previewId: 'p1', periodStart: '2026-11-01T00:00:00.000Z',
+  periodEnd: '2026-12-01T00:00:00.000Z', expiresAt: '', reused: false, chargebackRulesVersion: 2,
+  contractsCount: 1, totalPositive: 10, totalNegative: 0, totalNet: 10, paymentCount: 1,
+  refundCount: 0, zeroCount: 0, warningCount: 0, items: [{ id: 'i1', contractId: 'c1', movementType: 'payment', commission: 10 }],
+  pagination: { offset: 0, limit: 50, total: 1, hasMore: false },
+});
+
+function setup() {
+  const events = new Subject<AutosInvalidationEvent>();
+  const reads = new Subject<AutoPreview>();
+  const chunks = new Subject<AutoPreviewChunk>();
+  let createCalls = 0;
+  let finalizeCalls = 0;
+  const service = {
+    autosInvalidated$: events, autosState$: EMPTY, refreshAutos: () => of([]),
+    previewAuto: () => reads, getPreviewChunk: () => chunks,
+    createAuto: () => { createCalls++; return throwError(() => changed); },
+    finalizeAuto: () => { finalizeCalls++; return throwError(() => changed); },
+  };
+  const injector = Injector.create({ providers: [
+    { provide: AutoService, useValue: service },
+    { provide: Auth, useValue: { isSuperAdmin: () => true } },
+    { provide: ChangeDetectorRef, useValue: { markForCheck() {} } },
+    { provide: Router, useValue: {} }, { provide: ActivatedRoute, useValue: {} },
+    { provide: TeamCommissionService, useValue: {} },
+    { provide: DocumentPreviewService, useValue: {} }, { provide: FileAccessService, useValue: {} },
+    { provide: ToastService, useValue: { error() {}, success() {} } },
+  ] });
+  const component = runInInjectionContext(injector, () => new Autos());
+  const detail = runInInjectionContext(injector, () => new AutoDetail());
+  component.ngOnInit();
+  component.showGenerateModal = true;
+  component.generationProviderOptions = AUTO_PROVIDER_OPTIONS;
+  component.generateForm = { provider: 'repsol', periodicity: 'monthly', periodStart: '2026-11-01', periodEnd: '2026-11-30' };
+  detail.isSuperAdmin = true;
+  const draft = (provider: ActiveAutoProvider = 'repsol', version?: number): AutoDetailModel => ({
+    ...preview(provider), id: 'a1', status: 'draft', type: 'manual', createdAt: '', chargebackRulesVersion: version,
+  });
+  return { component, detail, draft, events, reads, chunks, createCalls: () => createCalls,
+    finalizeCalls: () => finalizeCalls, destroy: () => injector.destroy() };
+}
+
+describe('Chargeback draft and preview invalidation', () => {
+  it('requires v2 for Repsol, permits v1 and v2 elsewhere, and preserves history and Vodafone', () => {
+    for (const { id: provider } of AUTO_PROVIDER_OPTIONS) {
+      for (const chargebackRulesVersion of [undefined, 0, 1, 2, 3]) {
+        const compatible = provider === 'vodafone' || chargebackRulesVersion === 2 ||
+          (provider !== 'repsol' && chargebackRulesVersion === 1);
+        expect(autoChargebackDraftRequiresRecreation({ provider, status: 'draft', chargebackRulesVersion })).toBe(!compatible);
+        expect(autoChargebackDraftRequiresRecreation({ provider, status: 'finalized', chargebackRulesVersion })).toBeFalse();
+      }
+    }
+  });
+  it('rejects old Repsol previews but accepts v2 and other providers v1', () => {
+    const f = setup();
+    f.component.previewAuto(); f.reads.next({ ...preview(), chargebackRulesVersion: 1 });
+    expect(f.component.preview).toBeNull(); expect(f.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE);
+    expect(f.component.canCreatePreviewAuto).toBeFalse();
+    f.component.previewAuto(); f.reads.next(preview());
+    expect(f.component.canCreatePreviewAuto).toBeTrue(); f.destroy();
+    const g = setup(); g.component.generateForm.provider = 'galp-power-gas';
+    g.component.previewAuto(); g.reads.next({ ...preview('galp-power-gas'), chargebackRulesVersion: 1 });
+    expect(g.component.canCreatePreviewAuto).toBeTrue(); g.destroy();
+  });
+  it('rejects a stale Repsol continuation response and preserves optional version on valid pages', () => {
+    const f = setup(); f.component.previewAuto();
+    const initial = preview(); initial.pagination.hasMore = true;
+    f.reads.next(initial); f.reads.complete(); f.component.loadMorePreview();
+    f.chunks.next({ items: [], pagination: initial.pagination, chargebackRulesVersion: 1 });
+    expect(f.component.preview).toBeNull(); expect(f.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE); f.destroy();
+    const g = setup(); g.component.previewAuto(); g.reads.next(initial); g.reads.complete(); g.component.loadMorePreview();
+    g.chunks.next({ items: [], pagination: initial.pagination });
+    expect(g.component.preview?.chargebackRulesVersion).toBe(2); g.destroy();
+  });
+  it('blocks an old draft in the service without issuing an HTTP request', () => {
+    const events = new Subject<AutosInvalidationEvent>();
+    const calls: string[] = [];
+    const injector = Injector.create({ providers: [AutoService,
+      { provide: HttpClient, useValue: { post: (url: string) => { calls.push(url); return EMPTY; } } },
+      { provide: Auth, useValue: { isAuthenticated: () => true, authenticationState$: of('authenticated') } },
+      { provide: SocketService, useValue: { isConnected: () => false, listenAutosInvalidated: () => events, listenConnected: () => EMPTY } },
+    ] });
+    const service = injector.get(AutoService);
+    const errors: string[] = [];
+    service.finalizeAuto('a1', {}, 'repsol').subscribe({ error: e => errors.push(e.code) });
+    service.finalizeAuto('a1', {}, 'repsol', 0).subscribe({ error: e => errors.push(e.code) });
+    service.finalizeAuto('a1', {}, 'repsol', 1).subscribe({ error: e => errors.push(e.code) });
+    expect(errors).toEqual([AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_CHARGEBACK_RULES_CHANGED_CODE]);
+    expect(calls.length).toBe(0);
+    service.finalizeAuto('a1', {}, 'repsol', 2).subscribe();
+    service.finalizeAuto('a1', {}, 'vodafone').subscribe();
+    expect(calls.length).toBe(2);
+    const received: string[] = [];
+    service.autosInvalidated$.subscribe(e => received.push(e.reason ?? ''));
+    for (const reason of reasons) events.next(event(reason));
+    events.next(event('ordinary-event'));
+    expect(received).toEqual(reasons); // must be immediate, even before the ordinary debounce fires
+    injector.destroy();
+  });
+  for (const reason of reasons) {
+    it(`discards current preview and pending confirmation for ${reason}`, () => {
+      const f = setup();
+      f.component.previewAuto(); f.reads.next(preview()); f.reads.complete();
+      expect(f.component.canCreatePreviewAuto).toBeTrue();
+      f.component.createAuto(); expect(f.component.showCreateConfirm).toBeTrue();
+      f.events.next(event(reason));
+      expect(f.component.preview).toBeNull(); expect(f.component.showCreateConfirm).toBeFalse();
+      expect(f.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE);
+      f.component.confirmCreateAuto(); expect(f.createCalls()).toBe(0);
+      expect(f.component.generateForm.periodStart).toBe('2026-11-01');
+      f.destroy();
+    });
+  }
+  it('cancels in-flight preview generation and rejects late responses', () => {
+    const f = setup(); f.component.previewAuto(); expect(f.component.isPreviewing).toBeTrue();
+    f.events.next(event(reasons[0])); f.reads.next(preview());
+    expect(f.component.preview).toBeNull(); expect(f.component.isPreviewing).toBeFalse();
+    expect(f.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE); f.destroy();
+  });
+  it('cancels in-flight pagination without replacing the invalidation notice', () => {
+    const f = setup(); f.component.previewAuto();
+    const initial = preview(); initial.pagination.hasMore = true;
+    f.reads.next(initial); f.reads.complete(); f.component.loadMorePreview();
+    expect(f.component.isLoadingMore).toBeTrue(); f.events.next(event(reasons[1]));
+    f.chunks.error({ status: 500 });
+    expect(f.component.preview).toBeNull(); expect(f.component.isLoadingMore).toBeFalse();
+    expect(f.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE); f.destroy();
+  });
+  it('permits a fresh preview after invalidation and discards the stale selection', () => {
+    const f = setup(); f.component.previewAuto(); f.reads.next(preview());
+    f.component.clearPreviewSelection(); expect(f.component.previewSelectedCount).toBe(0);
+    f.events.next(event(reasons[0])); f.component.previewAuto();
+    f.reads.next({ ...preview(), previewId: 'p2' }); f.reads.complete();
+    expect(f.component.currentPreviewId).toBe('p2'); expect(f.component.previewSelectedCount).toBe(1);
+    expect(f.component.modalErrorMessage).toBe(''); f.destroy();
+  });
+  it('handles a generation or pagination 409 with the same regeneration notice', () => {
+    const f = setup(); f.component.previewAuto(); f.reads.error(changed);
+    expect(f.component.isPreviewing).toBeFalse(); expect(f.component.preview).toBeNull();
+    expect(f.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE); f.destroy();
+    const g = setup(); g.component.previewAuto(); const initial = preview(); initial.pagination.hasMore = true;
+    g.reads.next(initial); g.reads.complete(); g.component.loadMorePreview(); g.chunks.error(changed);
+    expect(g.component.preview).toBeNull(); expect(g.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE); g.destroy();
+  });
+  it('conservatively invalidates a non-Vodafone preview after reconnection without claiming a rule changed', () => {
+    const f = setup(); f.component.previewAuto(); f.reads.next(preview()); f.reads.complete();
+    f.events.next(event('socket:reconnected'));
+    expect(f.component.preview).toBeNull(); expect(f.component.modalErrorMessage).toContain('A ligação foi restabelecida'); f.destroy();
+  });
+  it('does not invalidate Vodafone on chargeback-only socket events', () => {
+    const f = setup(); f.component.generateForm.provider = 'vodafone';
+    f.component.previewAuto(); f.reads.next(preview('vodafone')); f.reads.complete();
+    for (const reason of reasons) f.events.next(event(reason));
+    expect(f.component.hasCurrentPreview).toBeTrue(); f.destroy();
+  });
+  it('handles 409 during creation by allowing a fresh preview without automatic deletion', () => {
+    const f = setup(); f.component.previewAuto(); f.reads.next(preview()); f.reads.complete();
+    f.component.createAuto(); f.component.confirmCreateAuto();
+    expect(f.createCalls()).toBe(1); expect(f.component.preview).toBeNull();
+    expect(f.component.isCreating).toBeFalse(); expect(f.component.showCreateConfirm).toBeFalse();
+    expect(f.component.modalErrorMessage).toBe(AUTO_CHARGEBACK_PREVIEW_MESSAGE); f.destroy();
+  });
+  it('blocks old drafts, preserves deletion, and remembers a finalization 409 after detail reload', () => {
+    const f = setup(); f.detail.autoId = 'a1'; f.detail.auto = f.draft();
+    expect(f.detail.canFinalize).toBeFalse(); expect(f.detail.canDelete).toBeTrue();
+    f.detail.confirmFinalize(); expect(f.finalizeCalls()).toBe(0);
+    f.detail.auto = f.draft('repsol', 2); expect(f.detail.canFinalize).toBeTrue();
+    f.detail.requestFinalize(); f.detail.confirmFinalize();
+    expect(f.finalizeCalls()).toBe(1); expect(f.detail.showFinalizeConfirm).toBeFalse();
+    expect(f.detail.canFinalize).toBeFalse(); expect(f.detail.canDelete).toBeTrue();
+    f.detail.auto = f.draft('repsol', 2); expect(f.detail.canFinalize).toBeFalse();
+    f.detail.auto = { ...f.draft(), status: 'finalized' }; expect(f.detail.requiresRecreation).toBeFalse();
+    f.detail.auto = { ...f.draft('vodafone'), id: 'a2' }; expect(f.detail.canFinalize).toBeTrue();
+    f.destroy();
+  });
+});
+
+
+describe('Repsol Condomínios proportional chargeback presentation', () => {
+  const proration = {
+    termMonths: 12, completedMonths: 3, remainingMonths: 9,
+    baseCommission: 90, targetRefund: 67.5, previouslyRefunded: 20, refundAmount: 47.5,
+  };
+  const item: AutoItem = {
+    id: 'i2', contractId: 'c2', movementType: 'refund', commission: -47.5,
+    chargebackDays: 365, chargebackSource: 'contract-rule',
+    chargebackRule: { field: 'tipoSegmento', value: 'Condomínios' },
+    chargebackProration: proration,
+    diagnostic: 'Dual: validar repartição da comissão',
+  };
+  it('passes backend amounts and signed movement to the modal without recomputing', () => {
+    const table = new AutoItemsTable(); table.provider = 'repsol'; table.items = [item];
+    table.openMovementDescription({ stopPropagation() {}, currentTarget: null } as unknown as MouseEvent, item);
+    const selected = table.selectedMovementDescription!;
+    expect(selected.amount).toBe(-47.5);
+    expect(selected.chargebackInfo?.chargebackProration).toBe(proration);
+    expect(selected.diagnostic).toBe(item.diagnostic!);
+    const summary = new AutoChargebackSummary(); summary.info = selected.chargebackInfo!;
+    expect(summary.periodLabel(summary.info)).toBe('365 dias');
+    expect(summary.sourceLabel(summary.info.chargebackSource)).toBe('Regra específica');
+    expect(summary.ruleLabel(summary.info)).toBe('Tipo Segmento = Condomínios');
+    expect(summary.formatAmount(proration.targetRefund)).toContain('67,50');
+    expect(summary.formatAmount(proration.previouslyRefunded)).toContain('20,00');
+    expect(summary.formatAmount(proration.refundAmount)).toContain('47,50');
+    const modal = new AutoMovementDescriptionModal(); modal.amount = selected.amount;
+    expect(modal.formatAmount()).toMatch(/^[-−]47,50/);
+  });
+  it('keeps legacy items unchanged and preserves zero amounts from the backend', () => {
+    expect(hasChargebackInformation({})).toBeFalse();
+    expect(chargebackTooltip({ chargebackDays: 365 })).not.toContain('Chargeback proporcional');
+    const zeroProration = { ...proration, completedMonths: 12, remainingMonths: 0, targetRefund: 0, previouslyRefunded: 0, refundAmount: 0 };
+    expect(hasChargebackInformation({ chargebackProration: zeroProration })).toBeTrue();
+    expect(chargebackTooltip({ chargebackProration: zeroProration })).toContain('Método: Chargeback proporcional');
+    const summary = new AutoChargebackSummary();
+    expect(summary.formatAmount(zeroProration.refundAmount)).toContain('0,00');
+  });
+  it('preserves backend Dual warnings and proportional metadata in the preview and paginated rows', () => {
+    const f = setup(); f.component.previewAuto();
+    const initial = preview(); initial.pagination.hasMore = true;
+    initial.diagnostics = [{ code: 'dual-example', message: 'Validar repartição da comissão Dual' }];
+    f.reads.next(initial); f.reads.complete(); f.component.loadMorePreview();
+    f.chunks.next({ items: [item], pagination: { ...initial.pagination, hasMore: false } });
+    expect(f.component.preview?.items[1].chargebackProration).toBe(proration);
+    expect(f.component.preview?.items[1].commission).toBe(-47.5);
+    expect(f.component.preview?.diagnostics).toBe(initial.diagnostics);
+    expect(f.component.diagnosticLabel(initial.diagnostics[0])).toBe('Validar repartição da comissão Dual');
+    expect(f.detail.diagnosticLabel(initial.diagnostics[0])).toBe('Validar repartição da comissão Dual');
+    f.destroy();
+  });
+});

@@ -1,3 +1,5 @@
+import { commissionSessionKey, parseVodafoneCommission, vodafoneCommissionPatchPayload, VODAFONE_COMMISSION_ERROR } from '../../../core/utils/vodafone-commercial-commission';
+import { commissionInputValue, formatVodafoneCommission, withoutVodafoneCommission } from '../../../core/utils/vodafone-commercial-commission';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
 import {
   isContractDuplicateAllowed,
@@ -17,7 +19,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable, catchError, finalize, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, distinctUntilChanged, finalize, map, of, skip, switchMap } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 
@@ -101,6 +103,7 @@ interface EditableContractForm {
 
   antigaComercializadora: string;
 
+  comissaoComercial: string;
   campaignId: string;
   customCampaign: string;
 }
@@ -388,7 +391,29 @@ export class VodafoneContractDetail implements OnInit {
     return hasInternalObservationsAccess(this.auth.getCurrentUser());
   }
 
+  get canAccessCommercialCommission(): boolean {
+    return this.auth.roleIncludes('Super Admin');
+  }
+
+  get commissionValidationError(): string | null {
+    return this.canAccessCommercialCommission && parseVodafoneCommission(this.editForm.comissaoComercial) === undefined
+      ? VODAFONE_COMMISSION_ERROR : null;
+  }
+
+  readonly formatCommercialCommission = formatVodafoneCommission;
+
+  private clearCommercialCommission(): void {
+    if (this.contract) this.contract = withoutVodafoneCommission(this.contract);
+    this.editForm.comissaoComercial = '';
+    this.originalEditForm.comissaoComercial = '';
+  }
+
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.clearCommercialCommission());
+    this.auth.currentUser$
+      .pipe(map(commissionSessionKey), distinctUntilChanged(), skip(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.clearCommercialCommission());
+
     this.resolvePermissions();
 
     const collapseByDefault =
@@ -397,7 +422,9 @@ export class VodafoneContractDetail implements OnInit {
     this.collapsedSections = this.buildCollapsedSections(collapseByDefault);
 
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      this.contractId = params.get('id') ?? '';
+      const nextId = params.get('id') ?? '';
+      if (nextId !== this.contractId) this.clearCommercialCommission();
+      this.contractId = nextId;
 
       if (this.contractId) {
         this.loadContract(this.contractId);
@@ -502,12 +529,14 @@ export class VodafoneContractDetail implements OnInit {
     this.vodafoneContractService
       .getVodafoneContractById(contractId)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isLoading = false;
         }),
       )
       .subscribe({
         next: (contract) => {
+          if (this.contractId !== contractId) return;
           if (!this.hasContractAccess(contract)) {
             this.contract = null;
 
@@ -529,8 +558,10 @@ export class VodafoneContractDetail implements OnInit {
           this.initializeEditForm(normalizedContract);
         },
 
-        error: () => {
-          this.showError('Não foi possível carregar o contrato Vodafone.');
+        error: (error: HttpErrorResponse) => {
+          if (this.contractId !== contractId) return;
+          if (error.status === 403) this.clearCommercialCommission();
+          this.showError(error?.error?.message || 'Não foi possível carregar o contrato Vodafone.');
         },
       });
   }
@@ -772,6 +803,11 @@ export class VodafoneContractDetail implements OnInit {
       return;
     }
 
+    if (this.commissionValidationError) {
+      this.showError(this.commissionValidationError);
+      return;
+    }
+
     const payload = this.buildPatchPayload();
 
     const hasContractChanges = Object.keys(payload).length > 0;
@@ -833,6 +869,7 @@ export class VodafoneContractDetail implements OnInit {
               ),
             );
         }),
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isSaving = false;
         }),
@@ -964,6 +1001,7 @@ export class VodafoneContractDetail implements OnInit {
     this.vodafoneContractService
       .deleteAttachment(this.contractId, document.fileName)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.deletingAttachmentFileNames.delete(document.fileName);
 
@@ -1173,18 +1211,32 @@ export class VodafoneContractDetail implements OnInit {
       return;
     }
 
-    this.vodafoneContractService.getVodafoneContractById(this.contractId).subscribe({
+    this.vodafoneContractService.getVodafoneContractById(this.contractId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (latestContract) => {
         if (!this.contract || latestContract.id !== this.contractId) {
           return;
         }
 
+        // The API response is authoritative, including an omitted restricted field.
+        this.contract = withoutVodafoneCommission(this.contract);
+        if (this.canAccessCommercialCommission && Object.hasOwn(latestContract, 'comissaoComercial')) {
+          this.contract = { ...this.contract, comissaoComercial: latestContract.comissaoComercial };
+        } else {
+          this.editForm.comissaoComercial = '';
+          this.originalEditForm.comissaoComercial = '';
+        }
         const activityUpdate = mergeContractActivitySocketPayload(this.contract, {
           fluxo: latestContract.fluxo,
         });
 
         if (activityUpdate.updated) {
           this.contract = activityUpdate.contract;
+        }
+      },
+      error: (error: HttpErrorResponse) => {
+        if (error.status === 403) {
+          this.clearCommercialCommission();
+          this.showError(error?.error?.message || 'Sem permissão para consultar este contrato.');
         }
       },
     });
@@ -1207,8 +1259,9 @@ export class VodafoneContractDetail implements OnInit {
 
     const selectedFiles = [...this.selectedFiles];
 
-    this.vodafoneContractService.getVodafoneContractById(this.contractId).subscribe({
+    this.vodafoneContractService.getVodafoneContractById(this.contractId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (latestContract) => {
+        if (latestContract.id !== this.contractId) return;
         const normalizedContract = this.normalizeContractResponse(latestContract);
 
         const result = this.mergeExternalContract(normalizedContract);
@@ -1236,7 +1289,11 @@ export class VodafoneContractDetail implements OnInit {
           `${result.updated} campo(s) foram sincronizados automaticamente sem perder os seus rascunhos nem os ficheiros selecionados.`;
       },
 
-      error: () => {
+      error: (error: HttpErrorResponse) => {
+        if (error.status === 403) {
+          this.clearCommercialCommission();
+          this.showError(error?.error?.message || 'Sem permissão para consultar este contrato.');
+        }
         this.socketMessage =
           `Este contrato foi atualizado por outro utilizador às ${currentTime}, ` +
           'mas não foi possível sincronizar os dados automaticamente. Atualize a página antes de guardar.';
@@ -1248,6 +1305,10 @@ export class VodafoneContractDetail implements OnInit {
     updated: number;
     conflicts: number;
   } {
+    if (!this.canAccessCommercialCommission || !Object.hasOwn(latestContract, 'comissaoComercial')) {
+      this.editForm.comissaoComercial = '';
+      this.originalEditForm.comissaoComercial = '';
+    }
     const latestState = this.buildEditableState(latestContract);
 
     const nextEditForm = structuredClone(this.editForm);
@@ -1397,6 +1458,7 @@ export class VodafoneContractDetail implements OnInit {
     contract: VodafoneContractDetailModel,
   ): VodafoneContractDetailModel {
     contract = preserveContractActivity(contract, this.contract);
+    if (!this.canAccessCommercialCommission) contract = withoutVodafoneCommission(contract);
 
     const apiContract = contract as VodafoneContractApiShape;
 
@@ -1505,6 +1567,7 @@ export class VodafoneContractDetail implements OnInit {
 
         antigaComercializadora: contract.antigaComercializadora ?? '',
 
+        comissaoComercial: this.canAccessCommercialCommission ? commissionInputValue(contract.comissaoComercial) : '',
         campaignId: resolvedCampaign.campaignId,
 
         customCampaign: resolvedCampaign.customCampaign,
@@ -1743,6 +1806,10 @@ export class VodafoneContractDetail implements OnInit {
       payload.campanha = currentCampaign;
     }
 
+    Object.assign(payload, vodafoneCommissionPatchPayload(
+      this.editForm.comissaoComercial, this.originalEditForm.comissaoComercial, this.canAccessCommercialCommission,
+    ));
+
     return payload;
   }
 
@@ -1839,6 +1906,7 @@ export class VodafoneContractDetail implements OnInit {
 
       antigaComercializadora: '',
 
+      comissaoComercial: '',
       campaignId: '',
       customCampaign: '',
     };

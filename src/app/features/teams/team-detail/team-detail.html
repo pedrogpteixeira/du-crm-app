@@ -140,8 +140,8 @@
             </strong>
           </label>
 
-          <label *ngIf="canViewWalletBalance">
-            Saldo da Wallet
+          <div class="wallet-balance-field" *ngIf="canViewWalletBalance">
+            <span>Saldo da Wallet</span>
 
             <strong>
               {{
@@ -152,7 +152,11 @@
                     )
               }}
             </strong>
-          </label>
+            <a class="wallet-statement-link" [routerLink]="['/home/teams', team.id, 'wallet']">
+              <span class="material-symbols-rounded" aria-hidden="true">receipt_long</span>
+              Conta corrente
+            </a>
+          </div>
 
         </div>
 
@@ -510,8 +514,7 @@
               class="add-commission-button"
               *ngIf="commissionsExpanded && commissionsLoaded"
               [disabled]="
-                isLoadingCommissions ||
-                isLoadingCompanies
+                isLoadingCommissions || isLoadingCompanies || !profilesLoaded || !selectableCommissionProfiles.length
               "
               (click)="openCreateCommissionModal()"
             >
@@ -520,6 +523,14 @@
               </span>
 
               Adicionar configuração
+            </button>
+
+            <button type="button" class="commissions-toggle-button"
+              *ngIf="commissionsExpanded && profilesLoaded"
+              [disabled]="isSavingCommission || !!deletingCommissionId || !selectableCommissionProfiles.length"
+              (click)="openBulkCommissionModal()">
+              <span class="material-symbols-rounded">groups</span>
+              Configurar em lote
             </button>
 
             <button
@@ -597,13 +608,76 @@
             </button>
           </div>
 
+          <div class="commission-error-message" *ngIf="profilesError">
+            <span>{{ profilesError }} As configurações existentes continuam disponíveis.</span>
+            <button type="button" class="retry-commissions-button" [disabled]="isLoadingCompanies"
+              (click)="retryLoadCommissions()">Tentar novamente</button>
+          </div>
+
+          <p class="commission-helper" *ngFor="let profile of fixedCommissionProfiles">{{ profile.name }}: comissão definida individualmente no contrato. Não necessita de configuração de comissão por equipa.</p>
+          <section class="commission-coverage">
+            <div class="coverage-heading">
+              <strong>Cobertura de comissões</strong>
+              <span class="coverage-loading" *ngIf="isLoadingCoverage">A atualizar...</span>
+            </div>
+            <div class="coverage-error" *ngIf="coverageError" role="alert">
+              {{ coverageError }}
+              <button type="button" class="commission-disclosure" [disabled]="isLoadingCoverage" (click)="loadCommissionCoverage()">Tentar novamente</button>
+            </div>
+            <ng-container *ngIf="commissionCoverage as coverage">
+              <div class="coverage-summary">
+                <div><strong>{{ coverage.summary.active }}/{{ coverage.summary.total }}</strong><span>Cobertura</span></div>
+                <div><strong>{{ coverage.summary.active }}</strong><span>Ativas</span></div>
+                <div><strong>{{ coverage.summary.inactive }}</strong><span>Inativas</span></div>
+                <div><strong>{{ coverage.summary.missing }}</strong><span>Em falta</span></div>
+              </div>
+              <p class="commission-helper">O resumo considera comercializadoras ativas, com Autos e segmentos enumerados. Não valida os valores financeiros nem a aplicabilidade à equipa.</p>
+              <p class="commission-helper" *ngIf="!coverage.teamActive">Equipa inativa.</p>
+              <details class="coverage-details">
+                <summary>Ver cobertura por comercializadora · {{ companiesWithoutAutosCount }} sem Autos · {{ coverage.outOfProfile.length }} fora do perfil</summary>
+                <div class="coverage-company" *ngFor="let entry of coverage.entries">
+                  <div class="coverage-company-name">
+                    <strong>{{ entry.name }}</strong>
+                    <small *ngIf="!entry.companyExists">Sem comercializadora no catálogo</small>
+                    <small *ngIf="entry.companyExists && !entry.companyActive">Inativa</small>
+                    <small *ngIf="!entry.autosSupported">Sem Autos</small>
+                    <small *ngIf="getCommissionProfile(entry.companyId)?.commissionSource === 'contract-fixed'">Comissão fixa por contrato</small>
+                    <small *ngIf="entry.segmentMode === 'free-text'">Segmentos a normalizar</small>
+                    <small *ngIf="entry.segmentMode === 'unknown'">Perfil contratual não identificado</small>
+                  </div>
+                  <div class="coverage-segments">
+                    <div class="coverage-segment" *ngFor="let item of entry.segments">
+                      <span>{{ getSegmentLabel(item.segment) }}</span>
+                      <span class="coverage-status" [attr.data-status]="item.status">{{ coverageStatusLabel(item.status) }}</span>
+                      <button type="button" class="commission-disclosure" *ngIf="item.status === 'missing'"
+                        [disabled]="!canCreateCoverageCommission(entry.companyId, item.segment)"
+                        (click)="openCoverageCreate(entry.companyId, item.segment)">Criar</button>
+                      <button type="button" class="commission-disclosure" *ngIf="item.status !== 'missing' && item.commissionId"
+                        [disabled]="isSavingCommission || !!deletingCommissionId || !!coverageCommissionId"
+                        (click)="openCoverageCommission(item.commissionId)">Editar</button>
+                    </div>
+                    <span class="commission-helper" *ngIf="!entry.segments.length">Sem segmentos considerados.</span>
+                  </div>
+                </div>
+                <div class="coverage-out-of-profile" *ngIf="coverage.outOfProfile.length">
+                  <strong>Configurações fora do perfil contratual</strong>
+                  <div class="coverage-segment" *ngFor="let item of coverage.outOfProfile">
+                    <span>{{ getCompanyName(item.companyId) }} · {{ getSegmentLabel(item.segment) }}</span>
+                    <button type="button" class="commission-disclosure"
+                      [disabled]="isSavingCommission || !!deletingCommissionId || !!coverageCommissionId"
+                      (click)="openCoverageCommission(item.commissionId)">Editar</button>
+                  </div>
+                </div>
+              </details>
+            </ng-container>
+          </section>
+
           <div
             class="commissions-grid"
             *ngIf="
               commissionsLoaded &&
               !isLoadingCommissions &&
               !isLoadingCompanies &&
-              !commissionsError &&
               teamCommissions.length
             "
           >
@@ -631,6 +705,12 @@
                       )
                     }}
                   </span>
+                  <ng-container *ngIf="getCommissionProfile(commission.companyId) as profile">
+                    <span *ngIf="!profile.companyActive">Comercializadora inativa</span>
+                    <span *ngIf="!profile.contractSegments.includes(commission.segment)">Fora do perfil contratual</span>
+                    <span *ngIf="profile.financialRulesPending">Regras financeiras pendentes</span>
+                    <span *ngIf="profile.commissionSource === 'contract-fixed'">Configuração histórica · comissão definida no contrato</span>
+                  </ng-container>
                 </div>
 
                 <span
@@ -646,179 +726,27 @@
                 </span>
               </header>
 
-              <section class="commission-block">
-                <div class="commission-block-title">
-                  Eletricidade
-                </div>
-
-                <div class="commission-line">
-                  <span>
-                    Comissão base
-                  </span>
-
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.electricityCommission
-                      )
-                    }}
-                  </strong>
-                </div>
-
-                <p class="commission-helper">
-                  Aplicada quando não existe uma comissão
-                  específica para a potência contratada.
-                </p>
-
-                <div class="power-commissions">
-                  <span class="power-commissions-title">
-                    Comissões específicas por potência
-                  </span>
-
-                  <ng-container
-                    *ngIf="
-                      commission
-                        .electricityPowerCommissions
-                        .length;
-                      else noPowerCommissions
-                    "
-                  >
-                    <div
-                      class="commission-line power-line"
-                      *ngFor="
-                        let powerCommission of
-                          commission
-                            .electricityPowerCommissions
-                      "
-                    >
-                      <span>
-                        {{
-                          formatPower(
-                            powerCommission.powerKva
-                          )
-                        }}
-                      </span>
-
-                      <strong>
-                        {{
-                          formatCommission(
-                            powerCommission.commission
-                          )
-                        }}
-                      </strong>
-                    </div>
-                  </ng-container>
-
-                  <ng-template #noPowerCommissions>
-                    <p class="commission-helper">
-                      Todas as potências utilizam a
-                      comissão base.
-                    </p>
-                  </ng-template>
-                </div>
+              <section class="commission-block" *ngIf="cardCommissionFields(commission).length">
+                <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission), commission: commission }"></ng-container>
               </section>
-
-              <section class="commission-block">
-                <div class="commission-block-title">
-                  Gás
+              <details class="commission-block commission-card-additional" *ngIf="cardCommissionFields(commission, true).length">
+                <summary>Valores adicionais / históricos{{ hasHistoricalCommissionValues(commission) ? ' (configurados)' : '' }}</summary>
+                <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission, true), commission: commission }"></ng-container>
+              </details>
+              <ng-template #cardCommissionValues let-fields let-item="commission">
+                <div class="commission-line" *ngFor="let field of monetaryFields(fields)">
+                  <span>{{ commissionFieldLabel(field, item.companyId) }}</span>
+                  <strong>{{ formatCommission(item[field]) }}</strong>
                 </div>
-
-                <div class="commission-line">
-                  <span>Comissão</span>
-
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.gasCommission
-                      )
-                    }}
-                  </strong>
+                <div class="power-commissions" *ngIf="fields.includes('electricityPowerCommissions')">
+                  <span class="power-commissions-title">Comissões específicas por potência</span>
+                  <div class="commission-line power-line" *ngFor="let powerCommission of item.electricityPowerCommissions ?? []">
+                    <span>{{ formatPower(powerCommission.powerKva) }}</span>
+                    <strong>{{ formatCommission(powerCommission.commission) }}</strong>
+                  </div>
+                  <p class="commission-helper" *ngIf="!item.electricityPowerCommissions?.length">Todas as potências utilizam a comissão base.</p>
                 </div>
-              </section>
-
-              <section class="commission-block">
-                <div class="commission-block-title">
-                  Condições adicionais
-                </div>
-
-                <div class="commission-line">
-                  <span>Débito Direto</span>
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.directDebitCommission
-                      )
-                    }}
-                  </strong>
-                </div>
-
-                <div class="commission-line">
-                  <span>Fatura Eletrónica</span>
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission
-                          .electronicInvoiceCommission
-                      )
-                    }}
-                  </strong>
-                </div>
-
-                <div class="commission-line">
-                  <span>SVA</span>
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.SVACommission
-                      )
-                    }}
-                  </strong>
-                </div>
-
-                <div class="commission-line">
-                  <span>PEL</span>
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.PELCommission
-                      )
-                    }}
-                  </strong>
-                </div>
-
-                <div class="commission-line">
-                  <span>PEL+</span>
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.PELPlusCommission
-                      )
-                    }}
-                  </strong>
-                </div>
-
-                <div class="commission-line">
-                  <span>PGI</span>
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.PGICommission
-                      )
-                    }}
-                  </strong>
-                </div>
-
-                <div class="commission-line">
-                  <span>MGI</span>
-                  <strong>
-                    {{
-                      formatCommission(
-                        commission.MGICommission
-                      )
-                    }}
-                  </strong>
-                </div>
-              </section>
+              </ng-template>
 
               <footer class="commission-actions">
                 <button
@@ -907,6 +835,7 @@
 
             <button
               type="button"
+              [disabled]="!profilesLoaded || !selectableCommissionProfiles.length"
               (click)="openCreateCommissionModal()"
             >
               Adicionar configuração
@@ -1319,14 +1248,12 @@
     <header class="modal-header">
       <div>
         <span class="modal-eyebrow">
-          {{ team?.name }}
+          {{ isBulkCommission ? 'Várias equipas' : team?.name }}
         </span>
 
         <h2 id="commission-modal-title">
           {{
-            editingCommission
-              ? 'Editar comissões'
-              : 'Adicionar comissões'
+            isBulkCommission ? 'Configurar comissões em lote' : editingCommission ? 'Editar comissões' : 'Adicionar comissões'
           }}
         </h2>
 
@@ -1362,71 +1289,126 @@
           {{ commissionFormError }}
         </p>
 
+        <ng-container *ngIf="bulkCommissionResult as result; else commissionEditor">
+          <div class="bulk-commission-result" role="status">
+            <strong>Operação concluída</strong>
+            <p>{{ result.message }}</p>
+            <p>{{ getCompanyName(result.companyId) }} · {{ getSegmentLabel(result.segment) }}</p>
+            <div class="coverage-summary">
+              <div><strong>{{ result.totalTeams }}</strong><span>Equipas abrangidas</span></div>
+              <div><strong>{{ result.created }}</strong><span>Criadas</span></div>
+              <div><strong>{{ result.updated }}</strong><span>Atualizadas</span></div>
+              <div><strong>{{ result.skipped }}</strong><span>Ignoradas</span></div>
+            </div>
+            <p class="commission-helper" *ngIf="result.overwriteExisting">Atualizadas representa configurações abrangidas pela substituição, não necessariamente valores diferentes.</p>
+          </div>
+        </ng-container>
+        <ng-template #commissionEditor>
+        <fieldset class="commission-editor-fieldset" [disabled]="isSavingCommission">
         <div class="commission-form-grid">
           <label>
             Comercializadora *
-
-            <select
-              formControlName="companyId"
-            >
-              <option value="">
-                Selecionar comercializadora
-              </option>
-
-              <option
-                *ngFor="
-                  let company of companies
-                "
-                [value]="company.id"
-              >
-                {{ company.name }}
+            <select formControlName="companyId">
+              <option value="">Selecionar comercializadora</option>
+              <option *ngIf="editingCommission && !selectedCommissionProfile?.companyExists"
+                [value]="editingCommission.companyId">{{ getCompanyName(editingCommission.companyId) }}</option>
+              <option *ngFor="let profile of selectableCommissionProfiles" [value]="profile.companyId">
+                {{ profile.name }}{{ profile.companyActive ? '' : ' (Inativa)' }}
               </option>
             </select>
           </label>
-
           <label>
             Segmento *
-
-            <select
-              formControlName="segment"
-            >
-              <option [ngValue]="null">
-                Selecionar segmento
-              </option>
-
-              <option value="residential">
-                Residencial
-              </option>
-
-              <option value="business">
-                Empresarial
-              </option>
-
-              <option value="condominium">
-                Condomínio
+            <select formControlName="segment">
+              <option [ngValue]="null">Selecionar segmento</option>
+              <option *ngFor="let segment of selectableCommissionSegments" [ngValue]="segment">
+                {{ getSegmentLabel(segment) }}{{ isOutOfProfileSegment(segment) ? ' (Fora do perfil)' : '' }}
               </option>
             </select>
           </label>
         </div>
-
-        <section class="commission-form-section">
-          <div class="commission-form-section-title">
-            Eletricidade
+        <p class="commission-helper" *ngIf="editingCommission">A comercializadora e o segmento não podem ser alterados numa configuração existente.</p>
+        <button *ngIf="!editingCommission && hasAdditionalSegments" type="button" class="commission-disclosure"
+          (click)="toggleAdvancedSegments()" [attr.aria-expanded]="showAdvancedSegments">
+          {{ showAdvancedSegments ? 'Mostrar apenas segmentos habituais' : 'Mostrar segmentos adicionais' }}
+        </button>
+        <ng-container *ngIf="selectedCommissionProfile as profile">
+          <p class="commission-helper" *ngIf="profile.segmentMode === 'free-text'">
+            Os segmentos dos contratos desta comercializadora necessitam de normalização.
+          </p>
+          <p class="commission-helper" *ngIf="profile.financialRulesPending">Regras financeiras pendentes.</p>
+          <p class="commission-helper" *ngIf="!profile.autosSupported">Ainda sem integração em Autos. A configuração de comissões continua disponível.</p>
+          <p class="commission-helper" *ngIf="!profile.companyActive">Comercializadora inativa.</p>
+        </ng-container>
+        <section *ngIf="isBulkCommission" class="commission-form-section bulk-commission-options">
+          <div class="bulk-team-heading">
+            <div class="commission-form-section-title">Equipas destinatárias</div>
+            <span *ngIf="activeCommissionTeams.length" class="bulk-team-count" aria-live="polite">
+              {{ selectedCommissionTeamIds.length }} de {{ activeCommissionTeams.length }} selecionadas
+            </span>
           </div>
-
-          <div class="commission-form-grid">
-            <label>
-              Comissão base (€) *
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="electricityCommission"
-              />
+          <p class="commission-helper" *ngIf="isLoadingBulkTeams">A carregar equipas...</p>
+          <div *ngIf="bulkTeamsError" class="coverage-error" role="alert">
+            {{ bulkTeamsError }}
+            <button type="button" class="commission-disclosure" (click)="loadBulkCommissionTeams()">Tentar novamente</button>
+          </div>
+          <div class="bulk-team-picker" *ngIf="activeCommissionTeams.length">
+            <label class="bulk-team-option bulk-select-all">
+              <input type="checkbox" [checked]="allCommissionTeamsSelected"
+                [indeterminate]="selectedCommissionTeamIds.length > 0 && !allCommissionTeamsSelected"
+                (change)="toggleAllCommissionTeams($any($event.target).checked)" />
+              <span>Selecionar todas as equipas ativas</span>
             </label>
+            <div class="bulk-team-list" role="group" aria-label="Equipas ativas">
+              <label class="bulk-team-option bulk-team-item" *ngFor="let item of activeCommissionTeams; trackBy: trackCommissionTeamById"
+                [class.is-selected]="selectedCommissionTeamIds.includes(item.id)">
+                <input type="checkbox" [checked]="selectedCommissionTeamIds.includes(item.id)"
+                  (change)="toggleCommissionTeam(item.id, $any($event.target).checked)" />
+                <span>{{ item.name }}</span>
+              </label>
+            </div>
           </div>
-
+          <p class="commission-helper" *ngIf="!isLoadingBulkTeams && !bulkTeamsError && !activeCommissionTeams.length">Não existem equipas ativas disponíveis.</p>
+          <label class="bulk-team-option bulk-overwrite-option">
+            <input type="checkbox" [checked]="bulkOverwriteExisting" (change)="setBulkOverwriteExisting($any($event.target).checked)" />
+            <span>Substituir configurações existentes</span>
+          </label>
+          <p class="commission-helper" *ngIf="!bulkOverwriteExisting">Apenas serão criadas configurações em falta nas equipas selecionadas.</p>
+          <p class="bulk-overwrite-warning" *ngIf="bulkOverwriteExisting" role="alert">
+            Atenção: todos os valores das configurações existentes serão substituídos, incluindo valores a zero, potências, condições adicionais e o estado ativo/inativo. Revê todos os campos antes de confirmar.
+          </p>
+        </section>
+        <ng-container *ngIf="selectedCommissionProfile || editingCommission">
+          <section class="commission-form-section" *ngIf="suggestedCommissionFields.length">
+            <div class="commission-form-section-title">Comissões recomendadas</div>
+            <ng-container *ngTemplateOutlet="commissionFields; context: { $implicit: suggestedCommissionFields }"></ng-container>
+          </section>
+          <section class="commission-form-section" *ngIf="additionalCommissionFields.length">
+            <button
+              *ngIf="!isBulkCommission || !bulkOverwriteExisting"
+              type="button"
+              class="commission-disclosure commission-additional-toggle"
+              (click)="showAdditionalCommissionFields = !showAdditionalCommissionFields"
+              [attr.aria-expanded]="showAdditionalCommissionFields"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">{{ showAdditionalCommissionFields ? 'expand_less' : 'expand_more' }}</span>
+              <span>Configurações adicionais / históricas</span>
+            </button>
+            <div class="commission-form-section-title" *ngIf="isBulkCommission && bulkOverwriteExisting">Todas as condições adicionais (substituição)</div>
+            <ng-container *ngIf="showAdditionalCommissionFields || (isBulkCommission && bulkOverwriteExisting)">
+              <ng-container *ngTemplateOutlet="commissionFields; context: { $implicit: additionalCommissionFields }"></ng-container>
+            </ng-container>
+          </section>
+        </ng-container>
+        <ng-template #commissionFields let-fields>
+          <div [formGroup]="commissionForm">
+            <div class="commission-form-grid commission-extra-grid" *ngIf="monetaryFields(fields).length">
+              <label *ngFor="let field of monetaryFields(fields)">
+                {{ commissionFieldLabel(field) }} (€)
+                <input type="number" min="0" step="0.01" [formControlName]="field" />
+              </label>
+            </div>
+            <ng-container *ngIf="fields.includes('electricityPowerCommissions')">
           <div class="power-editor">
             <div class="power-editor-header">
               <div>
@@ -1516,115 +1498,13 @@
               </div>
             </div>
           </div>
-        </section>
-
-        <section class="commission-form-section">
-          <div class="commission-form-section-title">
-            Gás
+            </ng-container>
           </div>
-
-          <div class="commission-form-grid">
-            <label>
-              Comissão (€) *
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="gasCommission"
-              />
-            </label>
-          </div>
-        </section>
-
-        <section class="commission-form-section">
-          <div class="commission-form-section-title">
-            Condições adicionais
-          </div>
-
-          <div class="commission-form-grid commission-extra-grid">
-            <label>
-              Débito Direto (€)
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="directDebitCommission"
-              />
-            </label>
-
-            <label>
-              Fatura Eletrónica (€)
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="electronicInvoiceCommission"
-              />
-            </label>
-
-            <label>
-              SVA (€)
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="SVACommission"
-              />
-            </label>
-
-            <label>
-              PEL (€)
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="PELCommission"
-              />
-            </label>
-
-            <label>
-              PEL+ (€)
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="PELPlusCommission"
-              />
-            </label>
-
-            <label>
-              PGI (€)
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="PGICommission"
-              />
-            </label>
-
-            <label>
-              MGI (€)
-
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                formControlName="MGICommission"
-              />
-            </label>
-          </div>
-        </section>
+        </ng-template>
 
         <label
           class="commission-active-option"
-          *ngIf="editingCommission"
+          *ngIf="editingCommission || isBulkCommission"
         >
           <input
             type="checkbox"
@@ -1635,6 +1515,8 @@
             Configuração ativa
           </span>
         </label>
+        </fieldset>
+        </ng-template>
       </div>
 
       <footer class="modal-footer">
@@ -1644,15 +1526,16 @@
           [disabled]="isSavingCommission"
           (click)="closeCommissionModal()"
         >
-          Cancelar
+          {{ bulkCommissionResult ? 'Fechar' : 'Cancelar' }}
         </button>
 
         <button
+          *ngIf="!bulkCommissionResult"
           type="submit"
           class="confirm-user-button"
           [disabled]="
             isSavingCommission ||
-            commissionForm.invalid
+            commissionForm.invalid || (isBulkCommission && (isLoadingBulkTeams || !!bulkTeamsError || !selectedCommissionTeamIds.length))
           "
         >
           <span
@@ -1670,9 +1553,9 @@
           {{
             isSavingCommission
               ? 'A guardar...'
-              : editingCommission
-                ? 'Guardar alterações'
-                : 'Criar configuração'
+              : isBulkCommission
+                ? (bulkOverwriteExisting ? 'Rever e substituir' : 'Criar em lote')
+                : editingCommission ? 'Guardar alterações' : 'Criar configuração'
           }}
         </button>
       </footer>

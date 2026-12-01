@@ -22,10 +22,10 @@
         <th
           *ngIf="hasMovementDescriptions"
           class="movement-detail-heading"
-          title="Descrição do movimento"
+          title="Movimento e diagnóstico"
         >
           <span class="material-symbols-rounded" aria-hidden="true">info</span>
-          <span class="sr-only">Descrição do movimento</span>
+          <span class="sr-only">Movimento e diagnóstico</span>
         </th>
         <th *ngIf="showPayments" class="payment-column-heading">Pagamento</th>
       </tr>
@@ -71,6 +71,12 @@
               <span class="date-value">{{ formatDate(item.signatureDate) }}</span>
             </ng-container>
 
+            <ng-container *ngSwitchCase="'dataAtivacao'">{{ formatDate(item.dataAtivacao) }}</ng-container>
+            <ng-container *ngSwitchCase="'comissaoComercial'">{{ item.comissaoComercial == null ? '-' : formatCurrency(item.comissaoComercial) }}</ng-container>
+            <ng-container *ngSwitchCase="'calculatedCommission'">{{ item.calculatedCommission == null ? '-' : formatCurrency(item.calculatedCommission) }}</ng-container>
+            <ng-container *ngSwitchCase="'registrationCode'">{{ item.registrationCode || '-' }}</ng-container>
+            <ng-container *ngSwitchCase="'tipoProduto'">{{ item.tipoProduto || '-' }}</ng-container>
+            <ng-container *ngSwitchCase="'calculationStatus'">{{ item.calculationStatus === 'missing-contract-commission' ? 'Comissão Comercial não definida' : (item.calculationStatus === 'ok' ? 'OK' : item.calculationStatus || '-') }}</ng-container>
             <ng-container *ngSwitchCase="'cpe'">
               <span class="code-value">{{ item.cpe || '—' }}</span>
             </ng-container>
@@ -169,6 +175,16 @@
               <span class="state-value">{{ item.state || '—' }}</span>
             </ng-container>
 
+            <ng-container *ngSwitchCase="'activeDays'">
+              <span class="active-days-stack">
+                <span
+                  *ngFor="let line of activeDaysLines(item)"
+                  [class.active-days-unavailable]="line.unavailable"
+                  [attr.title]="line.unavailable ? 'Datas de atividade indisponíveis' : null"
+                >{{ line.text }}</span>
+              </span>
+            </ng-container>
+
             <ng-container *ngSwitchCase="'registrationName'">
               <span class="meta-value" [title]="item.registrationName || ''">{{ item.registrationName || '—' }}</span>
             </ng-container>
@@ -219,8 +235,8 @@
             *ngIf="hasMovementDescription(item)"
             type="button"
             class="movement-info-button"
-            aria-label="Ver descrição do movimento"
-            title="Ver descrição do movimento"
+            aria-label="Ver movimento e diagnóstico"
+            [title]="movementDetailsTitle(item)"
             (click)="openMovementDescription($event, item)"
           >
             <span class="material-symbols-rounded" aria-hidden="true">info</span>
@@ -278,6 +294,8 @@
   [movementType]="movement.movementType"
   [amount]="movement.amount"
   [refundOutsideChargeback]="movement.refundOutsideChargeback"
+  [chargebackInfo]="movement.chargebackInfo"
+  [diagnostic]="movement.diagnostic"
   (closed)="closeMovementDescription()"
 />
 

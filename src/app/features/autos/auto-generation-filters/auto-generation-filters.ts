@@ -21,7 +21,7 @@ import { ELECTRICITY_POWERS } from '../../../core/constants/energy';
 import {
   AUTO_COLUMNS_BY_PROVIDER,
   AutoMovementType,
-  AutoProvider,
+  ActiveAutoProvider,
 } from '../../../core/services/auto';
 import { CampaignService } from '../../../core/services/campaign';
 import { GALP_POWER_GAS_STATUSES } from '../../../core/services/galp-power-gas-contract';
@@ -31,6 +31,7 @@ import { IBERDROLA_SOLAR_CONTRACT_STATUSES } from '../../../core/services/iberdr
 import { MEO_ENERGIAS_CONTRACT_STATUSES } from '../../../core/services/meo-energias-contract';
 import { REPSOL_CONTRACT_STATUSES } from '../../../core/services/repsol-contract';
 import { Team, TeamService } from '../../../core/services/team';
+import { VODAFONE_STATES } from '../../../core/services/vodafone-contract';
 import { WALLBOX_CONTRACT_STATUSES } from '../../../core/services/wallbox-contract';
 import { YES_ENERGY_CONTRACT_STATUSES } from '../../../core/services/yes-energy-contract';
 import {
@@ -59,7 +60,7 @@ const ENERGY_SEGMENTS_WITHOUT_CONDOMINIUM = ['Residencial', 'Empresarial'] as co
 const ENERGY_PRODUCTS = ['Luz', 'Luz + Gás', 'Gás'] as const;
 const SOLAR_PRODUCTS = ['Painéis Solares'] as const;
 
-const PROVIDER_COMPANY_NAMES: Readonly<Record<AutoProvider, string>> = {
+const PROVIDER_COMPANY_NAMES: Readonly<Record<ActiveAutoProvider, string>> = {
   repsol: 'Repsol',
   'galp-power-gas': 'Galp Power & Gás',
   'galp-solar': 'Galp Solar',
@@ -68,9 +69,10 @@ const PROVIDER_COMPANY_NAMES: Readonly<Record<AutoProvider, string>> = {
   'iberdrola-solar': 'Iberdrola Solar',
   'yes-energy': 'Yes Energy',
   'meo-energias': 'Meo Energias',
+  vodafone: 'Vodafone',
 };
 
-const PROVIDER_STATES: Readonly<Record<AutoProvider, readonly string[]>> = {
+const PROVIDER_STATES: Readonly<Record<ActiveAutoProvider, readonly string[]>> = {
   repsol: REPSOL_CONTRACT_STATUSES,
   'galp-power-gas': GALP_POWER_GAS_STATUSES,
   'galp-solar': GALP_SOLAR_STATUSES,
@@ -79,9 +81,10 @@ const PROVIDER_STATES: Readonly<Record<AutoProvider, readonly string[]>> = {
   'iberdrola-solar': IBERDROLA_SOLAR_CONTRACT_STATUSES,
   'yes-energy': YES_ENERGY_CONTRACT_STATUSES,
   'meo-energias': MEO_ENERGIAS_CONTRACT_STATUSES,
+  vodafone: VODAFONE_STATES,
 };
 
-const PROVIDER_SEGMENTS: Readonly<Record<AutoProvider, readonly string[]>> = {
+const PROVIDER_SEGMENTS: Readonly<Record<ActiveAutoProvider, readonly string[]>> = {
   repsol: ENERGY_SEGMENTS,
   'galp-power-gas': ENERGY_SEGMENTS,
   'galp-solar': ENERGY_SEGMENTS,
@@ -90,9 +93,10 @@ const PROVIDER_SEGMENTS: Readonly<Record<AutoProvider, readonly string[]>> = {
   'iberdrola-solar': ENERGY_SEGMENTS_WITHOUT_CONDOMINIUM,
   'yes-energy': ENERGY_SEGMENTS,
   'meo-energias': ENERGY_SEGMENTS_WITHOUT_CONDOMINIUM,
+  vodafone: ENERGY_SEGMENTS_WITHOUT_CONDOMINIUM,
 };
 
-const PROVIDER_PRODUCTS: Readonly<Record<AutoProvider, readonly string[]>> = {
+const PROVIDER_PRODUCTS: Readonly<Record<ActiveAutoProvider, readonly string[]>> = {
   repsol: ENERGY_PRODUCTS,
   'galp-power-gas': ENERGY_PRODUCTS,
   'galp-solar': SOLAR_PRODUCTS,
@@ -100,23 +104,40 @@ const PROVIDER_PRODUCTS: Readonly<Record<AutoProvider, readonly string[]>> = {
   iberdrola: ENERGY_PRODUCTS,
   'iberdrola-solar': SOLAR_PRODUCTS,
   'yes-energy': ENERGY_PRODUCTS,
-  'meo-energias': ENERGY_PRODUCTS,
+  'meo-energias': ['Luz'],
+  vodafone: ['NET', 'TV + VOZ', 'TV+NET+VOZ', 'TV +NET+VOZ +MOVEIS'],
 };
 
 const CALCULATION_STATUS_LABELS: Readonly<Record<string, string>> = {
+  'missing-contract-commission': 'Comissão Comercial não definida no contrato Vodafone.',
+  ok: 'OK',
+  'not-trigger-state': 'Estado sem movimento',
+  'missing-registration-code': 'Código de registo em falta',
+  'missing-team': 'Equipa em falta',
+  'missing-commission': 'Comissão em falta',
+  'unsupported-segment': 'Segmento não suportado',
+  'unsupported-product': 'Produto não suportado',
+  'invalid-partial-low': 'Baixa parcial inválida',
   'chargeback-window-expired': 'Chargeback expirado',
+  'chargeback-rule-unavailable': 'Regra de chargeback indisponível',
   calculated: 'Calculado',
   settled: 'Já liquidado',
   'already-settled': 'Já liquidado',
   'no-movement': 'Sem movimento',
-  'missing-team': 'Equipa em falta',
-  'missing-commission': 'Comissão em falta',
-  'missing-registration-code': 'Código de registo em falta',
-  'unsupported-segment': 'Segmento não suportado',
-  'unsupported-product': 'Produto não suportado',
 };
 
-const KNOWN_CALCULATION_STATUSES = ['chargeback-window-expired'] as const;
+const KNOWN_CALCULATION_STATUSES = [
+  'ok',
+  'not-trigger-state',
+  'missing-registration-code',
+  'missing-team',
+  'missing-commission',
+  'unsupported-segment',
+  'unsupported-product',
+  'invalid-partial-low',
+  'chargeback-window-expired',
+  'chargeback-rule-unavailable',
+] as const;
 
 @Component({
   selector: 'app-auto-generation-filters',
@@ -131,7 +152,7 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
-  @Input({ required: true }) provider!: AutoProvider;
+  @Input({ required: true }) provider!: ActiveAutoProvider;
   @Input() appliedFilters: AutoItemFilters = createEmptyAutoItemFilters();
   @Input() disabled = false;
 
@@ -151,7 +172,7 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
   isLoadingTeams = false;
   isLoadingCampaigns = false;
 
-  readonly movementOptions: ReadonlyArray<{
+  private readonly allMovementOptions: ReadonlyArray<{
     value: AutoMovementType;
     label: string;
   }> = [
@@ -159,6 +180,10 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
     { value: 'refund', label: 'Reembolso' },
     { value: 'zero', label: 'Sem movimento' },
   ];
+
+  get movementOptions() {
+    return this.provider === 'vodafone' ? this.allMovementOptions.filter(option => option.value !== 'refund') : this.allMovementOptions;
+  }
 
   ngOnInit(): void {
     this.observeTeamsCache();
@@ -321,6 +346,7 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
 
   private resetDraftFromApplied(): void {
     this.draftFilters = cloneAutoItemFilters(this.appliedFilters);
+    if (this.provider === 'meo-energias') this.draftFilters.productTypes = this.draftFilters.productTypes.filter(product => product === 'Luz');
   }
 
   private rebuildStaticOptions(): void {
@@ -338,7 +364,7 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
     );
     this.productTypeOptions = this.buildOptions(
       PROVIDER_PRODUCTS[this.provider],
-      this.appliedFilters.productTypes,
+      this.provider === 'meo-energias' ? [] : this.appliedFilters.productTypes,
     );
     this.powerOptions = this.buildOptions(
       ELECTRICITY_POWERS.map((power) => power.toFixed(2)),
@@ -348,11 +374,12 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
     const calculationStatuses = Array.from(
       new Set([
         ...KNOWN_CALCULATION_STATUSES,
+        ...(this.provider === 'vodafone' ? ['missing-contract-commission'] : []),
         ...this.appliedFilters.calculationStatuses,
       ]),
     );
 
-    this.calculationStatusOptions = calculationStatuses.map((value) => ({
+    this.calculationStatusOptions = calculationStatuses.filter(value => this.provider !== 'vodafone' || !['chargeback-window-expired', 'chargeback-rule-unavailable', 'invalid-partial-low'].includes(value)).map((value) => ({
       value,
       label: this.getCalculationStatusLabel(value),
     }));

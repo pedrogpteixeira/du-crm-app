@@ -14,7 +14,8 @@ import {
   Observable,
   Subject,
   catchError,
-  debounceTime,
+  debounce,
+  timer,
   finalize,
   map,
   of,
@@ -25,6 +26,7 @@ import {
 
 import { environment } from '../../../environments/environment';
 import { Auth } from './auth';
+import type { ChargebackInformation, ChargebackItemInformation } from '../models/chargeback.model';
 import {
   AutosInvalidationEvent,
   SocketService,
@@ -33,37 +35,69 @@ import {
 export type AutoProvider =
   | 'repsol'
   | 'galp-power-gas'
+  | 'edp'
   | 'galp-solar'
+  | 'edp-solar'
   | 'wallbox'
   | 'iberdrola'
   | 'iberdrola-solar'
   | 'yes-energy'
-  | 'meo-energias';
+  | 'meo-energias'
+  | 'vodafone';
+
+// EDP and EDP Solar remain valid providers for historical records only.
+const DISABLED_AUTO_PROVIDERS = ['edp', 'edp-solar'] as const;
+export type ActiveAutoProvider = Exclude<AutoProvider, (typeof DISABLED_AUTO_PROVIDERS)[number]>;
+
+export const AUTO_PROVIDER_DISABLED_MESSAGE =
+  'Esta comercializadora aguarda a definição das novas regras financeiras. A criação, finalização e o registo de novos pagamentos estão indisponíveis.';
 
 export const AUTO_PROVIDER_LABELS: Readonly<Record<AutoProvider, string>> = {
   repsol: 'Repsol',
-  'galp-power-gas': 'Galp Power & Gas',
+  'galp-power-gas': 'Galp Power & Gás',
+  edp: 'EDP',
   'galp-solar': 'Galp Solar',
+  'edp-solar': 'EDP Solar',
   wallbox: 'Wallbox',
   iberdrola: 'Iberdrola',
   'iberdrola-solar': 'Iberdrola Solar',
   'yes-energy': 'Yes Energy',
   'meo-energias': 'MEO Energias',
+  vodafone: 'Vodafone',
 };
 
-export const AUTO_PROVIDER_OPTIONS: ReadonlyArray<{
+export const AUTO_HISTORY_PROVIDER_OPTIONS: ReadonlyArray<{
   id: AutoProvider;
   label: string;
 }> = [
   { id: 'repsol', label: AUTO_PROVIDER_LABELS.repsol },
   { id: 'galp-power-gas', label: AUTO_PROVIDER_LABELS['galp-power-gas'] },
+  { id: 'edp', label: AUTO_PROVIDER_LABELS.edp },
   { id: 'galp-solar', label: AUTO_PROVIDER_LABELS['galp-solar'] },
+  { id: 'edp-solar', label: AUTO_PROVIDER_LABELS['edp-solar'] },
   { id: 'wallbox', label: AUTO_PROVIDER_LABELS.wallbox },
   { id: 'iberdrola', label: AUTO_PROVIDER_LABELS.iberdrola },
   { id: 'iberdrola-solar', label: AUTO_PROVIDER_LABELS['iberdrola-solar'] },
   { id: 'yes-energy', label: AUTO_PROVIDER_LABELS['yes-energy'] },
   { id: 'meo-energias', label: AUTO_PROVIDER_LABELS['meo-energias'] },
+  { id: 'vodafone', label: AUTO_PROVIDER_LABELS.vodafone },
 ];
+
+export function isAutoProviderActive(provider: string): provider is ActiveAutoProvider {
+  return !DISABLED_AUTO_PROVIDERS.some(disabled => disabled === provider) &&
+    AUTO_HISTORY_PROVIDER_OPTIONS.some(option => option.id === provider);
+}
+
+export const AUTO_PROVIDER_OPTIONS: ReadonlyArray<{ id: ActiveAutoProvider; label: string }> =
+  AUTO_HISTORY_PROVIDER_OPTIONS.filter(
+    (option): option is { id: ActiveAutoProvider; label: string } => isAutoProviderActive(option.id),
+  );
+
+function disabledProviderError(): Observable<never> {
+  return throwError(() => Object.assign(new Error(AUTO_PROVIDER_DISABLED_MESSAGE), {
+    code: 'auto-provider-disabled',
+  }));
+}
 
 export function getAutoProviderLabel(provider: string): string {
   if (provider === 'galp') {
@@ -77,6 +111,54 @@ export function getAutoProviderLabel(provider: string): string {
   return provider;
 }
 
+export type AutoPeriodicity = 'weekly' | 'monthly';
+export function getAutoPeriodicityLabel(value?: AutoPeriodicity): string {
+  return value === 'weekly' ? 'Semanal' : value === 'monthly' ? 'Mensal' : 'Não registada';
+}
+export function getAutoPeriodicityError(provider: string, periodicity?: AutoPeriodicity): string | null {
+  if (periodicity !== 'weekly' && periodicity !== 'monthly') return 'auto-periodicity-required';
+  if (provider === 'vodafone' && periodicity !== 'monthly') return 'auto-periodicity-not-supported';
+  return null;
+}
+export function autoRequiresRecreation(auto: Pick<Auto, 'provider' | 'status' | 'periodicity'>): boolean {
+  return auto.status === 'draft' && (['galp-power-gas', 'iberdrola', 'yes-energy'].includes(auto.provider) && !auto.periodicity || auto.provider === 'vodafone' && auto.periodicity !== 'monthly');
+}
+export const AUTO_CHARGEBACK_RULES_CHANGED_CODE = 'auto-chargeback-rules-changed';
+export const AUTO_CHARGEBACK_PREVIEW_MESSAGE =
+  'As regras de chargeback foram alteradas. O cálculo está desatualizado. Gere uma nova pré-visualização para continuar.';
+export const AUTO_CHARGEBACK_DRAFT_MESSAGE =
+  'O cálculo deste rascunho está desatualizado devido às regras de chargeback. Elimine o rascunho e gere uma nova pré-visualização e um novo Auto.';
+
+export function autoNeedsChargebackRulesVersion(provider: string): boolean {
+  return isAutoProviderActive(provider) && provider !== 'vodafone';
+}
+
+/** Repsol requires v2; other chargeback providers retain v1 compatibility. */
+export function autoChargebackVersionIsCompatible(provider: string, version?: number): boolean {
+  if (!autoNeedsChargebackRulesVersion(provider)) return true;
+  return version === 2 || (provider !== 'repsol' && version === 1);
+}
+
+export function autoChargebackDraftRequiresRecreation(
+  auto: Pick<Auto, 'provider' | 'status' | 'chargebackRulesVersion'>,
+): boolean {
+  return auto.status === 'draft' && !autoChargebackVersionIsCompatible(auto.provider, auto.chargebackRulesVersion);
+}
+
+export function isAutoChargebackInvalidation(reason?: string): boolean {
+  return reason === 'auto:chargeback-config-changed' ||
+    reason === 'auto:campaign-chargeback-config-changed';
+}
+
+export const AUTO_RULES_CHANGED_MESSAGE = 'As regras financeiras foram alteradas. Elimine o rascunho, se existir, e gere um novo preview e Auto.';
+export const AUTO_OPERATION_ERROR_LABELS: Readonly<Record<string, string>> = {
+  'auto-periodicity-required': 'Selecione a periodicidade do Auto.',
+  'auto-periodicity-not-supported': 'A periodicidade selecionada não é suportada pela comercializadora. A Vodafone aceita apenas Autos mensais.',
+  'auto-rules-changed': AUTO_RULES_CHANGED_MESSAGE,
+  [AUTO_CHARGEBACK_RULES_CHANGED_CODE]: AUTO_CHARGEBACK_DRAFT_MESSAGE,
+  'auto-vodafone-contract-changed': 'Os dados do contrato Vodafone foram alterados. Gere novamente o preview e o Auto.',
+};
+export const MISSING_CONTRACT_COMMISSION_LABEL = 'Comissão Comercial não definida no contrato Vodafone.';
 export type AutoType = 'manual' | 'automatic';
 export type AutoStatus = 'draft' | 'finalized';
 export type AutoMovementType = 'payment' | 'refund' | 'zero';
@@ -92,6 +174,12 @@ export type AutoItemColumnKey =
   | 'contractId'
   | 'clientName'
   | 'signatureDate'
+  | 'dataAtivacao'
+  | 'comissaoComercial'
+  | 'calculatedCommission'
+  | 'registrationCode'
+  | 'tipoProduto'
+  | 'calculationStatus'
   | 'cpe'
   | 'cui'
   | 'campaign'
@@ -104,6 +192,7 @@ export type AutoItemColumnKey =
   | 'PELPlus'
   | 'MGI'
   | 'state'
+  | 'activeDays'
   | 'registrationName'
   | 'tipoSegmento'
   | 'movementType'
@@ -122,6 +211,7 @@ const FULL_ENERGY_COLUMNS: readonly AutoItemColumnKey[] = [
   'directDebit',
   'sva',
   'state',
+  'activeDays',
   'registrationName',
   'tipoSegmento',
   'movementType',
@@ -143,6 +233,7 @@ const IBERDROLA_ENERGY_COLUMNS: readonly AutoItemColumnKey[] = [
   'PELPlus',
   'MGI',
   'state',
+  'activeDays',
   'registrationName',
   'tipoSegmento',
   'movementType',
@@ -152,8 +243,11 @@ const IBERDROLA_ENERGY_COLUMNS: readonly AutoItemColumnKey[] = [
 export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
   Record<AutoProvider, readonly AutoItemColumnKey[]>
 > = {
+  vodafone: ['contractId', 'clientName', 'nif', 'signatureDate', 'dataAtivacao', 'campaign', 'state', 'activeDays', 'tipoSegmento', 'tipoProduto', 'registrationCode', 'registrationName', 'comissaoComercial', 'calculatedCommission', 'movementType', 'commission', 'calculationStatus'],
   repsol: FULL_ENERGY_COLUMNS,
   'galp-power-gas': FULL_ENERGY_COLUMNS,
+  // Retain the historical columns for consultation and export-compatible views.
+  edp: FULL_ENERGY_COLUMNS,
   iberdrola: IBERDROLA_ENERGY_COLUMNS,
   'yes-energy': FULL_ENERGY_COLUMNS,
   'meo-energias': [
@@ -161,13 +255,13 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'clientName',
     'signatureDate',
     'cpe',
-    'cui',
     'campaign',
     'power',
     'nif',
     'electronicInvoice',
     'directDebit',
     'state',
+    'activeDays',
     'registrationName',
     'tipoSegmento',
     'movementType',
@@ -181,6 +275,21 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'electronicInvoice',
     'directDebit',
     'state',
+    'activeDays',
+    'registrationName',
+    'tipoSegmento',
+    'movementType',
+    'commission',
+  ],
+  'edp-solar': [
+    'contractId',
+    'clientName',
+    'signatureDate',
+    'nif',
+    'electronicInvoice',
+    'directDebit',
+    'state',
+    'activeDays',
     'registrationName',
     'tipoSegmento',
     'movementType',
@@ -193,6 +302,7 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'campaign',
     'nif',
     'state',
+    'activeDays',
     'registrationName',
     'tipoSegmento',
     'movementType',
@@ -207,6 +317,7 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'electronicInvoice',
     'directDebit',
     'state',
+    'activeDays',
     'registrationName',
     'tipoSegmento',
     'movementType',
@@ -219,10 +330,12 @@ export interface AutoCreatedByUser {
   name: string;
 }
 
-export interface Auto {
+export interface Auto extends ChargebackInformation {
+  chargebackRulesVersion?: number;
   id: string;
   provider: AutoProvider;
   companyId?: string;
+  periodicity?: AutoPeriodicity;
   periodStart: string;
   periodEnd: string;
   type: AutoType;
@@ -240,13 +353,16 @@ export interface Auto {
   fileKey?: string;
 }
 
-export interface AutoItem {
+export interface AutoItem extends ChargebackItemInformation {
   id?: string;
   domainId?: string;
   autoId?: string;
   contractId: string;
   clientName?: string;
   signatureDate?: string | null;
+  dataAtivacao?: string;
+  comissaoComercial?: number | null;
+  registrationCode?: string;
   cpe?: string;
   cui?: string;
   campaign?: string;
@@ -259,6 +375,11 @@ export interface AutoItem {
   PELPlus?: boolean;
   MGI?: boolean;
   state?: string;
+  activeDays?: {
+    cpe?: number | null;
+    cui?: number | null;
+    contract?: number | null;
+  } | null;
   registrationName?: string;
   tipoSegmento?: string;
   tipoProduto?: string;
@@ -373,9 +494,11 @@ export interface AutoItemFilterRequest {
   contractUpdatedTo?: string;
 }
 
-export interface AutoPreview {
+export interface AutoPreview extends ChargebackInformation {
+  chargebackRulesVersion?: number;
   previewId: string;
   provider: AutoProvider;
+  periodicity?: AutoPeriodicity;
   periodStart: string;
   periodEnd: string;
   expiresAt: string;
@@ -394,7 +517,8 @@ export interface AutoPreview {
   diagnostics?: AutoDiagnosticEntry[];
 }
 
-export interface AutoPreviewChunk {
+export interface AutoPreviewChunk extends ChargebackInformation {
+  chargebackRulesVersion?: number;
   previewId?: string;
   expiresAt?: string;
   generationFilters?: AutoItemFilterRequest;
@@ -410,14 +534,16 @@ export interface AutoDetail extends Auto {
 }
 
 export interface GenerateAutoRequest {
-  provider: AutoProvider;
+  provider: ActiveAutoProvider;
+  periodicity?: AutoPeriodicity;
   periodStart: string;
   periodEnd: string;
   filters?: AutoItemFilterRequest;
 }
 
 export interface CreateAutoRequest {
-  provider: AutoProvider;
+  provider: ActiveAutoProvider;
+  periodicity?: AutoPeriodicity;
   periodStart: string;
   periodEnd: string;
   previewId: string;
@@ -593,6 +719,10 @@ export class AutoService {
     offset = 0,
     limit = 50,
   ): Observable<AutoPreview> {
+    if (!isAutoProviderActive(payload.provider)) return disabledProviderError();
+    const periodicityError = getAutoPeriodicityError(payload.provider, payload.periodicity);
+    if (periodicityError) return throwError(() => Object.assign(new Error(AUTO_OPERATION_ERROR_LABELS[periodicityError]), { code: periodicityError }));
+
     const params = new HttpParams()
       .set('offset', String(offset))
       .set('limit', String(limit));
@@ -623,6 +753,10 @@ export class AutoService {
   }
 
   createAuto(payload: CreateAutoRequest): Observable<Auto> {
+    if (!isAutoProviderActive(payload.provider)) return disabledProviderError();
+    const periodicityError = getAutoPeriodicityError(payload.provider, payload.periodicity);
+    if (periodicityError) return throwError(() => Object.assign(new Error(AUTO_OPERATION_ERROR_LABELS[periodicityError]), { code: periodicityError }));
+
     return this.http
       .post<AutoResponse>(
         `${this.apiUrl}/api/autos`,
@@ -636,8 +770,17 @@ export class AutoService {
 
   finalizeAuto(
     id: string,
-    payload: FinalizeAutoRequest = {},
+    payload: FinalizeAutoRequest,
+    provider: AutoProvider,
+    chargebackRulesVersion?: number,
   ): Observable<Auto> {
+    if (!isAutoProviderActive(provider)) return disabledProviderError();
+    if (autoChargebackDraftRequiresRecreation({ provider, status: 'draft', chargebackRulesVersion })) {
+      return throwError(() => Object.assign(new Error(AUTO_CHARGEBACK_DRAFT_MESSAGE), {
+        code: AUTO_CHARGEBACK_RULES_CHANGED_CODE,
+      }));
+    }
+
     return this.http
       .post<AutoResponse>(
         `${this.apiUrl}/api/autos/${encodeURIComponent(id)}/finalize`,
@@ -823,7 +966,8 @@ export class AutoService {
     this.socketService
       .listenAutosInvalidated()
       .pipe(
-        debounceTime(300),
+        // Financial invalidations must not be swallowed by a later ordinary event.
+        debounce(event => isAutoChargebackInvalidation(event.reason) ? of(null) : timer(300)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((event) => {
@@ -996,6 +1140,7 @@ export class AutoService {
     const chunk = 'preview' in response ? response.preview : response;
 
     return {
+      ...chunk,
       previewId: chunk.previewId,
       expiresAt: chunk.expiresAt,
       items: chunk.items ?? [],

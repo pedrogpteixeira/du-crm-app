@@ -716,7 +716,7 @@ export class KnowledgeCampaigns implements OnInit {
   }
 
   saveCampaignChanges(): void {
-    if (!this.canManageCampaigns || !this.editingCampaign) {
+    if (!this.canManageCampaigns || !this.editingCampaign || this.isEditingCampaign) {
       return;
     }
 
@@ -741,6 +741,11 @@ export class KnowledgeCampaigns implements OnInit {
           this.editCampaign.chargebackDays,
         ),
       })
+      .pipe(
+        finalize(() => {
+          this.isEditingCampaign = false;
+        }),
+      )
       .subscribe({
         next: (updatedCampaign) => {
           this.replaceCampaign(updatedCampaign);
@@ -753,9 +758,6 @@ export class KnowledgeCampaigns implements OnInit {
         error: (error) => {
           this.errorMessage =
             error.error?.message || 'Não foi possível atualizar a campanha.';
-        },
-        complete: () => {
-          this.isEditingCampaign = false;
         },
       });
   }

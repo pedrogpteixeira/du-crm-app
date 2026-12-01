@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { defer, filter, map, Observable, takeUntil } from 'rxjs';
+import { Auth } from './auth';
+import { commissionSessionKey, withoutVodafoneCommission } from '../utils/vodafone-commercial-commission';
 
 import type { Campaign } from './campaign';
 
@@ -57,6 +59,7 @@ export interface VodafoneContract {
   tipoProduto?: string;
   nomeRegistoCE?: string;
   user: VodafoneContractListUser | null;
+  comissaoComercial?: number | null;
   observacoes?: string;
   observacoesInternas?: string;
 
@@ -145,6 +148,7 @@ export interface VodafoneContractDetail {
   debitoDireto: boolean;
   iban?: string;
 
+  comissaoComercial?: number | null;
   campaign: VodafoneContractCampaign | null;
   campaigns?: Campaign[];
   antigaComercializadora?: string;
@@ -198,6 +202,7 @@ export interface CreateVodafoneContractRequest {
   debitoDireto?: boolean;
   iban?: string;
 
+  comissaoComercial?: number | null;
   campanha: string;
   antigaComercializadora?: string;
 
@@ -235,6 +240,21 @@ export type VodafoneContractList = ContractListItemBase<VodafoneContractStatus>;
 })
 export class VodafoneContractService {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(Auth);
+
+  private scopedDetail<T extends VodafoneContractDetail>(request: () => Observable<T>): Observable<T> {
+    return defer(() => {
+      const session = commissionSessionKey(this.auth.getCurrentUser());
+      return request().pipe(
+        takeUntil(this.auth.currentUser$.pipe(filter(user => commissionSessionKey(user) !== session))),
+        map(contract => this.auth.roleIncludes('Super Admin') ? contract : withoutVodafoneCommission(contract)),
+      );
+    });
+  }
+
+  private commissionPayload<T extends object>(payload: T): T {
+    return this.auth.roleIncludes('Super Admin') ? payload : withoutVodafoneCommission(payload);
+  }
   private readonly apiUrl = environment.apiUrl;
 
   getVodafoneContracts(
@@ -246,7 +266,7 @@ export class VodafoneContractService {
     return this.http.get<ContractKanbanResponse<VodafoneContractList>>(
       `${this.apiUrl}/api/contracts/vodafone/followers/${userId}`,
       { params },
-    );
+    ).pipe(map(response => ({ ...response, states: response.states.map(state => ({ ...state, contracts: state.contracts.map(withoutVodafoneCommission) })) })));
   }
 
   getTableContracts(
@@ -258,32 +278,32 @@ export class VodafoneContractService {
     return this.http.get<ContractTableResponse<VodafoneContractList>>(
       `${this.apiUrl}/api/contracts/vodafone/followers/${userId}/table`,
       { params },
-    );
+    ).pipe(map(response => ({ ...response, contracts: response.contracts.map(withoutVodafoneCommission) })));
   }
 
   getVodafoneContractById(contractId: string): Observable<VodafoneContractDetail> {
-    return this.http.get<VodafoneContractDetail>(
+    return this.scopedDetail(() => this.http.get<VodafoneContractDetail>(
       `${this.apiUrl}/api/contracts/vodafone/${contractId}`,
-    );
+    ));
   }
 
   createVodafoneContract(
     payload: CreateVodafoneContractRequest,
   ): Observable<ContractCreationResponse<VodafoneContractDetail>> {
-    return this.http.post<ContractCreationResponse<VodafoneContractDetail>>(
+    return this.scopedDetail(() => this.http.post<ContractCreationResponse<VodafoneContractDetail>>(
       `${this.apiUrl}/api/contracts/vodafone`,
-      payload,
-    );
+      this.commissionPayload(payload),
+    ));
   }
 
   updateVodafoneContract(
     contractId: string,
     payload: UpdateVodafoneContractRequest,
   ): Observable<VodafoneContractDetail> {
-    return this.http.patch<VodafoneContractDetail>(
+    return this.scopedDetail(() => this.http.patch<VodafoneContractDetail>(
       `${this.apiUrl}/api/contracts/vodafone/${contractId}`,
-      payload,
-    );
+      this.commissionPayload(payload),
+    ));
   }
 
   deleteContract(contractId: string): Observable<{ message: string }> {
@@ -297,18 +317,18 @@ export class VodafoneContractService {
       formData.append('files', file, file.name);
     });
 
-    return this.http.post<VodafoneContractDetail>(
+    return this.scopedDetail(() => this.http.post<VodafoneContractDetail>(
       `${this.apiUrl}/api/contracts/vodafone/${contractId}/attachments`,
       formData,
-    );
+    ));
   }
 
   deleteAttachment(contractId: string, fileName: string): Observable<VodafoneContractDetail> {
-    return this.http.delete<VodafoneContractDetail>(
+    return this.scopedDetail(() => this.http.delete<VodafoneContractDetail>(
       `${this.apiUrl}/api/contracts/vodafone/${contractId}/attachments/${encodeURIComponent(
         fileName,
       )}`,
-    );
+    ));
   }
 
   downloadDocument(contractId: string, document: VodafoneContractDocument): Observable<Blob> {

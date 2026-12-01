@@ -178,6 +178,31 @@
   text-overflow: ellipsis;
 }
 
+/* Dias de atividade informados pela API; duas linhas cabem na altura existente. */
+.items-table th[data-column='activeDays'] {
+  padding-inline: 8px;
+}
+
+.items-table td[data-column='activeDays'] .contract-cell-link {
+  padding-inline: 8px;
+}
+
+.active-days-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--app-text);
+  font-size: 10px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.active-days-unavailable {
+  color: var(--app-text-muted);
+}
+
 .segment-value,
 .service-value {
   color: #526273;

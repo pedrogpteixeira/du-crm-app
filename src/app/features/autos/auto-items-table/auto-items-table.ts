@@ -10,6 +10,8 @@ import {
 
 import {
   AUTO_COLUMNS_BY_PROVIDER,
+  AUTO_PROVIDER_DISABLED_MESSAGE,
+  isAutoProviderActive,
   AutoItem,
   AutoItemColumnKey,
   AutoItemPayment,
@@ -22,10 +24,20 @@ import {
 import { getContractDetailRouteByProvider } from '../../../core/config/contract-detail-route';
 import { AutoMovementDescriptionModal } from '../auto-movement-description-modal/auto-movement-description-modal';
 
+import { chargebackTooltip, hasChargebackInformation, CHARGEBACK_RULE_UNAVAILABLE_LABEL } from '../auto-chargeback-info';
+
+import { getActiveDaysLines } from './auto-active-days';
+
 const COLUMN_LABELS: Readonly<Record<AutoItemColumnKey, string>> = {
   contractId: 'ID',
   clientName: 'Nome Cliente',
   signatureDate: 'Data Assinatura',
+  dataAtivacao: 'Data de Ativação',
+  comissaoComercial: 'Comissão Comercial',
+  calculatedCommission: 'Comissão calculada',
+  registrationCode: 'Código Registo CE',
+  tipoProduto: 'Produto',
+  calculationStatus: 'Resultado do cálculo',
   cpe: 'CPE',
   cui: 'CUI',
   campaign: 'Campanha',
@@ -38,6 +50,7 @@ const COLUMN_LABELS: Readonly<Record<AutoItemColumnKey, string>> = {
   PELPlus: 'PEL Plus',
   MGI: 'MGI',
   state: 'Estado',
+  activeDays: 'Dias ativo',
   registrationName: 'Nome Registo CE',
   tipoSegmento: 'Tipo Segmento',
   movementType: 'Movimento',
@@ -77,14 +90,13 @@ export class AutoItemsTable {
   @Input({ required: true }) provider!: AutoProvider;
 
   private _items: readonly AutoItem[] = [];
-  hasMovementDescriptions = false;
+  get hasMovementDescriptions(): boolean {
+    return this.items.some((item) => this.hasMovementDescription(item));
+  }
 
   @Input()
   set items(value: readonly AutoItem[] | null | undefined) {
     this._items = value ?? [];
-    this.hasMovementDescriptions = this._items.some((item) =>
-      Boolean(item.movementDescription?.trim()),
-    );
   }
 
   get items(): readonly AutoItem[] {
@@ -114,6 +126,8 @@ export class AutoItemsTable {
     movementType: AutoItem['movementType'];
     amount: number;
     refundOutsideChargeback: boolean;
+    chargebackInfo: AutoItem | null;
+    diagnostic: string | null;
   } | null = null;
 
   private movementDescriptionTrigger: HTMLElement | null = null;
@@ -125,6 +139,8 @@ export class AutoItemsTable {
   columnLabel(column: AutoItemColumnKey): string {
     return COLUMN_LABELS[column];
   }
+
+  readonly activeDaysLines = getActiveDaysLines;
 
   movementLabel(type: AutoItem['movementType']): string {
     if (type === 'payment') {
@@ -287,6 +303,15 @@ export class AutoItemsTable {
       };
     }
 
+    if (item.paymentBlockReason === 'provider-disabled' ||
+        (!isAutoProviderActive(this.provider) && Number(item.commission) > 0)) {
+      return {
+        paymentLabel: 'Regras financeiras pendentes',
+        paymentStatus: 'blocked',
+        paymentHint: AUTO_PROVIDER_DISABLED_MESSAGE,
+      };
+    }
+
     const allowed = this.isPaymentAllowed(item);
     const payableAmount = this.getPayableAmount(item);
 
@@ -329,6 +354,7 @@ export class AutoItemsTable {
   }
 
   private isPaymentAllowed(item: AutoItem): boolean {
+    if (!isAutoProviderActive(this.provider) || item.paymentBlockReason === 'provider-disabled') return false;
     if (item.paymentAllowed !== undefined) {
       return item.paymentAllowed === true;
     }
@@ -367,7 +393,9 @@ export class AutoItemsTable {
 
   onRegisterPayment(event: MouseEvent, item: AutoItem): void {
     event.stopPropagation();
-    this.registerPayment.emit(item);
+    if (this.canManagePayments && this.paymentView(item).paymentStatus === 'unpaid') {
+      this.registerPayment.emit(item);
+    }
   }
 
   onViewPayment(
@@ -380,22 +408,36 @@ export class AutoItemsTable {
   }
 
   hasMovementDescription(item: AutoItem): boolean {
-    return Boolean(item.movementDescription?.trim());
+    return Boolean(item.movementDescription?.trim() || item.diagnostic?.trim()) ||
+      this.showChargebackInfo(item);
+  }
+
+  showChargebackInfo(item: AutoItem): boolean {
+    return this.provider !== 'vodafone' || hasChargebackInformation(item);
+  }
+
+  movementDetailsTitle(item: AutoItem): string {
+    return this.showChargebackInfo(item)
+      ? `Ver movimento e diagnóstico\n${chargebackTooltip(item)}`
+      : 'Ver movimento e diagnóstico';
   }
 
   openMovementDescription(event: MouseEvent, item: AutoItem): void {
     event.stopPropagation();
 
-    if (!this.hasMovementDescription(item) || !item.movementDescription) {
+    if (!this.hasMovementDescription(item)) {
       return;
     }
 
     this.movementDescriptionTrigger = event.currentTarget as HTMLElement;
     this.selectedMovementDescription = {
-      description: item.movementDescription,
+      description: item.movementDescription ?? '',
       movementType: item.movementType,
       amount: item.commission,
       refundOutsideChargeback: item.refundOutsideChargeback === true,
+      chargebackInfo: this.showChargebackInfo(item) ? item : null,
+      diagnostic: item.diagnostic === 'chargeback-rule-unavailable'
+        ? CHARGEBACK_RULE_UNAVAILABLE_LABEL : item.diagnostic ?? null,
     };
   }
 

@@ -1,0 +1,286 @@
+<div
+  class="modal-backdrop"
+  (pointerdown)="backdropDown($event)"
+  (pointerup)="backdropUp($event)"
+  (pointercancel)="resetBackdrop()"
+>
+  <section class="modal" role="dialog" aria-modal="true" aria-labelledby="chargeback-title">
+    <header class="modal-header">
+      <div>
+        <span class="eyebrow">Configuração · Chargeback</span>
+        <h2 id="chargeback-title">{{ company.name }}</h2>
+        <p>Períodos de chargeback e regras de prioridade nos Autos.</p>
+      </div>
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label="Fechar"
+        title="Fechar"
+        [disabled]="saving"
+        (click)="close()"
+      >
+        <span class="material-symbols-rounded">close</span>
+      </button>
+    </header>
+
+    @if (loading) {
+    <div class="state" role="status">
+      <span class="material-symbols-rounded spinning">progress_activity</span> A carregar
+      configuração...
+    </div>
+    } @if (error) {
+    <div class="error" role="alert">{{ error }}</div>
+    @if (!config && !loading) {
+    <button type="button" class="secondary-btn retry" (click)="load()">Tentar novamente</button>
+    } } @if (config; as current) { @if (!current.configurable) {
+    <div class="notice">
+      <span class="material-symbols-rounded">info</span>
+      <div>
+        <strong>Configuração indisponível</strong>
+        <p>Esta comercializadora não permite configurar chargeback.</p>
+      </div>
+    </div>
+    } @else if (!current.autosSupported) {
+    <div class="notice">
+      <span class="material-symbols-rounded">info</span>
+      <div>
+        <strong>Sem efeitos financeiros nos Autos</strong>
+        <p>
+          Podes configurar as regras antecipadamente. Ainda não serão aplicadas ao cálculo dos
+          Autos.
+        </p>
+      </div>
+    </div>
+    } @else {
+    <div class="notice">
+      <span class="material-symbols-rounded">info</span>
+      <div>
+        <strong>Chargeback disponível nos Autos</strong>
+        <p>As configurações guardadas são utilizadas pelo backend nos cálculos aplicáveis.</p>
+      </div>
+    </div>
+    }
+    @if (current.provider === 'repsol') {
+    <div class="notice">
+      <span class="material-symbols-rounded" aria-hidden="true">info</span>
+      <div>
+        <strong>Chargeback proporcional · Condomínios</strong>
+        <p>Nos contratos do segmento Condomínios, os estornos são calculados proporcionalmente aos meses completos de atividade, considerando um período de 12 meses.</p>
+      </div>
+    </div>
+    }
+    <div class="hierarchy" aria-label="Hierarquia de aplicação">
+      <span class="section-label">Hierarquia de aplicação</span>
+      <div class="hierarchy-steps">
+        <span><b>1</b> Regra específica</span
+        ><span class="material-symbols-rounded arrow" aria-hidden="true">chevron_right</span>
+        <span><b>2</b> Campanha</span
+        ><span class="material-symbols-rounded arrow" aria-hidden="true">chevron_right</span>
+        <span><b>3</b> Comercializadora</span>
+      </div>
+      <small
+        >O backend determina a regra aplicável. Uma regra com dias não definidos não tem prioridade
+        sobre outra regra aplicável com dias definidos.</small
+      >
+    </div>
+    <fieldset class="general" [disabled]="!canEdit || saving">
+      <label class="field" for="general-chargeback-days">
+        <span class="section-label">Chargeback geral (dias)</span>
+        <input
+          id="general-chargeback-days"
+          type="number"
+          min="0"
+          step="1"
+          placeholder="Não definido"
+          [(ngModel)]="days"
+          [attr.aria-invalid]="!daysValid"
+        />
+        <small
+          >Aplicado quando não existe uma regra específica correspondente ao contrato nem um
+          chargeback definido na campanha.</small
+        >
+        @if (!daysValid) {
+        <small class="field-error">Introduz um número inteiro não negativo.</small>
+        }
+      </label>
+    </fieldset>
+    <section class="rules-section" aria-labelledby="rules-title">
+      <div class="section-header">
+        <div>
+          <h3 id="rules-title">
+            Regras específicas <small>{{ rules.length }}/{{ maxRules }}</small>
+          </h3>
+          <p>A primeira regra correspondente com dias definidos tem prioridade.</p>
+        </div>
+        @if (canEdit) {
+        <button
+          type="button"
+          class="secondary-btn"
+          [disabled]="saving || !!editor || rules.length >= maxRules || !current.fields.length"
+          (click)="addRule()"
+        >
+          <span class="material-symbols-rounded">add</span> Adicionar regra
+        </button>
+        }
+      </div>
+      @if (!current.fields.length) {
+      <p class="hint">
+        A API não disponibilizou campos para regras específicas nesta comercializadora.
+      </p>
+      } @if (rules.length) {
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Prioridade</th>
+              <th scope="col">Campo</th>
+              <th scope="col">Valor</th>
+              <th scope="col">Chargeback</th>
+              @if (canEdit) {
+              <th scope="col">Ações</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (rule of rules; track $index; let i = $index) {
+            <tr [class.editing]="editor && editingIndex === i">
+              <td><strong>{{ i + 1 }}</strong></td>
+              <td>{{ fieldLabel(rule.field) }}</td>
+              <td>{{ valueLabel(rule.value) }}</td>
+              <td [class.muted]="rule.chargebackDays === null">
+                {{ daysLabel(rule.chargebackDays) }}
+              </td>
+              @if (canEdit) {
+              <td>
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    [disabled]="saving || !!editor || i === 0"
+                    (click)="moveRule(i, -1)"
+                    [attr.aria-label]="'Subir regra ' + (i + 1)"
+                    title="Subir prioridade"
+                  >
+                    <span class="material-symbols-rounded">arrow_upward</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    [disabled]="saving || !!editor || i === rules.length - 1"
+                    (click)="moveRule(i, 1)"
+                    [attr.aria-label]="'Descer regra ' + (i + 1)"
+                    title="Descer prioridade"
+                  >
+                    <span class="material-symbols-rounded">arrow_downward</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    [disabled]="saving || !!editor"
+                    (click)="editRule(i)"
+                    [attr.aria-label]="'Editar regra ' + (i + 1)"
+                    title="Editar"
+                  >
+                    <span class="material-symbols-rounded">edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn delete-btn"
+                    [disabled]="saving || !!editor"
+                    (click)="removeRule(i)"
+                    [attr.aria-label]="'Eliminar regra ' + (i + 1)"
+                    title="Eliminar"
+                  >
+                    <span class="material-symbols-rounded">delete</span>
+                  </button>
+                </div>
+              </td>
+              }
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      } @else {
+      <div class="empty">Nenhuma regra específica configurada.</div>
+      } @if (rulesError) {
+      <p class="field-error" role="alert">{{ rulesError }}</p>
+      } @if (editor; as rule) {
+      <fieldset class="editor" [disabled]="!canEdit || saving">
+        <legend>
+          {{ editingIndex === null ? 'Nova regra' : 'Editar regra ' + (editingIndex + 1) }}
+        </legend>
+        <div class="editor-grid">
+          <label class="field" for="rule-field"
+            ><span class="section-label">Campo</span>
+            <select id="rule-field" [ngModel]="rule.field" (ngModelChange)="changeField($event)">
+              <option value="" disabled>Selecionar campo</option>
+              @for (field of current.fields; track field.field) {
+              <option [value]="field.field">{{ field.label }}</option>
+              }
+            </select>
+          </label>
+          <label class="field" for="rule-value"
+            ><span class="section-label">Valor esperado</span>
+            @if (selectedField; as field) { @if (field.options) {
+            <select id="rule-value" [(ngModel)]="rule.value">
+              <option [ngValue]="null" disabled>Selecionar valor</option>
+              @for (option of field.options; track $index) {
+              <option [ngValue]="option">{{ valueLabel(option) }}</option>
+              }
+            </select>
+            } @else if (field.type === 'boolean') {
+            <select id="rule-value" [(ngModel)]="rule.value">
+              <option [ngValue]="null" disabled>Selecionar valor</option>
+              <option [ngValue]="true">Sim</option>
+              <option [ngValue]="false">Não</option>
+            </select>
+            } @else if (field.type === 'number') {
+            <input id="rule-value" type="number" step="any" [(ngModel)]="rule.value" />
+            } @else {
+            <input id="rule-value" type="text" [(ngModel)]="rule.value" />
+            } } @else {
+            <input id="rule-value" disabled placeholder="Seleciona o campo" /> }
+          </label>
+          <label class="field" for="rule-days"
+            ><span class="section-label">Chargeback (dias)</span
+            ><input
+              id="rule-days"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="Não definido"
+              [(ngModel)]="rule.chargebackDays"
+          /></label>
+        </div>
+        @if (ruleError) {
+        <p class="field-error" role="alert">{{ ruleError }}</p>
+        }
+        <div class="editor-actions">
+          <button type="button" class="secondary-btn" (click)="cancelRule()">Cancelar regra</button
+          ><button type="button" class="primary-btn" (click)="applyRule()">
+            {{ editingIndex === null ? 'Adicionar à lista' : 'Aplicar alteração' }}
+          </button>
+        </div>
+      </fieldset>
+      }
+    </section>
+    }
+    <footer class="modal-footer">
+      @if (hasUnsavedChanges) {
+      <small class="unsaved" role="status">Alterações não guardadas.</small> }
+      <div class="footer-actions">
+        <button type="button" class="secondary-btn" [disabled]="saving" (click)="close()">
+          {{ hasUnsavedChanges ? 'Cancelar' : 'Fechar' }}
+        </button>
+        @if (canEdit) {
+        <button type="button" class="primary-btn" [disabled]="!canSave" (click)="save()">
+          @if (saving) {
+          <span class="material-symbols-rounded spinning">progress_activity</span>
+          } {{ saving ? 'A guardar...' : 'Guardar alterações' }}
+        </button>
+        }
+      </div>
+    </footer>
+  </section>
+</div>

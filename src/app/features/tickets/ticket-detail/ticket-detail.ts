@@ -10,7 +10,7 @@ import { ToastService } from '../../../core/services/toast';
 
 import { getContractDetailRoute } from '../../../core/config/contract-detail-route';
 import {
-  CONTRACT_CANCELLATION_REASONS,
+  cancellationReasonsFor,
   isContractCancellationReason,
 } from '../../../core/constants/contract-cancellation-reasons';
 import { Auth } from '../../../core/services/auth';
@@ -147,7 +147,7 @@ export class TicketDetail implements OnInit {
 
   readonly ticketStatusOptions = TICKET_STATUS_OPTIONS;
   readonly ticketPriorityOptions = TICKET_PRIORITY_OPTIONS;
-  readonly cancellationReasonOptions = CONTRACT_CANCELLATION_REASONS;
+  get cancellationReasonOptions() { return cancellationReasonsFor(this.ticket?.companyId); }
 
   readonly ticketForm = this.fb.group({
     estado: this.fb.nonNullable.control<TicketEstado>('Novo', Validators.required),
@@ -222,7 +222,7 @@ export class TicketDetail implements OnInit {
       this.isEditing &&
       this.isCancellationTicket &&
       this.isCancellationReasonEdited &&
-      !isContractCancellationReason(this.ticketForm.controls.motivoAnulacao.value)
+      !isContractCancellationReason(this.ticketForm.controls.motivoAnulacao.value, this.ticket?.companyId)
     );
   }
 
@@ -984,7 +984,7 @@ export class TicketDetail implements OnInit {
     }
 
     const motivo = this.ticketForm.controls.motivoAnulacao.value;
-    if (!isContractCancellationReason(motivo)) {
+    if (!isContractCancellationReason(motivo, this.ticket?.companyId)) {
       this.ticketForm.controls.motivoAnulacao.markAsTouched();
       this.showError('Selecione um motivo de anulação válido.');
       return false;
@@ -1013,7 +1013,7 @@ export class TicketDetail implements OnInit {
     if (current.agendamento !== original.agendamento) payload.agendamento = current.agendamento;
     if (current.descricao !== original.descricao) payload.descricao = current.descricao;
     if (this.isCancellationTicket && current.motivoAnulacao !== original.motivoAnulacao) {
-      payload.motivoAnulacao = isContractCancellationReason(current.motivoAnulacao)
+      payload.motivoAnulacao = isContractCancellationReason(current.motivoAnulacao, this.ticket?.companyId)
         ? current.motivoAnulacao
         : null;
     }

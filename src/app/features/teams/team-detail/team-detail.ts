@@ -26,15 +26,18 @@ import { normalizePositionList, normalizePositionName } from '../../../core/util
 import { Auth } from '../../../core/services/auth';
 import { SocketService } from '../../../core/services/socket';
 
-import { Company, CompanyService } from '../../../core/services/company';
-
 import { AddUserToTeamRequest, Team, TeamService, TeamUser } from '../../../core/services/team';
 
 import { ProfileUser, UserService } from '../../../core/services/user';
 
 import {
+  BulkTeamCommissionRequest,
+  BulkTeamCommissionResult,
   CreateTeamCommissionRequest,
   TeamCommission,
+  TeamCommissionCoverage,
+  TeamCommissionField,
+  TeamCommissionProfile,
   TeamCommissionSegment,
   TeamCommissionService,
   UpdateTeamCommissionRequest,
@@ -48,6 +51,17 @@ interface AddUserResult {
   message?: string;
   teamUser?: TeamUser;
 }
+
+const MONETARY_FIELDS = [
+  'electricityCommission', 'gasCommission', 'directDebitCommission',
+  'electronicInvoiceCommission', 'SVACommission', 'PELCommission',
+  'PELPlusCommission', 'PGICommission', 'MGICommission',
+] as const satisfies readonly TeamCommissionField[];
+type MonetaryField = (typeof MONETARY_FIELDS)[number];
+const ALL_COMMISSION_FIELDS: TeamCommissionField[] = [
+  'electricityCommission', 'electricityPowerCommissions', ...MONETARY_FIELDS.slice(1),
+];
+const ALL_SEGMENTS: TeamCommissionSegment[] = ['residential', 'business', 'condominium'];
 
 interface PowerCommissionFormValue {
   powerKva: number | null;
@@ -72,8 +86,6 @@ export class TeamDetail implements OnInit {
 
   private readonly socketService = inject(SocketService);
 
-  private readonly companyService = inject(CompanyService);
-
   private readonly teamCommissionService = inject(TeamCommissionService);
 
   private readonly fb = inject(FormBuilder);
@@ -95,12 +107,20 @@ export class TeamDetail implements OnInit {
   filteredAvailableUsers: ProfileUser[] = [];
 
   teamCommissions: TeamCommission[] = [];
-  companies: Company[] = [];
+  commissionProfiles: TeamCommissionProfile[] = [];
+  profilesLoaded = false;
+  profilesError = '';
+  showAdvancedSegments = false;
+  showAdditionalCommissionFields = false;
+  commissionCoverage: TeamCommissionCoverage | null = null;
+  isLoadingCoverage = false;
+  coverageError = '';
+  coverageCommissionId = '';
+  private coverageReloadPending = false;
+  private commissionContextVersion = 0;
 
   commissionsExpanded = false;
   commissionsLoaded = false;
-
-  readonly companyNameById = new Map<string, string>();
 
   isLoadingCommissions = false;
   isLoadingCompanies = false;
@@ -112,6 +132,15 @@ export class TeamDetail implements OnInit {
 
   showCommissionModal = false;
   editingCommission: TeamCommission | null = null;
+  isBulkCommission = false;
+  selectedCommissionTeamIds: string[] = [];
+  bulkOverwriteExisting = false;
+  bulkCommissionResult: BulkTeamCommissionResult | null = null;
+  isLoadingBulkTeams = false;
+  bulkTeamsError = '';
+  private bulkTeamsLoaded = false;
+  private bulkTeamsRequestVersion = 0;
+  private commissionReloadPending = false;
 
   selectedUserIds: string[] = [];
 
@@ -196,6 +225,9 @@ export class TeamDetail implements OnInit {
   });
 
   ngOnInit(): void {
+    this.commissionForm.controls.companyId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.onCommissionCompanyChanged());
     this.observeTeamsCache();
     this.observeMembershipChanges();
     this.observeUserChanges();
@@ -730,7 +762,7 @@ export class TeamDetail implements OnInit {
 
     this.commissionsExpanded = !this.commissionsExpanded;
 
-    if (this.commissionsExpanded && !this.commissionsLoaded && !this.isLoadingCommissions) {
+    if (this.commissionsExpanded) {
       this.loadCommissionData();
     }
   }
@@ -740,8 +772,10 @@ export class TeamDetail implements OnInit {
       return;
     }
 
+    const reloadCommissions = !!this.commissionsError;
     this.commissionsError = '';
     this.loadCommissionData();
+    if (reloadCommissions && this.commissionsLoaded) this.loadTeamCommissions(true);
   }
 
   private loadCommissionData(): void {
@@ -749,7 +783,8 @@ export class TeamDetail implements OnInit {
       return;
     }
 
-    this.loadCompanies();
+    this.loadCommissionProfiles();
+    if (!this.commissionCoverage && !this.isLoadingCoverage) this.loadCommissionCoverage();
 
     if (!this.commissionsLoaded) {
       this.loadTeamCommissions();
@@ -757,6 +792,21 @@ export class TeamDetail implements OnInit {
   }
 
   private resetCommissionsLazyState(): void {
+    this.commissionContextVersion++;
+    this.commissionCoverage = null;
+    this.isLoadingCoverage = false;
+    this.coverageError = '';
+    this.coverageCommissionId = '';
+    this.coverageReloadPending = false;
+    this.isLoadingCommissions = false;
+    this.commissionReloadPending = false;
+    this.resetBulkCommissionState();
+    this.isSavingCommission = false;
+    this.deletingCommissionId = '';
+    this.showCommissionModal = false;
+    this.editingCommission = null;
+    this.commissionFormError = '';
+    this.resetCommissionForm();
     this.commissionsExpanded = false;
     this.commissionsLoaded = false;
     this.teamCommissions = [];
@@ -799,78 +849,234 @@ export class TeamDetail implements OnInit {
       });
   }
 
-  private loadCompanies(): void {
-    if (!this.canManageCommissions || this.isLoadingCompanies || this.companies.length) {
-      return;
-    }
-
+  private loadCommissionProfiles(): void {
+    if (!this.canManageCommissions || this.isLoadingCompanies || this.profilesLoaded) return;
     this.isLoadingCompanies = true;
-
-    this.companyService
-      .getCompanies()
-      .pipe(
-        finalize(() => {
-          this.isLoadingCompanies = false;
-          this.cdr.detectChanges();
-        }),
-      )
+    this.profilesError = '';
+    this.teamCommissionService.getProfiles()
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        this.isLoadingCompanies = false;
+        this.cdr.markForCheck();
+      }))
       .subscribe({
-        next: (companies) => {
-          this.companies = companies
-            .filter((company) => company.active)
-            .sort((first, second) => first.name.localeCompare(second.name, 'pt'));
-
-          this.companyNameById.clear();
-
-          companies.forEach((company) => {
-            this.companyNameById.set(company.id, company.name);
-          });
-
+        next: profiles => {
+          this.commissionProfiles = [...profiles].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+          this.profilesLoaded = true;
           this.sortTeamCommissions();
         },
-
-        error: () => {
-          this.commissionsError = 'Não foi possível carregar as comercializadoras.';
+        error: error => {
+          this.profilesError = error?.error?.message || 'Não foi possível carregar os perfis das comercializadoras.';
         },
       });
   }
 
-  private loadTeamCommissions(): void {
-    if (!this.canManageCommissions || !this.teamId || this.isLoadingCommissions) {
+  get fixedCommissionProfiles(): TeamCommissionProfile[] {
+    return this.commissionProfiles.filter(profile => profile.commissionSource === 'contract-fixed');
+  }
+  get selectableCommissionProfiles(): TeamCommissionProfile[] {
+    return this.commissionProfiles.filter(profile => profile.companyExists && (profile.commissionSource !== 'contract-fixed' || profile.companyId === this.editingCommission?.companyId));
+  }
+
+  getCommissionProfile(companyId: string): TeamCommissionProfile | undefined {
+    return this.commissionProfiles.find(profile => profile.companyId === companyId);
+  }
+
+  get selectedCommissionProfile(): TeamCommissionProfile | undefined {
+    return this.getCommissionProfile(this.commissionForm.controls.companyId.value);
+  }
+
+  get selectableCommissionSegments(): TeamCommissionSegment[] {
+    const profile = this.selectedCommissionProfile;
+    if (!profile) return this.editingCommission ? ALL_SEGMENTS : [];
+    const allowed = profile.availableSegments.filter(segment => ALL_SEGMENTS.includes(segment));
+    const recommended = allowed.filter(segment => profile.contractSegments.includes(segment));
+    const visible = this.showAdvancedSegments || !recommended.length ? allowed : recommended;
+    const historical = this.editingCommission?.segment;
+    return historical && !visible.includes(historical) ? [...visible, historical] : visible;
+  }
+
+  get hasAdditionalSegments(): boolean {
+    const profile = this.selectedCommissionProfile;
+    return !!profile?.availableSegments.some(segment => !profile.contractSegments.includes(segment));
+  }
+
+  isOutOfProfileSegment(segment: TeamCommissionSegment): boolean {
+    const profile = this.selectedCommissionProfile;
+    return !!profile && !profile.contractSegments.includes(segment);
+  }
+
+  toggleAdvancedSegments(): void {
+    this.showAdvancedSegments = !this.showAdvancedSegments;
+    const control = this.commissionForm.controls.segment;
+    if (!this.editingCommission && control.value && !this.selectableCommissionSegments.includes(control.value)) {
+      control.setValue(null);
+    }
+  }
+
+  get suggestedCommissionFields(): TeamCommissionField[] {
+    const profile = this.selectedCommissionProfile;
+    if (!profile) return this.editingCommission ? [...ALL_COMMISSION_FIELDS] : [];
+    return ALL_COMMISSION_FIELDS.filter(field => profile.suggestedFields.includes(field));
+  }
+
+  get additionalCommissionFields(): TeamCommissionField[] {
+    const profile = this.selectedCommissionProfile;
+    if (!profile) return [];
+    // Every persisted field remains available, even for an incomplete or legacy profile.
+    const additional = ALL_COMMISSION_FIELDS.filter(field => profile.additionalFields.includes(field));
+    return [...new Set([...additional, ...ALL_COMMISSION_FIELDS])]
+      .filter(field => !this.suggestedCommissionFields.includes(field));
+  }
+
+  monetaryFields(fields: TeamCommissionField[]): MonetaryField[] {
+    return fields.filter((field): field is MonetaryField => field !== 'electricityPowerCommissions');
+  }
+
+  commissionFieldLabel(field: TeamCommissionField, companyId = this.commissionForm.controls.companyId.value): string {
+    if (field === 'electricityCommission') return this.getCommissionProfile(companyId)?.electricityLabel || 'Comissão de Luz';
+    const labels: Record<Exclude<TeamCommissionField, 'electricityCommission'>, string> = {
+      electricityPowerCommissions: 'Comissões específicas por potência',
+      gasCommission: 'Comissão de Gás', directDebitCommission: 'Débito Direto',
+      electronicInvoiceCommission: 'Fatura Eletrónica', SVACommission: 'SVA',
+      PELCommission: 'PEL', PELPlusCommission: 'PEL Plus', PGICommission: 'PGI', MGICommission: 'MGI',
+    };
+    return labels[field];
+  }
+
+  private onCommissionCompanyChanged(): void {
+    if (this.editingCommission) return;
+    this.showAdvancedSegments = false;
+    this.showAdditionalCommissionFields = this.isBulkCommission && this.bulkOverwriteExisting;
+    for (const field of MONETARY_FIELDS) this.commissionForm.controls[field].reset(0, { emitEvent: false });
+    this.powerCommissions.clear();
+    const segment = this.commissionForm.controls.segment;
+    if (segment.value && !this.selectableCommissionSegments.includes(segment.value)) segment.setValue(null);
+    this.commissionFormError = '';
+  }
+
+  private loadTeamCommissions(force = false): void {
+    if (!this.canManageCommissions || !this.teamId) return;
+    if (this.isLoadingCommissions) {
+      if (force) this.commissionReloadPending = true;
       return;
     }
-
+    const context = this.commissionContextVersion;
     this.isLoadingCommissions = true;
     this.commissionsError = '';
-
-    this.teamCommissionService
-      .getByTeamId(this.teamId)
-      .pipe(
-        finalize(() => {
-          this.isLoadingCommissions = false;
-          this.cdr.detectChanges();
-        }),
-      )
+    this.teamCommissionService.getByTeamId(this.teamId)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        if (context !== this.commissionContextVersion || this.destroyRef.destroyed) return;
+        this.isLoadingCommissions = false;
+        if (this.commissionReloadPending) {
+          this.commissionReloadPending = false;
+          this.loadTeamCommissions();
+        }
+        this.cdr.markForCheck();
+      }))
       .subscribe({
-        next: (commissions) => {
+        next: commissions => {
+          if (context !== this.commissionContextVersion) return;
           this.teamCommissions = [...(commissions || [])];
-
           this.commissionsLoaded = true;
           this.sortTeamCommissions();
         },
-
-        error: () => {
-          this.commissionsLoaded = false;
-          this.commissionsError = 'Não foi possível carregar as comissões da equipa.';
+        error: error => {
+          if (context !== this.commissionContextVersion) return;
+          this.commissionsError = error?.error?.message || 'Não foi possível carregar as comissões da equipa.';
         },
       });
   }
 
+  loadCommissionCoverage(force = false): void {
+    if (!this.canManageCommissions || !this.teamId) return;
+    if (this.isLoadingCoverage) {
+      if (force) this.coverageReloadPending = true;
+      return;
+    }
+    const context = this.commissionContextVersion;
+    this.isLoadingCoverage = true;
+    this.coverageError = '';
+    this.teamCommissionService.getCoverage(this.teamId)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        if (context !== this.commissionContextVersion || this.destroyRef.destroyed) return;
+        this.isLoadingCoverage = false;
+        if (this.coverageReloadPending) {
+          this.coverageReloadPending = false;
+          this.loadCommissionCoverage();
+        }
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: coverage => {
+          if (context !== this.commissionContextVersion) return;
+          this.commissionCoverage = coverage;
+        },
+        error: error => {
+          if (context !== this.commissionContextVersion) return;
+          this.coverageError = error?.error?.message || 'Não foi possível carregar a cobertura de comissões.';
+        },
+      });
+  }
+
+  get companiesWithoutAutosCount(): number {
+    return this.commissionCoverage?.entries.filter(entry => entry.companyExists && !entry.autosSupported).length ?? 0;
+  }
+
+  canCreateCoverageCommission(companyId: string, segment: TeamCommissionSegment): boolean {
+    const profile = this.getCommissionProfile(companyId);
+    return this.canManageCommissions && this.commissionsLoaded && !this.isLoadingCommissions &&
+      !this.isSavingCommission && !this.deletingCommissionId && !this.showCommissionModal && !!profile?.companyExists &&
+      profile.commissionSource !== 'contract-fixed' && profile.availableSegments.includes(segment) &&
+      !this.teamCommissions.some(commission => commission.companyId === companyId && commission.segment === segment);
+  }
+
+  openCoverageCreate(companyId: string, segment: TeamCommissionSegment): void {
+    if (!this.canCreateCoverageCommission(companyId, segment)) return;
+    this.openCreateCommissionModal();
+    if (!this.showCommissionModal || this.editingCommission) return;
+    this.commissionForm.controls.companyId.setValue(companyId, { emitEvent: false });
+    this.showAdvancedSegments = this.isOutOfProfileSegment(segment);
+    this.commissionForm.controls.segment.setValue(segment);
+  }
+
+  openCoverageCommission(commissionId: string | null): void {
+    if (!commissionId || !this.canManageCommissions || this.isSavingCommission || this.deletingCommissionId || this.coverageCommissionId || this.showCommissionModal) return;
+    const existing = this.teamCommissions.find(commission => commission.id === commissionId);
+    if (existing) {
+      this.openEditCommissionModal(existing);
+      return;
+    }
+    const context = this.commissionContextVersion;
+    this.coverageCommissionId = commissionId;
+    this.teamCommissionService.getById(commissionId)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        if (context !== this.commissionContextVersion) return;
+        this.coverageCommissionId = '';
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: commission => {
+          if (context !== this.commissionContextVersion || commission.teamId !== this.teamId || this.showCommissionModal) return;
+          this.upsertTeamCommission(commission);
+          this.openEditCommissionModal(commission);
+        },
+        error: error => {
+          if (context !== this.commissionContextVersion) return;
+          this.coverageError = error?.error?.message || 'Não foi possível consultar esta configuração.';
+        },
+      });
+  }
+
+  coverageStatusLabel(status: 'active' | 'inactive' | 'missing'): string {
+    return status === 'active' ? 'Ativa' : status === 'inactive' ? 'Inativa' : 'Em falta';
+  }
+
   openCreateCommissionModal(): void {
-    if (!this.canManageCommissions || !this.teamId) {
+    if (!this.canManageCommissions || !this.teamId || this.isSavingCommission || this.deletingCommissionId || !this.profilesLoaded || !this.selectableCommissionProfiles.length || this.showCommissionModal) {
       return;
     }
 
+    this.resetBulkCommissionState();
     this.editingCommission = null;
     this.commissionFormError = '';
 
@@ -879,12 +1085,141 @@ export class TeamDetail implements OnInit {
     this.showCommissionModal = true;
   }
 
+  openBulkCommissionModal(): void {
+    if (!this.canManageCommissions || !this.teamId || this.isSavingCommission || this.deletingCommissionId ||
+        !this.profilesLoaded || !this.selectableCommissionProfiles.length || this.showCommissionModal) return;
+    this.resetBulkCommissionState();
+    this.editingCommission = null;
+    this.commissionFormError = '';
+    this.resetCommissionForm();
+    this.isBulkCommission = true;
+    this.showCommissionModal = true;
+    this.loadBulkCommissionTeams();
+  }
+
+  private resetBulkCommissionState(): void {
+    this.bulkTeamsRequestVersion++;
+    this.isBulkCommission = false;
+    this.selectedCommissionTeamIds = [];
+    this.bulkOverwriteExisting = false;
+    this.bulkCommissionResult = null;
+    this.isLoadingBulkTeams = false;
+    this.bulkTeamsError = '';
+    this.bulkTeamsLoaded = false;
+  }
+
+  loadBulkCommissionTeams(): void {
+    if (!this.canManageCommissions || !this.isBulkCommission || this.isLoadingBulkTeams) return;
+    this.isLoadingBulkTeams = true;
+    this.bulkTeamsError = '';
+    const context = this.commissionContextVersion;
+    const requestVersion = ++this.bulkTeamsRequestVersion;
+    this.teamService.ensureTeamsLoaded()
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        if (context !== this.commissionContextVersion || requestVersion !== this.bulkTeamsRequestVersion || this.destroyRef.destroyed || !this.isBulkCommission) return;
+        this.isLoadingBulkTeams = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: () => {
+          if (context !== this.commissionContextVersion || requestVersion !== this.bulkTeamsRequestVersion || !this.isBulkCommission) return;
+          this.bulkTeamsLoaded = true;
+        },
+        error: error => {
+          if (context !== this.commissionContextVersion || requestVersion !== this.bulkTeamsRequestVersion || !this.isBulkCommission) return;
+          this.bulkTeamsError = error?.error?.message || 'Não foi possível carregar as equipas ativas.';
+        },
+      });
+  }
+
+  get activeCommissionTeams(): Team[] {
+    return this.bulkTeamsLoaded
+      ? this.teamService.getTeamsSnapshot().filter(team => team.active === true).sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+      : [];
+  }
+
+  get allCommissionTeamsSelected(): boolean {
+    const teams = this.activeCommissionTeams;
+    return teams.length > 0 && teams.every(team => this.selectedCommissionTeamIds.includes(team.id));
+  }
+
+  trackCommissionTeamById(_index: number, team: Team): string { return team.id; }
+
+  toggleAllCommissionTeams(checked: boolean): void {
+    if (!this.isBulkCommission || this.isSavingCommission || !this.bulkTeamsLoaded) return;
+    this.selectedCommissionTeamIds = checked ? this.activeCommissionTeams.map(team => team.id) : [];
+  }
+
+  toggleCommissionTeam(teamId: string, checked: boolean): void {
+    if (!this.isBulkCommission || this.isSavingCommission || !this.activeCommissionTeams.some(team => team.id === teamId)) return;
+    this.selectedCommissionTeamIds = checked
+      ? [...new Set([...this.selectedCommissionTeamIds, teamId])]
+      : this.selectedCommissionTeamIds.filter(id => id !== teamId);
+  }
+
+  setBulkOverwriteExisting(checked: boolean): void {
+    if (!this.isBulkCommission || this.isSavingCommission) return;
+    this.bulkOverwriteExisting = checked;
+    if (checked) this.showAdditionalCommissionFields = true;
+  }
+
+  private saveBulkCommission(payload: CreateTeamCommissionRequest, active: boolean): void {
+    if (!this.canManageCommissions || !this.isBulkCommission || this.isSavingCommission || this.bulkCommissionResult ||
+        !this.bulkTeamsLoaded || this.isLoadingBulkTeams) return;
+    const teamIds = [...new Set(this.selectedCommissionTeamIds)];
+    const activeIds = new Set(this.activeCommissionTeams.map(team => team.id));
+    if (!teamIds.length || teamIds.some(id => !activeIds.has(id))) {
+      this.commissionFormError = 'Seleciona pelo menos uma equipa ativa. Revê a seleção se alguma equipa entretanto ficou inativa.';
+      return;
+    }
+    const overwriteExisting = this.bulkOverwriteExisting;
+    if (overwriteExisting && !window.confirm(
+      `Substituir as configurações existentes de ${this.getCompanyName(payload.companyId)} - ${this.getSegmentLabel(payload.segment)} em ${teamIds.length} equipa(s)? Todos os valores, incluindo zeros, potências e o estado ativo/inativo, serão substituídos.`
+    )) return;
+    const { teamId: _teamId, ...configuration } = payload;
+    const request: BulkTeamCommissionRequest = { ...configuration, teamIds, overwriteExisting, active };
+    const context = this.commissionContextVersion;
+    const affectsCurrentTeam = !!this.teamId && teamIds.includes(this.teamId);
+    this.isSavingCommission = true;
+    this.teamCommissionService.bulkAllTeams(request)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        if (context !== this.commissionContextVersion || this.destroyRef.destroyed) return;
+        this.isSavingCommission = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: result => {
+          if (context !== this.commissionContextVersion) return;
+          this.bulkCommissionResult = result;
+          this.successMessage = 'Configuração de comissões em lote concluída.';
+          if (affectsCurrentTeam) {
+            this.loadTeamCommissions(true);
+            this.loadCommissionCoverage(true);
+          }
+        },
+        error: error => {
+          if (context !== this.commissionContextVersion) return;
+          this.commissionFormError = (error?.error?.message || 'Não foi possível concluir a operação em lote.') +
+            ' Podem existir alterações parcialmente aplicadas. Confirma as configurações antes de repetir a operação.';
+          if (affectsCurrentTeam) {
+            this.loadTeamCommissions(true);
+            this.loadCommissionCoverage(true);
+          }
+        },
+      });
+  }
+
   openEditCommissionModal(commission: TeamCommission): void {
-    if (!this.canManageCommissions) {
+    if (!this.canManageCommissions || this.isSavingCommission || this.deletingCommissionId || this.showCommissionModal || commission.teamId !== this.teamId) {
       return;
     }
 
+    this.resetBulkCommissionState();
     this.editingCommission = commission;
+    this.commissionForm.controls.companyId.disable({ emitEvent: false });
+    this.commissionForm.controls.segment.disable({ emitEvent: false });
+    this.showAdvancedSegments = true;
+    this.showAdditionalCommissionFields = false;
 
     this.commissionFormError = '';
 
@@ -896,23 +1231,23 @@ export class TeamDetail implements OnInit {
 
         segment: commission.segment,
 
-        electricityCommission: commission.electricityCommission,
+        electricityCommission: commission.electricityCommission ?? 0,
 
-        gasCommission: commission.gasCommission,
+        gasCommission: commission.gasCommission ?? 0,
 
-        directDebitCommission: commission.directDebitCommission,
+        directDebitCommission: commission.directDebitCommission ?? 0,
 
-        electronicInvoiceCommission: commission.electronicInvoiceCommission,
+        electronicInvoiceCommission: commission.electronicInvoiceCommission ?? 0,
 
-        SVACommission: commission.SVACommission,
+        SVACommission: commission.SVACommission ?? 0,
 
-        PELCommission: commission.PELCommission,
+        PELCommission: commission.PELCommission ?? 0,
 
-        PGICommission: commission.PGICommission,
+        PGICommission: commission.PGICommission ?? 0,
 
-        MGICommission: commission.MGICommission,
+        MGICommission: commission.MGICommission ?? 0,
 
-        PELPlusCommission: commission.PELPlusCommission,
+        PELPlusCommission: commission.PELPlusCommission ?? 0,
 
         active: commission.active,
       },
@@ -942,6 +1277,7 @@ export class TeamDetail implements OnInit {
     }
 
     this.showCommissionModal = false;
+    this.resetBulkCommissionState();
     this.editingCommission = null;
     this.commissionFormError = '';
 
@@ -967,7 +1303,7 @@ export class TeamDetail implements OnInit {
   }
 
   saveCommission(): void {
-    if (!this.canManageCommissions || !this.teamId || this.isSavingCommission) {
+    if (!this.canManageCommissions || !this.teamId || !this.showCommissionModal || this.isSavingCommission || this.bulkCommissionResult) {
       return;
     }
 
@@ -981,19 +1317,32 @@ export class TeamDetail implements OnInit {
       return;
     }
 
-    if (this.hasDuplicatePowerCommissions()) {
-      this.commissionFormError = 'Já existe uma comissão definida para esta potência.';
-
+    if (!this.editingCommission && this.selectedCommissionProfile?.commissionSource === 'contract-fixed') {
+      this.commissionFormError = 'A comissão é definida individualmente no contrato. Não necessita de configuração por equipa.';
+      return;
+    }
+    if (!this.editingCommission && (!this.selectedCommissionProfile?.companyExists ||
+      !this.selectableCommissionSegments.includes(this.commissionForm.controls.segment.value!))) {
+      this.commissionFormError = 'Seleciona uma comercializadora e um segmento disponíveis.';
       return;
     }
 
     const rawValue = this.commissionForm.getRawValue();
-
-    const powerCommissions = (
-      rawValue.electricityPowerCommissions as PowerCommissionFormValue[]
-    ).map((item) => ({
-      powerKva: Number(item.powerKva),
-      commission: Number(item.commission),
+    const rawPower = rawValue.electricityPowerCommissions as PowerCommissionFormValue[];
+    const validMoney = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+    if (MONETARY_FIELDS.some(field => !validMoney(rawValue[field])) ||
+        rawPower.some(item => !validMoney(item.commission) || !validMoney(item.powerKva) || item.powerKva < 0.01)) {
+      this.commissionFormError = 'Introduz valores monetários válidos e potências iguais ou superiores a 0,01 kVA.';
+      return;
+    }
+    const powerChanged = !this.editingCommission || !this.samePowerCommissions(rawPower, this.editingCommission.electricityPowerCommissions ?? []);
+    if (powerChanged && this.hasDuplicatePowerCommissions()) {
+      this.commissionFormError = 'Já existe uma comissão definida para esta potência (duas casas decimais).';
+      return;
+    }
+    const powerCommissions = rawPower.map(item => ({
+      powerKva: this.normalizeCommissionPower(item.powerKva!),
+      commission: item.commission!,
     }));
 
     const duplicateConfiguration = this.teamCommissions.some(
@@ -1003,48 +1352,35 @@ export class TeamDetail implements OnInit {
         commission.id !== this.editingCommission?.id,
     );
 
-    if (duplicateConfiguration) {
+    if (!this.isBulkCommission && duplicateConfiguration) {
       this.commissionFormError =
         'Já existe uma configuração de comissões para esta comercializadora e segmento.';
 
       return;
     }
 
-    this.isSavingCommission = true;
+    const context = this.commissionContextVersion;
 
     if (this.editingCommission) {
-      const payload: UpdateTeamCommissionRequest = {
-        companyId: rawValue.companyId,
-
-        segment: rawValue.segment!,
-
-        electricityCommission: Number(rawValue.electricityCommission),
-
-        electricityPowerCommissions: powerCommissions,
-
-        gasCommission: Number(rawValue.gasCommission),
-
-        directDebitCommission: Number(rawValue.directDebitCommission),
-
-        electronicInvoiceCommission: Number(rawValue.electronicInvoiceCommission),
-
-        SVACommission: Number(rawValue.SVACommission),
-
-        PELCommission: Number(rawValue.PELCommission),
-
-        PGICommission: Number(rawValue.PGICommission),
-
-        MGICommission: Number(rawValue.MGICommission),
-
-        PELPlusCommission: Number(rawValue.PELPlusCommission),
-
-        active: Boolean(rawValue.active),
-      };
+      this.isSavingCommission = true;
+      const payload: UpdateTeamCommissionRequest = {};
+      for (const field of MONETARY_FIELDS) {
+        if (rawValue[field] !== (this.editingCommission[field] ?? 0)) payload[field] = rawValue[field];
+      }
+      if (powerChanged) payload.electricityPowerCommissions = powerCommissions;
+      if (rawValue.active !== this.editingCommission.active) payload.active = rawValue.active;
+      if (Object.keys(payload).length === 0) {
+        this.isSavingCommission = false;
+        this.finishCommissionSave();
+        return;
+      }
 
       this.teamCommissionService
         .update(this.editingCommission.id, payload)
         .pipe(
+          takeUntilDestroyed(this.destroyRef),
           finalize(() => {
+            if (context !== this.commissionContextVersion || this.destroyRef.destroyed) return;
             this.isSavingCommission = false;
 
             this.cdr.detectChanges();
@@ -1052,16 +1388,19 @@ export class TeamDetail implements OnInit {
         )
         .subscribe({
           next: (updatedCommission) => {
+            if (context !== this.commissionContextVersion) return;
             this.finishCommissionSave();
 
             this.successMessage = 'Configuração de comissões atualizada com sucesso.';
 
             this.upsertTeamCommission(updatedCommission);
+            this.loadCommissionCoverage(true);
 
             this.clearSuccessMessageLater();
           },
 
           error: (error) => {
+            if (context !== this.commissionContextVersion) return;
             this.handleCommissionSaveError(error);
           },
         });
@@ -1097,33 +1436,44 @@ export class TeamDetail implements OnInit {
       PELPlusCommission: Number(rawValue.PELPlusCommission),
     };
 
+    if (this.isBulkCommission) {
+      this.saveBulkCommission(payload, rawValue.active);
+      return;
+    }
+
+    this.isSavingCommission = true;
     this.teamCommissionService
       .create(payload)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
+          if (context !== this.commissionContextVersion || this.destroyRef.destroyed) return;
           this.isSavingCommission = false;
           this.cdr.detectChanges();
         }),
       )
       .subscribe({
         next: (createdCommission) => {
+          if (context !== this.commissionContextVersion) return;
           this.finishCommissionSave();
 
           this.successMessage = 'Configuração de comissões criada com sucesso.';
 
           this.upsertTeamCommission(createdCommission);
+          this.loadCommissionCoverage(true);
 
           this.clearSuccessMessageLater();
         },
 
         error: (error) => {
+          if (context !== this.commissionContextVersion) return;
           this.handleCommissionSaveError(error);
         },
       });
   }
 
   deleteCommission(commission: TeamCommission): void {
-    if (!this.canManageCommissions || this.deletingCommissionId) {
+    if (!this.canManageCommissions || this.deletingCommissionId || this.isSavingCommission) {
       return;
     }
 
@@ -1137,6 +1487,7 @@ export class TeamDetail implements OnInit {
       return;
     }
 
+    const context = this.commissionContextVersion;
     this.deletingCommissionId = commission.id;
 
     this.commissionsError = '';
@@ -1144,14 +1495,18 @@ export class TeamDetail implements OnInit {
     this.teamCommissionService
       .delete(commission.id)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
+          if (context !== this.commissionContextVersion || this.destroyRef.destroyed) return;
           this.deletingCommissionId = '';
           this.cdr.detectChanges();
         }),
       )
       .subscribe({
         next: () => {
+          if (context !== this.commissionContextVersion) return;
           this.teamCommissions = this.teamCommissions.filter((item) => item.id !== commission.id);
+          this.loadCommissionCoverage(true);
 
           this.successMessage = 'Configuração de comissões eliminada com sucesso.';
 
@@ -1159,6 +1514,7 @@ export class TeamDetail implements OnInit {
         },
 
         error: (error) => {
+          if (context !== this.commissionContextVersion) return;
           this.commissionsError =
             error?.error?.message || 'Não foi possível eliminar a configuração de comissões.';
         },
@@ -1166,10 +1522,11 @@ export class TeamDetail implements OnInit {
   }
 
   toggleCommissionActive(commission: TeamCommission): void {
-    if (!this.canManageCommissions || this.isSavingCommission) {
+    if (!this.canManageCommissions || this.isSavingCommission || this.deletingCommissionId) {
       return;
     }
 
+    const context = this.commissionContextVersion;
     this.isSavingCommission = true;
 
     this.teamCommissionService
@@ -1177,14 +1534,18 @@ export class TeamDetail implements OnInit {
         active: !commission.active,
       })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
+          if (context !== this.commissionContextVersion || this.destroyRef.destroyed) return;
           this.isSavingCommission = false;
           this.cdr.detectChanges();
         }),
       )
       .subscribe({
         next: () => {
-          this.loadTeamCommissions();
+          if (context !== this.commissionContextVersion) return;
+          this.loadTeamCommissions(true);
+          this.loadCommissionCoverage(true);
 
           this.successMessage = 'Estado da configuração atualizado com sucesso.';
 
@@ -1192,6 +1553,7 @@ export class TeamDetail implements OnInit {
         },
 
         error: (error) => {
+          if (context !== this.commissionContextVersion) return;
           this.commissionsError =
             error?.error?.message || 'Não foi possível atualizar o estado da configuração.';
         },
@@ -1199,7 +1561,7 @@ export class TeamDetail implements OnInit {
   }
 
   getCompanyName(companyId: string): string {
-    return this.companyNameById.get(companyId) ?? companyId;
+    return this.getCommissionProfile(companyId)?.name ?? companyId;
   }
 
   getSegmentLabel(segment: TeamCommissionSegment): string {
@@ -1210,6 +1572,17 @@ export class TeamDetail implements OnInit {
     };
 
     return labels[segment];
+  }
+
+  cardCommissionFields(commission: TeamCommission, additional = false): TeamCommissionField[] {
+    const profile = this.getCommissionProfile(commission.companyId);
+    if (!profile) return additional ? [] : [...ALL_COMMISSION_FIELDS];
+    return ALL_COMMISSION_FIELDS.filter(field => profile.suggestedFields.includes(field) !== additional);
+  }
+
+  hasHistoricalCommissionValues(commission: TeamCommission): boolean {
+    return this.cardCommissionFields(commission, true).some(field => field === 'electricityPowerCommissions'
+      ? !!commission.electricityPowerCommissions?.length : !!commission[field]);
   }
 
   formatCommission(value: number | null | undefined): string {
@@ -1250,7 +1623,11 @@ export class TeamDetail implements OnInit {
   }
 
   private resetCommissionForm(): void {
+    this.commissionForm.controls.companyId.enable({ emitEvent: false });
+    this.commissionForm.controls.segment.enable({ emitEvent: false });
     this.powerCommissions.clear();
+    this.showAdvancedSegments = false;
+    this.showAdditionalCommissionFields = false;
 
     this.commissionForm.reset(
       {
@@ -1281,11 +1658,19 @@ export class TeamDetail implements OnInit {
     this.commissionForm.markAsUntouched();
   }
 
+  private normalizeCommissionPower(value: number): number {
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+  }
+
+  private samePowerCommissions(first: PowerCommissionFormValue[], second: PowerCommissionFormValue[]): boolean {
+    return first.length === second.length && first.every((item, index) =>
+      item.powerKva === second[index].powerKva && item.commission === second[index].commission);
+  }
+
   private hasDuplicatePowerCommissions(): boolean {
     const values = (this.powerCommissions.getRawValue() as PowerCommissionFormValue[])
-      .map((item) => Number(item.powerKva))
-      .filter((value) => Number.isFinite(value));
-
+      .filter(item => typeof item.powerKva === 'number' && Number.isFinite(item.powerKva))
+      .map(item => this.normalizeCommissionPower(item.powerKva!));
     return new Set(values).size !== values.length;
   }
 
@@ -1347,6 +1732,7 @@ export class TeamDetail implements OnInit {
 
   private clearSuccessMessageLater(): void {
     window.setTimeout(() => {
+      if (this.destroyRef.destroyed) return;
       this.successMessage = '';
       this.cdr.detectChanges();
     }, 5000);

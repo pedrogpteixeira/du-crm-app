@@ -7,7 +7,16 @@ export const CONTRACT_CANCELLATION_REASONS = [
   'Outras',
 ] as const;
 
-export type ContractCancellationReason = (typeof CONTRACT_CANCELLATION_REASONS)[number];
+export const MEO_CANCELLATION_REASONS = [
+  'Dívida existente - CPE', 'CPE ativo', ...CONTRACT_CANCELLATION_REASONS.slice(2),
+] as const;
+
+export type ContractCancellationReason = (typeof CONTRACT_CANCELLATION_REASONS)[number] | 'Dívida existente - CPE' | 'CPE ativo';
+
+export function cancellationReasonsFor(providerOrCompanyId?: string | null): readonly ContractCancellationReason[] {
+  return providerOrCompanyId === 'meo-energias' || providerOrCompanyId === 'cmp_KCnjrA0i-U'
+    ? MEO_CANCELLATION_REASONS : CONTRACT_CANCELLATION_REASONS;
+}
 
 
 export interface ContractCancellationReasonUpdate {
@@ -50,8 +59,9 @@ export function mergeCancellationReasonIntoEditState<
 
 export function isContractCancellationReason(
   value: string | null | undefined,
+  providerOrCompanyId?: string | null,
 ): value is ContractCancellationReason {
-  return CONTRACT_CANCELLATION_REASONS.includes(value as ContractCancellationReason);
+  return cancellationReasonsFor(providerOrCompanyId).includes(value as ContractCancellationReason);
 }
 
 export function isContractCancellationState(state: string | null | undefined): boolean {

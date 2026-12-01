@@ -1,3 +1,5 @@
+import { getEnergyActivationDateValidation, getDataAtivacaoBackendMessage, isDataAtivacaoRequiredError } from '../../../core/config/contract-data-ativacao';
+import { getTerminationDateValidation } from '../../../core/config/contract-data-baixa';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
 
@@ -334,6 +336,25 @@ export class GalpPowerGasContractCreate implements OnInit {
 
   isProLayout(): boolean {
     return this.contractLayout === 'pro';
+  }
+
+  get isTerminationState(): boolean {
+    return this.contractForm.estado === 'Baixa' || this.contractForm.estado === 'Parcialmente Baixa';
+  }
+
+  get activationDateValidation() {
+    const form = this.contractForm;
+    return getEnergyActivationDateValidation(
+      form.estado, form.tipoProduto, form.dataAtivacaoCPE, form.dataAtivacaoCUI,
+      form.dataBaixaCPE, form.dataBaixaCUI,
+    );
+  }
+
+  get terminationDateValidation() {
+    const form = this.contractForm;
+    return getTerminationDateValidation(
+      'galp-power-gas', form.estado, form.tipoProduto, form.dataBaixaCPE, form.dataBaixaCUI,
+    );
   }
 
   canManageQualityControl(): boolean {
@@ -876,6 +897,15 @@ export class GalpPowerGasContractCreate implements OnInit {
       return;
     }
 
+    if (this.isTerminationState) {
+      const activation = this.activationDateValidation;
+      const termination = this.terminationDateValidation;
+      if (!activation.valid || !termination.valid) {
+        this.errorMessage = activation.message || termination.message || 'Preencha as datas obrigatórias.';
+        return;
+      }
+    }
+
     const payload = this.buildContractPayload();
 
     this.runPreflight(payload);
@@ -1036,6 +1066,7 @@ export class GalpPowerGasContractCreate implements OnInit {
 
         error: (error) => {
           this.errorMessage =
+            (isDataAtivacaoRequiredError(error) ? getDataAtivacaoBackendMessage(error) : null) ||
             error?.error?.details?.join(' ') ||
             error?.error?.message ||
             'Não foi possível criar o contrato Galp Power & Gás.';
@@ -1131,6 +1162,18 @@ export class GalpPowerGasContractCreate implements OnInit {
   private addLightRegistrationFields(payload: CreateGalpPowerGasContractRequest): void {
     payload.codigoRegistoCE = this.contractForm.codigoRegistoCE.trim();
     payload.nomeRegistoCE = this.contractForm.nomeRegistoCE.trim();
+
+    if (this.isTerminationState) {
+      if (this.shouldShowLuzFields()) {
+        this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
+        this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
+      }
+      if (this.shouldShowGasFields()) {
+        this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
+        this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
+      }
+    }
+
   }
 
   private addSharedFields(payload: CreateGalpPowerGasContractRequest): void {

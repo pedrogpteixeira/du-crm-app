@@ -30,7 +30,7 @@
     <div class="filter-grid">
       <label class="filter-field span-2">
         <span>Pesquisa</span>
-        <input type="search" [(ngModel)]="draftFilters.search" placeholder="Cliente, contrato, CPE, CUI..." />
+        <input type="search" [(ngModel)]="draftFilters.search" [placeholder]="provider === 'meo-energias' ? 'Cliente, contrato, CPE...' : 'Cliente, contrato, CPE, CUI...'" />
       </label>
 
       <div class="filter-field" *ngIf="supportsState">
@@ -245,7 +245,7 @@
         </select>
       </label>
 
-      <label class="filter-field compact">
+      <label class="filter-field compact" *ngIf="provider !== 'vodafone'">
         <span>Reembolso fora do chargeback</span>
         <select [(ngModel)]="draftFilters.refundOutsideChargeback">
           <option value="all">Todos</option>

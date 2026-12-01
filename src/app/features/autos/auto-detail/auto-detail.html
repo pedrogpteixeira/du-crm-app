@@ -38,7 +38,7 @@
               <span class="material-symbols-rounded" aria-hidden="true">
                 {{ currentAuto.type === 'automatic' ? 'autorenew' : 'person' }}
               </span>
-              {{ typeLabel(currentAuto.type) }}
+              {{ typeLabel(currentAuto.type) }} · {{ periodicityLabel(currentAuto.periodicity) }}
             </span>
           </div>
         </div>
@@ -57,7 +57,7 @@
         </button>
 
         <button
-          *ngIf="isSuperAdmin && currentAuto.status === 'draft'"
+          *ngIf="isSuperAdmin && currentAuto.status === 'draft' && !isHistoricalProvider && !requiresRecreation"
           type="button"
           class="primary-button"
           [disabled]="!canFinalize || isFinalizing || isLoadingAllItems"
@@ -69,6 +69,11 @@
         </button>
       </div>
     </header>
+
+    <p *ngIf="requiresRecreation && !isHistoricalProvider" class="feedback provider-disabled-notice" role="status">{{ rulesChangedMessage }}</p>
+    <p *ngIf="isHistoricalProvider" class="feedback provider-disabled-notice" role="status">
+      {{ providerDisabledMessage }} Os registos históricos podem ser consultados e exportados.
+    </p>
 
     <section class="metadata-card" aria-label="Informação do Auto">
       <div>
@@ -108,7 +113,7 @@
       </article>
     </section>
 
-    <section class="diagnostics-card" *ngIf="currentAuto.diagnostics?.length">
+    <section class="diagnostics-card" *ngIf="currentAuto.diagnostics?.length || hasChargebackInformation(currentAuto)">
       <div class="section-heading">
         <div>
           <span class="eyebrow">Validação</span>
@@ -116,7 +121,11 @@
         </div>
       </div>
 
-      <div class="diagnostic-list">
+      <div *ngIf="hasChargebackInformation(currentAuto)" style="padding: 0 18px 14px">
+        <app-auto-chargeback-summary [info]="currentAuto" />
+      </div>
+
+      <div class="diagnostic-list" *ngIf="currentAuto.diagnostics?.length">
         <div *ngFor="let diagnostic of currentAuto.diagnostics">
           <span class="material-symbols-rounded">info</span>
           {{ diagnosticLabel(diagnostic) }}
@@ -133,7 +142,8 @@
           <div>
             <span class="eyebrow">Movimentos</span>
             <h2>Contratos do Auto</h2>
-            <p>Consulta os dados do contrato, o movimento financeiro e o estado de pagamento.</p>
+            <p>Consulta os dados do contrato, o movimento financeiro e o estado de pagamento.
+              <ng-container *ngIf="currentAuto.provider !== 'vodafone'"> O ícone de informação apresenta também o período e a origem do chargeback.</ng-container></p>
           </div>
         </div>
 
@@ -152,6 +162,7 @@
           (filtersApplied)="applyDraftItemFilters($event)"
         />
 
+        <ng-container *ngIf="!isHistoricalProvider">
         <div class="selection-toolbar">
           <div class="selection-counters">
             <span><strong>{{ formatInteger(totalItemsCount) }}</strong> no Auto</span>
@@ -187,13 +198,14 @@
           <span class="material-symbols-rounded">warning</span>
           Selecione pelo menos uma linha para finalizar o Auto.
         </div>
+        </ng-container>
       </ng-container>
 
       <app-auto-items-table
         *ngIf="currentAuto.items.length; else emptyItems"
         [provider]="currentAuto.provider"
         [items]="currentAuto.status === 'draft' ? filteredDraftItems : currentAuto.items"
-        [selectionEnabled]="currentAuto.status === 'draft'"
+        [selectionEnabled]="currentAuto.status === 'draft' && !isHistoricalProvider && !requiresRecreation"
         [selectionMode]="draftSelection.mode"
         [selectionItemIds]="draftSelection.itemIds"
         [selectionScopeLabel]="draftViewAllItemsLoaded ? 'resultados filtrados' : 'resultados filtrados carregados'"
@@ -260,7 +272,7 @@
 </section>
 
 <!-- Finalizar -->
-<div class="modal-backdrop" *ngIf="showFinalizeConfirm" (click)="cancelFinalize()">
+<div class="modal-backdrop" *ngIf="showFinalizeConfirm && !isHistoricalProvider" (click)="cancelFinalize()">
   <section class="confirm-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
     <span class="modal-icon warning material-symbols-rounded">warning</span>
     <h2>Finalizar Auto?</h2>
@@ -279,7 +291,7 @@
 
     <div class="modal-actions">
       <button type="button" class="secondary-button" [disabled]="isFinalizing" (click)="cancelFinalize()">Cancelar</button>
-      <button type="button" class="primary-button" [disabled]="isFinalizing || draftSelectedCount === 0" (click)="confirmFinalize()">
+      <button type="button" class="primary-button" [disabled]="isFinalizing || !canFinalize" (click)="confirmFinalize()">
         <span class="spinner small" *ngIf="isFinalizing"></span>
         {{ isFinalizing ? 'A finalizar...' : 'Finalizar Auto' }}
       </button>

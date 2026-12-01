@@ -1,3 +1,4 @@
+import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
@@ -6,7 +7,7 @@ import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 
 import {
-  CONTRACT_CANCELLATION_REASONS,
+  cancellationReasonsFor,
   isContractCancellationState,
 } from '../../../core/constants/contract-cancellation-reasons';
 import { ContractBulkUpdateService } from '../../../core/services/contract-bulk-update';
@@ -62,7 +63,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
 
   readonly maxContracts = 250;
   readonly statusLabel = getBulkUpdateStatusLabel;
-  readonly cancellationReasonOptions = CONTRACT_CANCELLATION_REASONS;
+  get cancellationReasonOptions() { return cancellationReasonsFor(this.provider); }
 
   phase: BulkUpdateModalPhase = 'configure';
   mode: ContractBulkUpdateMode = 'filtered';
@@ -186,7 +187,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
       .pipe(finalize(() => (this.isLoadingFields = false)))
       .subscribe({
         next: (response) => {
-          this.fieldStates = (response.fields ?? []).map((field) => ({
+          this.fieldStates = (response.fields ?? []).filter(field => this.provider !== 'meo-energias' || (!isMeoRemovedGasField(field.key) && field.key !== 'tipoProduto')).map((field) => ({
             field,
             enabled: false,
             operation: this.defaultOperation(field),

@@ -90,6 +90,9 @@
       Este contrato está em modo de consulta devido ao estado {{ contract.estado }}.
     </p>
 
+    <p class="socket-message" *ngIf="contract.tipoProduto !== 'Luz'">
+      Contrato histórico de {{ contract.tipoProduto }}: necessita de revisão antes de poder ser editado ou duplicado.
+    </p>
     <div class="detail-grid">
       <div class="main-column">
         <!-- =========================
@@ -122,32 +125,7 @@
               </label>
 
               <label>
-                Tipo Produto *
-
-                <select
-                  *ngIf="isEditing; else produtoView"
-                  [(ngModel)]="editForm.tipoProduto"
-                  (ngModelChange)="onTipoProdutoChange(); clearDataBaixaBackendError()"
-                >
-                  <option *ngFor="let option of tipoProdutoOptions" [value]="option">
-                    {{ option }}
-                  </option>
-                </select>
-
-                <ng-template #produtoView>
-                  <strong>
-                    {{ contract.tipoProduto }}
-                  </strong>
-                </ng-template>
-              </label>
-
-              <label
-                *ngIf="
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                "
-              >
-                Tipo Contração LUZ
+                Tipo Contratação de Luz
 
                 <select
                   *ngIf="isEditing; else contratacaoLuzView"
@@ -163,32 +141,6 @@
                 <ng-template #contratacaoLuzView>
                   <strong>
                     {{ getValue(contract.tipoContratacaoLuz) }}
-                  </strong>
-                </ng-template>
-              </label>
-
-              <label
-                *ngIf="
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                "
-              >
-                Tipo Contração Gás
-
-                <select
-                  *ngIf="isEditing; else contratacaoGasView"
-                  [(ngModel)]="editForm.tipoContratacaoGas"
-                >
-                  <option value="">Sem valor</option>
-
-                  <option *ngFor="let option of tipoContratacaoOptions" [value]="option">
-                    {{ option }}
-                  </option>
-                </select>
-
-                <ng-template #contratacaoGasView>
-                  <strong>
-                    {{ getValue(contract.tipoContratacaoGas) }}
                   </strong>
                 </ng-template>
               </label>
@@ -297,6 +249,7 @@
                     [attr.aria-invalid]="isMotivoAnulacaoInvalid ? 'true' : null"
                   >
                     <option value="">Selecionar motivo</option>
+                    <option *ngIf="editForm.motivoAnulacao && !cancellationReasonOptions.includes($any(editForm.motivoAnulacao))" [value]="editForm.motivoAnulacao" disabled>{{ editForm.motivoAnulacao }} (histórico)</option>
                     <option *ngFor="let option of cancellationReasonOptions" [value]="option">{{ option }}</option>
                   </select>
                   <ng-template #motivoAnulacaoView>
@@ -329,7 +282,6 @@
                   </span>
                 </label>
               </div>
-
 
               <div class="status-sale-row status-sale-row--three">
                 <label>
@@ -402,12 +354,7 @@
               </div>
 
               <div class="status-sale-row status-sale-row--two">
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
+                <ng-container>
                   <label>
                     <span class="data-ativacao-label">
                       Data de Ativação CPE
@@ -439,73 +386,14 @@
                     </ng-template>
 
                     <small
-                      *ngIf="isDataAtivacaoCpeMissing && !isDualDataAtivacaoRequirement"
+                      *ngIf="isDataAtivacaoCpeMissing"
                       class="data-ativacao-validation-message"
                     >
                       A Data de Ativação do CPE é obrigatória para este estado.
                     </small>
                   </label>
                 </ng-container>
-
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
-                  <label>
-                    <span class="data-ativacao-label">
-                      Data de Ativação CUI
-                      <span
-                        *ngIf="isDataAtivacaoCuiRequired"
-                        class="data-ativacao-required-marker"
-                        aria-hidden="true"
-                        >*</span
-                      >
-                    </span>
-
-                    <input
-                      *ngIf="isEditing; else ativacaoCUIView"
-                      class="data-ativacao-input"
-                      type="date"
-                      [(ngModel)]="editForm.dataAtivacaoCUI"
-                      [required]="isDataAtivacaoCuiRequired"
-                      [attr.aria-invalid]="isDataAtivacaoCuiInvalid ? 'true' : null"
-                    />
-
-                    <ng-template #ativacaoCUIView>
-                      <strong [class.data-ativacao-missing-value]="isDataAtivacaoCuiInvalid">
-                        {{
-                          isDataAtivacaoCuiInvalid
-                            ? 'Em falta'
-                            : formatDateOnly(contract.dataAtivacaoCUI)
-                        }}
-                      </strong>
-                    </ng-template>
-
-                    <small
-                      *ngIf="isDataAtivacaoCuiMissing && !isDualDataAtivacaoRequirement"
-                      class="data-ativacao-validation-message"
-                    >
-                      A Data de Ativação do CUI é obrigatória para este estado.
-                    </small>
-                  </label>
-                </ng-container>
-                <small
-                  *ngIf="isDualDataAtivacaoRequirement && !activationDateValidation.valid"
-                  class="data-ativacao-validation-message data-ativacao-dual-error"
-                >
-                  {{ activationDateValidation.message }}
-                </small>
-              </div>
-
-              <div class="status-sale-row status-sale-row--two">
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
+                <ng-container>
                   <label>
                     <span class="data-baixa-label">
                       Data Baixa CPE
@@ -539,55 +427,6 @@
                   </label>
                 </ng-container>
 
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
-                  <label>
-                    <span class="data-baixa-label">
-                      Data Baixa CUI
-                      <span
-                        *ngIf="isDataBaixaCuiRequired"
-                        class="data-baixa-required-marker"
-                        aria-hidden="true"
-                        >*</span
-                      >
-                    </span>
-
-                    <input
-                      *ngIf="isEditing; else baixaCUIView"
-                      class="data-baixa-input"
-                      type="date"
-                      [(ngModel)]="editForm.dataBaixaCUI"
-                      [required]="isDataBaixaCuiRequired"
-                      [attr.aria-invalid]="isDataBaixaCuiInvalid ? 'true' : null"
-                      (ngModelChange)="clearDataBaixaBackendError()"
-                    />
-
-                    <ng-template #baixaCUIView>
-                      <strong>
-                        {{ formatDateOnly(contract.dataBaixaCUI) }}
-                      </strong>
-                    </ng-template>
-
-                    <small *ngIf="isDataBaixaCuiMissing" class="data-baixa-validation-message">
-                      A Data de Baixa do CUI é obrigatória para este estado.
-                    </small>
-                  </label>
-                </ng-container>
-                <small
-                  *ngIf="isPartialDataBaixaRequirement"
-                  class="data-baixa-partial-helper"
-                  [class.data-baixa-validation-message]="isPartialDataBaixaMissing"
-                >
-                  {{
-                    isPartialDataBaixaMissing
-                      ? 'Para uma baixa parcial de Luz + Gás, é obrigatório preencher pelo menos a Data de Baixa do CPE ou a Data de Baixa do CUI.'
-                      : 'Preencha pelo menos uma das datas de baixa.'
-                  }}
-                </small>
               </div>
             </div>
           </div>
@@ -913,20 +752,15 @@
                 </ng-template>
               </label>
 
-              <ng-container
-                *ngIf="
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                "
-              >
+              <ng-container>
                 <label>
-                  CPE{{ shouldShowLuzFields() ? ' *' : '' }}
+                  CPE *
 
                   <input
                     *ngIf="isEditing; else cpeView"
                     type="text"
                     [(ngModel)]="editForm.cpe"
-                    [required]="shouldShowLuzFields()"
+                    [required]="true"
                     appContractMask="cpe" appContractMaskPlaceholder=""
                   />
 
@@ -938,45 +772,15 @@
                 </label>
               </ng-container>
 
-              <ng-container
-                *ngIf="
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                "
-              >
+              <ng-container>
                 <label>
-                  CUI{{ shouldShowGasFields() ? ' *' : '' }}
-
-                  <input
-                    *ngIf="isEditing; else cuiView"
-                    type="text"
-                    [(ngModel)]="editForm.cui"
-                    [required]="shouldShowGasFields()"
-                    appContractMask="cui" appContractMaskPlaceholder=""
-                  />
-
-                  <ng-template #cuiView>
-                    <strong>
-                      {{ getValue(contract.cui) }}
-                    </strong>
-                  </ng-template>
-                </label>
-              </ng-container>
-
-              <ng-container
-                *ngIf="
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                "
-              >
-                <label>
-                  Potência{{ shouldShowLuzFields() ? ' *' : '' }}
+                  Potência *
 
                   <app-editable-select-combobox
                     *ngIf="isEditing; else potenciaView"
                     [(ngModel)]="editForm.potencia"
                     [options]="powerSuggestions"
-                    [required]="shouldShowLuzFields()"
+                    [required]="true"
                     inputMode="decimal"
                   />
 
@@ -986,44 +790,16 @@
                 </label>
               </ng-container>
 
-              <ng-container
-                *ngIf="
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                "
-              >
+              <ng-container>
                 <label>
-                  Escalão{{ shouldShowGasFields() ? ' *' : '' }}
-
-                  <app-editable-select-combobox
-                    *ngIf="isEditing; else escalaoView"
-                    [(ngModel)]="editForm.escalao"
-                    [options]="gasLevelSuggestions"
-                    [required]="shouldShowGasFields()"
-                    inputMode="decimal"
-                  />
-
-                  <ng-template #escalaoView>
-                    <strong>{{ getValue(contract.escalao) }}</strong>
-                  </ng-template>
-                </label>
-              </ng-container>
-
-              <ng-container
-                *ngIf="
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                  (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                "
-              >
-                <label>
-                  Ciclo Horário{{ shouldShowLuzFields() ? ' *' : '' }}
+                  Ciclo Horário *
 
                   <app-editable-select-combobox
                     *ngIf="isEditing; else cicloView"
                     [(ngModel)]="editForm.cicloHorario"
                     [options]="cicloHorarioOptions"
                     emptyOptionLabel="Sem valor"
-                    [required]="shouldShowLuzFields()"
+                    [required]="true"
                   />
 
                   <ng-template #cicloView>

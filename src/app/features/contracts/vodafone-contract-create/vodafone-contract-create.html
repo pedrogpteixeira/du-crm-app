@@ -417,10 +417,10 @@
       </div>
     </article>
 
-    <article class="card" *ngIf="isProLayout()">
+    <article class="card" *ngIf="isProLayout() || canAccessCommercialCommission">
       <div class="section-title">Dados Produto</div>
 
-      <div class="form-grid two-columns">
+      <div class="form-grid two-columns" *ngIf="isProLayout()">
         <label>
           Tipo de campanha *
 
@@ -451,13 +451,20 @@
       </div>
 
       <div class="form-grid three-columns product-data-grid">
-        <label class="product-provider-field">
+        <label [class.product-provider-field]="!canAccessCommercialCommission" *ngIf="isProLayout()">
           Antiga Operadora
 
           <app-editable-select-combobox
             [(ngModel)]="contractForm.antigaComercializadora"
             [options]="antigaComercializadoraSuggestions"
           />
+        </label>
+        <label *ngIf="canAccessCommercialCommission">
+          Comissão Comercial (€)
+          <input type="text" inputmode="decimal" [(ngModel)]="contractForm.comissaoComercial"
+            [attr.aria-invalid]="!!commissionValidationError" [disabled]="isCreatingContract"
+            placeholder="Ex.: 125,50" />
+          <small class="error-message" *ngIf="commissionValidationError">{{ commissionValidationError }}</small>
         </label>
       </div>
     </article>
@@ -508,7 +515,7 @@
         Cancelar
       </button>
 
-      <button type="button" [disabled]="isCreatingContract" (click)="createContract()">
+      <button type="button" [disabled]="isCreatingContract || !!commissionValidationError" (click)="createContract()">
         {{
           isUploadingDocuments
             ? 'A carregar documentos...'

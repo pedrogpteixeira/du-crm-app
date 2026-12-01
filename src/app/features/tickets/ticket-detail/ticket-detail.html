@@ -98,6 +98,7 @@
                 [attr.aria-invalid]="isCancellationReasonInvalid ? 'true' : null"
               >
                 <option value="">Selecionar motivo</option>
+                <option *ngIf="ticket.companyId === 'cmp_KCnjrA0i-U' && ticketForm.controls.motivoAnulacao.value && !cancellationReasonOptions.includes($any(ticketForm.controls.motivoAnulacao.value))" [value]="ticketForm.controls.motivoAnulacao.value" disabled>{{ ticketForm.controls.motivoAnulacao.value }} (histórico)</option>
                 <option *ngFor="let option of cancellationReasonOptions" [value]="option">
                   {{ option }}
                 </option>

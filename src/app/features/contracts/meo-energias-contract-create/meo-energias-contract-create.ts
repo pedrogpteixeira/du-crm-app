@@ -17,7 +17,6 @@ import { environment } from '../../../../environments/environment';
 import {
   ANTIGA_COMERCIALIZADORA_SUGGESTIONS,
   DEFAULT_CPE_PREFIX,
-  DEFAULT_CUI_PREFIX,
 } from '../../../core/constants/contract-energy-options';
 
 import { getContractEnergyValidationError } from '../../../core/utils/contract-energy-validation';
@@ -45,7 +44,6 @@ import {
   CreateMeoEnergiasContractRequest,
   MEO_ENERGIAS_COMPANY_ID,
   MEO_ENERGIAS_CONTRACT_STATUSES,
-  MEO_ENERGIAS_GAS_LEVEL_SUGGESTIONS,
   MEO_ENERGIAS_POWER_SUGGESTIONS,
   MeoEnergiasCicloHorario,
   MeoEnergiasContractDetail,
@@ -79,7 +77,6 @@ interface MeoEnergiasContractCreateForm {
 
   tipoContratacaoLuz: MeoEnergiasTipoContratacao | '';
 
-  tipoContratacaoGas: MeoEnergiasTipoContratacao | '';
 
   controleQualidade: string;
   nomeRegistoCE: string;
@@ -93,8 +90,6 @@ interface MeoEnergiasContractCreateForm {
   dataRegisto: string;
   dataAtivacaoCPE: string;
   dataBaixaCPE: string;
-  dataAtivacaoCUI: string;
-  dataBaixaCUI: string;
 
   telefone: number | null;
   email: string;
@@ -124,9 +119,7 @@ interface MeoEnergiasContractCreateForm {
 
   antigaComercializadora: string;
   cpe: string;
-  cui: string;
   potencia: string;
-  escalao: string;
 
   cicloHorario: MeoEnergiasCicloHorario | '';
 
@@ -259,7 +252,6 @@ export class MeoEnergiasContractCreate implements OnInit {
 
   readonly tipoSegmentoOptions: MeoEnergiasTipoSegmento[] = ['Residencial', 'Empresarial'];
 
-  readonly tipoProdutoOptions: MeoEnergiasTipoProduto[] = ['Luz', 'Luz + Gás', 'Gás'];
 
   readonly contratacaoOptions: MeoEnergiasContratacao[] = [
     'Contratação Digital',
@@ -287,7 +279,6 @@ export class MeoEnergiasContractCreate implements OnInit {
 
   readonly powerSuggestions = MEO_ENERGIAS_POWER_SUGGESTIONS;
 
-  readonly gasLevelSuggestions = MEO_ENERGIAS_GAS_LEVEL_SUGGESTIONS;
 
   readonly moradaFaturacaoOptions: MoradaFaturacaoSelecao[] = ['Igual à de Instalação', 'Outra'];
 
@@ -297,12 +288,11 @@ export class MeoEnergiasContractCreate implements OnInit {
     companyId: MEO_ENERGIAS_COMPANY_ID,
 
     tipoSegmento: 'Residencial',
-    tipoProduto: 'Luz + Gás',
+    tipoProduto: 'Luz',
     contratacao: 'Contratação Digital',
 
     tipoContratacaoLuz: 'Mudança de Comercializadora',
 
-    tipoContratacaoGas: 'Mudança de Comercializadora',
 
     controleQualidade: '',
     nomeRegistoCE: '',
@@ -316,8 +306,6 @@ export class MeoEnergiasContractCreate implements OnInit {
     dataRegisto: '',
     dataAtivacaoCPE: '',
     dataBaixaCPE: '',
-    dataAtivacaoCUI: '',
-    dataBaixaCUI: '',
 
     telefone: null,
     email: '',
@@ -347,9 +335,7 @@ export class MeoEnergiasContractCreate implements OnInit {
 
     antigaComercializadora: '',
     cpe: DEFAULT_CPE_PREFIX,
-    cui: DEFAULT_CUI_PREFIX,
     potencia: '',
-    escalao: '',
 
     cicloHorario: '',
     nivelTensao: '',
@@ -427,28 +413,6 @@ export class MeoEnergiasContractCreate implements OnInit {
     this.clearRegistrationFields();
 
     this.loadAssignedUserTeams(this.assignedUserId);
-  }
-
-  onTipoProdutoChange(): void {
-    if (!this.shouldShowLuzFields()) {
-      this.clearElectricityFields();
-    } else if (!this.contractForm.cpe.trim()) {
-      this.contractForm.cpe = DEFAULT_CPE_PREFIX;
-    }
-
-    if (!this.shouldShowGasFields()) {
-      this.clearGasFields();
-    } else if (!this.contractForm.cui.trim()) {
-      this.contractForm.cui = DEFAULT_CUI_PREFIX;
-    }
-  }
-
-  shouldShowLuzFields(): boolean {
-    return this.contractForm.tipoProduto === 'Luz' || this.contractForm.tipoProduto === 'Luz + Gás';
-  }
-
-  shouldShowGasFields(): boolean {
-    return this.contractForm.tipoProduto === 'Gás' || this.contractForm.tipoProduto === 'Luz + Gás';
   }
 
   addSelectedTeam(): void {
@@ -653,11 +617,6 @@ export class MeoEnergiasContractCreate implements OnInit {
       return;
     }
 
-    if (!this.contractForm.tipoProduto) {
-      this.errorMessage = 'O tipo de produto é obrigatório.';
-      return;
-    }
-
     if (!this.contractForm.contratacao) {
       this.errorMessage = 'O tipo de contratação é obrigatório.';
       return;
@@ -675,12 +634,12 @@ export class MeoEnergiasContractCreate implements OnInit {
 
     if (this.isProLayout()) {
       const energyValidationError = getContractEnergyValidationError({
-        requiresElectricity: this.shouldShowLuzFields(),
-        requiresGas: this.shouldShowGasFields(),
+        requiresElectricity: true,
+        requiresGas: false,
         cpe: this.contractForm.cpe,
-        cui: this.contractForm.cui,
+
         potencia: this.contractForm.potencia,
-        escalao: this.contractForm.escalao,
+
         cicloHorario: this.contractForm.cicloHorario,
       });
 
@@ -714,8 +673,8 @@ export class MeoEnergiasContractCreate implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.contractForm as unknown as Record<string, unknown>,
       {
-        validateCpe: this.isProLayout() && this.shouldShowLuzFields(),
-        validateCui: this.isProLayout() && this.shouldShowGasFields(),
+        validateCpe: this.isProLayout(),
+        validateCui: false,
         ibanMode: 'international',
       },
     );
@@ -725,6 +684,14 @@ export class MeoEnergiasContractCreate implements OnInit {
       return;
     }
 
+    if (this.contractForm.estado === 'Ativo' && !this.contractForm.dataAtivacaoCPE) {
+      this.errorMessage = 'A Data de Ativação do CPE é obrigatória para este estado.';
+      return;
+    }
+    if (this.contractForm.estado === 'Baixa' && !this.contractForm.dataBaixaCPE) {
+      this.errorMessage = 'A Data de Baixa do CPE é obrigatória para este estado.';
+      return;
+    }
     const payload = this.buildContractPayload();
 
     this.runPreflight(payload);
@@ -733,9 +700,9 @@ export class MeoEnergiasContractCreate implements OnInit {
   private runPreflight(payload: CreateMeoEnergiasContractRequest): void {
     const preflightPayload = buildContractPreflightRequest({
       companyId: this.contractForm.companyId,
-      tipoProduto: this.contractForm.tipoProduto,
+      tipoProduto: 'Luz',
       cpe: this.contractForm.cpe,
-      cui: this.contractForm.cui,
+
     });
 
     this.isPreflightLoading = true;
@@ -765,7 +732,7 @@ export class MeoEnergiasContractCreate implements OnInit {
           this.createContractAfterPreflight(payload, []);
         },
         error: () => {
-          this.errorMessage = 'Não foi possível validar o CPE/CUI neste momento. Tente novamente.';
+          this.errorMessage = 'Não foi possível validar o CPE neste momento. Tente novamente.';
         },
       });
   }
@@ -1209,7 +1176,7 @@ export class MeoEnergiasContractCreate implements OnInit {
 
       tipoSegmento: this.contractForm.tipoSegmento,
 
-      tipoProduto: this.contractForm.tipoProduto,
+      tipoProduto: 'Luz',
 
       contratacao: this.contractForm.contratacao,
 
@@ -1272,33 +1239,20 @@ export class MeoEnergiasContractCreate implements OnInit {
       this.contractForm.antigaComercializadora.trim(),
     );
 
-    if (this.shouldShowLuzFields()) {
-      this.addIfFilled(payload, 'tipoContratacaoLuz', this.contractForm.tipoContratacaoLuz);
+    this.addIfFilled(payload, 'tipoContratacaoLuz', this.contractForm.tipoContratacaoLuz);
 
-      this.addIfFilled(payload, 'cpe', this.contractForm.cpe.trim());
+    this.addIfFilled(payload, 'cpe', this.contractForm.cpe.trim());
 
-      this.addIfFilled(payload, 'potencia', this.contractForm.potencia.trim());
+    this.addIfFilled(payload, 'potencia', this.contractForm.potencia.trim());
 
-      this.addIfFilled(payload, 'cicloHorario', this.contractForm.cicloHorario);
+    this.addIfFilled(payload, 'cicloHorario', this.contractForm.cicloHorario);
 
-      this.addIfFilled(payload, 'nivelTensao', this.contractForm.nivelTensao);
+    this.addIfFilled(payload, 'nivelTensao', this.contractForm.nivelTensao);
 
-      this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
+    this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
 
-      this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
-    }
+    this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
 
-    if (this.shouldShowGasFields()) {
-      this.addIfFilled(payload, 'tipoContratacaoGas', this.contractForm.tipoContratacaoGas);
-
-      this.addIfFilled(payload, 'cui', this.contractForm.cui.trim());
-
-      this.addIfFilled(payload, 'escalao', this.contractForm.escalao.trim());
-
-      this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
-
-      this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
-    }
 
     this.addIfFilled(payload, 'observacoes', this.buildInitialObservation());
 
@@ -1348,30 +1302,6 @@ export class MeoEnergiasContractCreate implements OnInit {
       this.contractForm.moradaFaturacaoCodigoPostal,
       this.contractForm.moradaFaturacaoPais,
     );
-  }
-
-  private clearElectricityFields(): void {
-    this.contractForm.tipoContratacaoLuz = '';
-
-    this.contractForm.cpe = '';
-    this.contractForm.potencia = '';
-    this.contractForm.cicloHorario = '';
-    this.contractForm.nivelTensao = '';
-
-    this.contractForm.dataAtivacaoCPE = '';
-
-    this.contractForm.dataBaixaCPE = '';
-  }
-
-  private clearGasFields(): void {
-    this.contractForm.tipoContratacaoGas = '';
-
-    this.contractForm.cui = '';
-    this.contractForm.escalao = '';
-
-    this.contractForm.dataAtivacaoCUI = '';
-
-    this.contractForm.dataBaixaCUI = '';
   }
 
   private buildInitialObservation(): string {

@@ -15,6 +15,10 @@ import { environment } from '../../../environments/environment';
 import { canAccessB2BContracts, isRestrictedB2BCompany } from '../config/portulogos-b2b-access';
 import { canAccessEdp, isEdpCompany } from '../config/edp-access';
 import { Auth } from './auth';
+import type {
+  CompanyChargebackConfig,
+  UpdateCompanyChargebackRequest,
+} from '../models/chargeback.model';
 
 export interface Company {
   id: string;
@@ -91,6 +95,24 @@ export class CompanyService {
           });
         }),
       );
+  }
+
+  /** Fetch the persisted configuration and provider-specific field catalogue. */
+  getCompanyChargeback(companyId: string): Observable<CompanyChargebackConfig> {
+    return this.http.get<CompanyChargebackConfig>(
+      `${this.apiUrl}/api/companies/${encodeURIComponent(companyId)}/chargeback`,
+    );
+  }
+
+  /** Send the PATCH unchanged so omitted keys, null, 0, false and [] retain their meaning. */
+  updateCompanyChargeback(
+    companyId: string,
+    payload: UpdateCompanyChargebackRequest,
+  ): Observable<CompanyChargebackConfig> {
+    return this.http.patch<CompanyChargebackConfig>(
+      `${this.apiUrl}/api/companies/${encodeURIComponent(companyId)}/chargeback`,
+      payload,
+    );
   }
 
   getCompanyActiveSnapshot(companyId: string): boolean | null {

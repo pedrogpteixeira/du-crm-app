@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
+import { isMeoElectricityProduct, meoElectricityPayload } from '../utils/meo-electricity';
 
 import type { Campaign } from './campaign';
 
@@ -25,7 +26,9 @@ export const MEO_ENERGIAS_COMPANY_ID = 'cmp_KCnjrA0i-U' as const;
 
 export type MeoEnergiasTipoSegmento = 'Residencial' | 'Empresarial';
 
-export type MeoEnergiasTipoProduto = 'Luz' | 'Luz + Gás' | 'Gás';
+export type MeoEnergiasTipoProduto = 'Luz';
+// Produtos antigos permanecem consultáveis, sem conversão automática.
+export type MeoEnergiasStoredProduct = MeoEnergiasTipoProduto | 'Luz + Gás' | 'Gás';
 
 export type MeoEnergiasContratacao = 'Contratação Digital' | 'Contratação Papel';
 
@@ -83,7 +86,6 @@ export const MEO_ENERGIAS_POWER_SUGGESTIONS = [
   '41.40',
 ] as const;
 
-export const MEO_ENERGIAS_GAS_LEVEL_SUGGESTIONS = ['1', '2', '3', '4'] as const;
 
 export interface MeoEnergiasContractListUser {
   id: string;
@@ -96,7 +98,7 @@ export interface MeoEnergiasContract {
   nif: number;
   estado: MeoEnergiasContractStatus;
   tipoSegmento?: MeoEnergiasTipoSegmento;
-  tipoProduto?: MeoEnergiasTipoProduto;
+  tipoProduto?: MeoEnergiasStoredProduct;
   nomeRegistoCE?: string;
   user: MeoEnergiasContractListUser | null;
   observacoes?: string;
@@ -152,10 +154,9 @@ export interface MeoEnergiasContractDetail {
   clientId: string;
 
   tipoSegmento: MeoEnergiasTipoSegmento;
-  tipoProduto: MeoEnergiasTipoProduto;
+  tipoProduto: MeoEnergiasStoredProduct;
   contratacao: MeoEnergiasContratacao;
   tipoContratacaoLuz?: MeoEnergiasTipoContratacao;
-  tipoContratacaoGas?: MeoEnergiasTipoContratacao;
 
   /*
    * Os módulos atuais de contratos de energia tratam controleQualidade como texto livre.
@@ -175,8 +176,6 @@ export interface MeoEnergiasContractDetail {
   dataRegisto?: string;
   dataAtivacaoCPE?: string;
   dataBaixaCPE?: string;
-  dataAtivacaoCUI?: string;
-  dataBaixaCUI?: string;
 
   nomeClienteEmpresa: string;
   nif: number;
@@ -197,9 +196,7 @@ export interface MeoEnergiasContractDetail {
   campaigns?: Campaign[];
   antigaComercializadora?: string;
   cpe?: string;
-  cui?: string;
   potencia?: string;
-  escalao?: string;
   cicloHorario?: MeoEnergiasCicloHorario;
   nivelTensao?: MeoEnergiasNivelTensao;
 
@@ -225,7 +222,6 @@ export interface CreateMeoEnergiasContractRequest {
   tipoProduto: MeoEnergiasTipoProduto;
   contratacao: MeoEnergiasContratacao;
   tipoContratacaoLuz?: MeoEnergiasTipoContratacao;
-  tipoContratacaoGas?: MeoEnergiasTipoContratacao;
 
   controleQualidade?: string;
   nomeRegistoCE?: string;
@@ -241,8 +237,6 @@ export interface CreateMeoEnergiasContractRequest {
   dataRegisto?: string;
   dataAtivacaoCPE?: string;
   dataBaixaCPE?: string;
-  dataAtivacaoCUI?: string;
-  dataBaixaCUI?: string;
 
   nomeClienteEmpresa: string;
   nif: number;
@@ -262,9 +256,7 @@ export interface CreateMeoEnergiasContractRequest {
   campanha: string;
   antigaComercializadora?: string;
   cpe?: string;
-  cui?: string;
   potencia?: string;
-  escalao?: string;
   cicloHorario?: MeoEnergiasCicloHorario;
   nivelTensao?: MeoEnergiasNivelTensao;
 
@@ -277,6 +269,7 @@ export interface CreateMeoEnergiasContractRequest {
 export type UpdateMeoEnergiasContractRequest = Partial<
   Omit<
     CreateMeoEnergiasContractRequest,
+    | 'tipoProduto'
     | 'companyId'
     | 'clientId'
     | 'userId'
@@ -284,15 +277,11 @@ export type UpdateMeoEnergiasContractRequest = Partial<
     | 'dataRegisto'
     | 'dataAtivacaoCPE'
     | 'dataBaixaCPE'
-    | 'dataAtivacaoCUI'
-    | 'dataBaixaCUI'
   >
 > & {
   dataRegisto?: string | null;
   dataAtivacaoCPE?: string | null;
   dataBaixaCPE?: string | null;
-  dataAtivacaoCUI?: string | null;
-  dataBaixaCUI?: string | null;
   nif?: number | null;
   telefone?: number | null;
   observacoes?: string;
@@ -341,9 +330,12 @@ export class MeoEnergiasContractService {
   createMeoEnergiasContract(
     payload: CreateMeoEnergiasContractRequest,
   ): Observable<ContractCreationResponse<MeoEnergiasContractDetail>> {
+    if (!isMeoElectricityProduct(payload.tipoProduto)) {
+      return throwError(() => ({ error: { message: 'A MEO Energias apenas permite novos contratos de Luz.' } }));
+    }
     return this.http.post<ContractCreationResponse<MeoEnergiasContractDetail>>(
       `${this.apiUrl}/api/contracts/meo-energias`,
-      payload,
+      { ...meoElectricityPayload(payload), tipoProduto: 'Luz' },
     );
   }
 
@@ -351,9 +343,10 @@ export class MeoEnergiasContractService {
     contractId: string,
     payload: UpdateMeoEnergiasContractRequest,
   ): Observable<MeoEnergiasContractDetail> {
+    const { tipoProduto: _product, ...changes } = meoElectricityPayload(payload) as UpdateMeoEnergiasContractRequest & { tipoProduto?: unknown };
     return this.http.patch<MeoEnergiasContractDetail>(
       `${this.apiUrl}/api/contracts/meo-energias/${contractId}`,
-      payload,
+      changes,
     );
   }
 

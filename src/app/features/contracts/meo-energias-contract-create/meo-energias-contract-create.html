@@ -153,31 +153,9 @@
         </label>
 
         <label>
-          Tipo Produto *
-
-          <select [(ngModel)]="contractForm.tipoProduto" (ngModelChange)="onTipoProdutoChange()">
-            <option *ngFor="let option of tipoProdutoOptions" [value]="option">
-              {{ option }}
-            </option>
-          </select>
-        </label>
-
-        <label *ngIf="shouldShowLuzFields()">
-          Tipo Contração LUZ
+          Tipo Contratação de Luz
 
           <select [(ngModel)]="contractForm.tipoContratacaoLuz">
-            <option value="">Sem valor</option>
-
-            <option *ngFor="let option of tipoContratacaoOptions" [value]="option">
-              {{ option }}
-            </option>
-          </select>
-        </label>
-
-        <label *ngIf="shouldShowGasFields()">
-          Tipo Contração Gás
-
-          <select [(ngModel)]="contractForm.tipoContratacaoGas">
             <option value="">Sem valor</option>
 
             <option *ngFor="let option of tipoContratacaoOptions" [value]="option">
@@ -247,31 +225,17 @@
         </div>
 
         <div class="status-sale-row status-sale-row--two" *ngIf="isProLayout()">
-          <label *ngIf="shouldShowLuzFields()">
+          <label>
             Data de Ativação CPE
 
             <input type="date" [(ngModel)]="contractForm.dataAtivacaoCPE" />
           </label>
-
-          <label *ngIf="shouldShowGasFields()">
-            Data de Ativação CUI
-
-            <input type="date" [(ngModel)]="contractForm.dataAtivacaoCUI" />
-          </label>
-        </div>
-
-        <div class="status-sale-row status-sale-row--two" *ngIf="isProLayout()">
-          <label *ngIf="shouldShowLuzFields()">
+          <label>
             Data Baixa CPE
 
             <input type="date" [(ngModel)]="contractForm.dataBaixaCPE" />
           </label>
 
-          <label *ngIf="shouldShowGasFields()">
-            Data Baixa CUI
-
-            <input type="date" [(ngModel)]="contractForm.dataBaixaCUI" />
-          </label>
         </div>
       </div>
     </article>
@@ -502,69 +466,42 @@
           />
         </label>
 
-        <ng-container *ngIf="shouldShowLuzFields()">
+        <ng-container>
           <label>
-            CPE{{ shouldShowLuzFields() ? ' *' : '' }}
+            CPE *
 
             <input
               type="text"
               [(ngModel)]="contractForm.cpe"
-              [required]="shouldShowLuzFields()"
+              [required]="true"
               appContractMask="cpe"
               appContractMaskPlaceholder=""
             />
           </label>
         </ng-container>
 
-        <ng-container *ngIf="shouldShowGasFields()">
+        <ng-container>
           <label>
-            CUI{{ shouldShowGasFields() ? ' *' : '' }}
-
-            <input
-              type="text"
-              [(ngModel)]="contractForm.cui"
-              [required]="shouldShowGasFields()"
-              appContractMask="cui"
-              appContractMaskPlaceholder=""
-            />
-          </label>
-        </ng-container>
-
-        <ng-container *ngIf="shouldShowLuzFields()">
-          <label>
-            Potência{{ shouldShowLuzFields() ? ' *' : '' }}
+            Potência *
 
             <app-editable-select-combobox
               [(ngModel)]="contractForm.potencia"
               [options]="powerSuggestions"
-              [required]="shouldShowLuzFields()"
+              [required]="true"
               inputMode="decimal"
             />
           </label>
         </ng-container>
 
-        <ng-container *ngIf="shouldShowGasFields()">
+        <ng-container>
           <label>
-            Escalão{{ shouldShowGasFields() ? ' *' : '' }}
-
-            <app-editable-select-combobox
-              [(ngModel)]="contractForm.escalao"
-              [options]="gasLevelSuggestions"
-              [required]="shouldShowGasFields()"
-              inputMode="decimal"
-            />
-          </label>
-        </ng-container>
-
-        <ng-container *ngIf="shouldShowLuzFields()">
-          <label>
-            Ciclo Horário{{ shouldShowLuzFields() ? ' *' : '' }}
+            Ciclo Horário *
 
             <app-editable-select-combobox
               [(ngModel)]="contractForm.cicloHorario"
               [options]="cicloHorarioOptions"
               emptyOptionLabel="Sem valor"
-              [required]="shouldShowLuzFields()"
+              [required]="true"
             />
           </label>
 
@@ -639,7 +576,7 @@
       >
         {{
           isPreflightLoading
-            ? 'A verificar CPE/CUI...'
+            ? 'A verificar CPE...'
             : isUploadingDocuments
               ? 'A carregar documentos...'
               : isCreatingContract

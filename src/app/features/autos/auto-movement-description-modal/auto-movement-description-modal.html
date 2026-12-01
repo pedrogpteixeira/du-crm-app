@@ -50,7 +50,13 @@
         Fora do período de chargeback
       </div>
 
-      <p class="movement-description">{{ description }}</p>
+      <p class="movement-description" *ngIf="description.trim()">{{ description }}</p>
+
+      <app-auto-chargeback-summary *ngIf="chargebackInfo as info" [info]="info" />
+
+      <p class="movement-description" *ngIf="diagnostic && diagnostic !== description">
+        <strong>Diagnóstico: </strong>{{ diagnostic }}
+      </p>
     </div>
 
     <footer class="movement-modal-actions">

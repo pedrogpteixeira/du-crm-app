@@ -17,7 +17,7 @@ import { catchError, finalize, map, of, switchMap } from 'rxjs';
 
 import { Auth } from '../../../core/services/auth';
 import {
-  CONTRACT_CANCELLATION_REASONS,
+  cancellationReasonsFor,
   isContractCancellationReason,
 } from '../../../core/constants/contract-cancellation-reasons';
 import {
@@ -84,7 +84,7 @@ export class TicketCreateModal implements OnInit {
 
   readonly ticketTypeOptions = TICKET_TYPE_OPTIONS;
   readonly priorityOptions = TICKET_PRIORITY_OPTIONS;
-  readonly cancellationReasonOptions = CONTRACT_CANCELLATION_REASONS;
+  get cancellationReasonOptions() { return cancellationReasonsFor(this.companyId); }
 
   readonly ticketForm = this.fb.group({
     tipo: this.fb.nonNullable.control<TicketTipo | ''>(
@@ -159,7 +159,7 @@ export class TicketCreateModal implements OnInit {
     return (
       this.isCancellationSelected &&
       control.touched &&
-      !isContractCancellationReason(control.value)
+      !isContractCancellationReason(control.value, this.companyId)
     );
   }
 
@@ -590,7 +590,7 @@ export class TicketCreateModal implements OnInit {
     }
 
     if (this.isCancellationSelected) {
-      if (!isContractCancellationReason(this.motivoAnulacao)) {
+      if (!isContractCancellationReason(this.motivoAnulacao, this.companyId)) {
         this.ticketForm.controls.motivoAnulacao.markAsTouched();
         return 'Selecione um motivo de anulação válido.';
       }
@@ -614,7 +614,7 @@ export class TicketCreateModal implements OnInit {
       contractId: this.contractId,
       companyId: this.companyId,
       tipo: this.tipo as TicketTipo,
-      ...(this.isCancellationSelected && isContractCancellationReason(cancellationReason)
+      ...(this.isCancellationSelected && isContractCancellationReason(cancellationReason, this.companyId)
         ? {
             motivoAnulacao: cancellationReason,
             ...(cancellationReason === 'Outras'

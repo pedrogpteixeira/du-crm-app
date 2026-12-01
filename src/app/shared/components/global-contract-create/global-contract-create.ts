@@ -31,13 +31,6 @@ interface ContractCreateOption {
 
 const CONTRACT_CREATE_OPTIONS: readonly ContractCreateOption[] = [
   {
-    name: 'Portulogos',
-    route: '/home/contracts/portulogos/create',
-    group: 'B2C',
-    icon: 'description',
-    roles: ['Super Admin', 'DU', 'Portulogos'],
-  },
-  {
     name: 'Repsol',
     route: '/home/contracts/repsol/create',
     group: 'B2C',
@@ -59,21 +52,7 @@ const CONTRACT_CREATE_OPTIONS: readonly ContractCreateOption[] = [
     roles: ['Super Admin', 'DU', 'Galp'],
   },
   {
-    name: 'EDP',
-    route: '/home/contracts/edp/create',
-    group: 'B2B',
-    icon: 'description',
-    requiresEdpAccess: true,
-  },
-  {
-    name: 'EDP Solar',
-    route: '/home/contracts/edp-solar/create',
-    group: 'B2B',
-    icon: 'solar_power',
-    requiresEdpAccess: true,
-  },
-  {
-    name: 'Wallbox',
+    name: 'Galp Wallbox',
     route: '/home/contracts/wallbox/create',
     group: 'B2C',
     icon: 'ev_station',
@@ -101,11 +80,11 @@ const CONTRACT_CREATE_OPTIONS: readonly ContractCreateOption[] = [
     roles: ['Super Admin', 'DU', 'Iberdrola'],
   },
   {
-    name: 'Vodafone',
-    route: '/home/contracts/vodafone/create',
+    name: 'Portulogos',
+    route: '/home/contracts/portulogos/create',
     group: 'B2C',
     icon: 'description',
-    roles: ['Super Admin', 'DU', 'Vodafone'],
+    roles: ['Super Admin', 'DU', 'Portulogos'],
   },
   {
     name: 'MEO Energias',
@@ -115,11 +94,32 @@ const CONTRACT_CREATE_OPTIONS: readonly ContractCreateOption[] = [
     roles: ['Super Admin', 'DU', 'Meo Energia'],
   },
   {
+    name: 'Vodafone',
+    route: '/home/contracts/vodafone/create',
+    group: 'B2C',
+    icon: 'description',
+    roles: ['Super Admin', 'DU', 'Vodafone'],
+  },
+  {
     name: 'Portulogos B2B',
     route: '/home/contracts/portulogos-b2b/create',
     group: 'B2B',
     icon: 'business_center',
     requiresB2BAccess: true,
+  },
+  {
+    name: 'EDP',
+    route: '/home/contracts/edp/create',
+    group: 'B2B',
+    icon: 'description',
+    requiresEdpAccess: true,
+  },
+  {
+    name: 'EDP Solar',
+    route: '/home/contracts/edp-solar/create',
+    group: 'B2B',
+    icon: 'solar_power',
+    requiresEdpAccess: true,
   },
   {
     name: 'Ezu B2B',

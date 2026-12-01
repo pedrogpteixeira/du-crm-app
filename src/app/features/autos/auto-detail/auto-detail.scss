@@ -66,6 +66,7 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 
 .feedback { padding: 10px 13px; border-radius: 11px; font-size: 13px; font-weight: 700; }
 .feedback.success { border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534; }
+.feedback.provider-disabled-notice { border: 1px solid var(--app-border-strong); background: var(--app-warning-soft); color: var(--app-warning); line-height: 1.5; }
 .feedback.error { border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; }
 
 .metadata-card, .items-card, .diagnostics-card {

@@ -224,7 +224,7 @@ export class ContractActivityPanel implements OnChanges {
     const createdTicket = result.ticket;
     if (
       createdTicket.tipo === CANCELLATION_TICKET_TYPE &&
-      isContractCancellationReason(createdTicket.motivoAnulacao)
+      isContractCancellationReason(createdTicket.motivoAnulacao, this.companyId)
     ) {
       this.contractCancellationReasonUpdated.emit({
         motivoAnulacao: createdTicket.motivoAnulacao,

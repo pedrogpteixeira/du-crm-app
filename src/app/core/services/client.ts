@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 import { canAccessB2BContracts, isRestrictedB2BCompany } from '../config/portulogos-b2b-access';
 import { canAccessEdp, isEdpCompany } from '../config/edp-access';
 import { Auth } from './auth';
+import { withoutVodafoneCommission } from '../utils/vodafone-commercial-commission';
 
 export type ClientContractProvider =
   | 'repsol'
@@ -103,7 +104,7 @@ export class ClientService {
               }
 
               return true;
-            }),
+            }).map(contract => contract.provider === 'vodafone' ? withoutVodafoneCommission(contract) : contract),
           };
         }),
       );

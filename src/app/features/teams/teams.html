@@ -113,11 +113,12 @@
   </section>
 
   <div class="card">
-    <div class="table-header">
+    <div class="table-header" [class.with-wallet-action]="isSuperAdmin">
       <div>Equipa</div>
       <div>Função</div>
       <div>Cargos</div>
       <div>Estado</div>
+      <div *ngIf="isSuperAdmin" class="wallet-action-heading">Ações</div>
     </div>
 
     <p
@@ -134,22 +135,19 @@
       {{ errorMessage }}
     </p>
 
-    <a
+    <div
       *ngFor="
         let team of visibleTeams;
         trackBy: trackTeamById
       "
       class="team-row"
-      [routerLink]="[
-        '/home/teams',
-        team.id
-      ]"
+      [class.with-wallet-action]="isSuperAdmin"
     >
-      <div class="team-cell">
+      <a class="team-cell team-detail-link" [routerLink]="['/home/teams', team.id]">
         <strong>
           {{ team.name }}
         </strong>
-      </div>
+      </a>
 
       <div class="role-cell">
         {{ team.role }}
@@ -178,7 +176,14 @@
           }}
         </div>
       </div>
-    </a>
+      <div class="wallet-action-cell" *ngIf="isSuperAdmin">
+        <a class="wallet-statement-link" [routerLink]="['/home/teams', team.id, 'wallet']"
+           [attr.aria-label]="'Conta corrente — ' + team.name">
+          <span class="material-symbols-rounded" aria-hidden="true">receipt_long</span>
+          Conta corrente
+        </a>
+      </div>
+    </div>
 
     <div
       *ngIf="

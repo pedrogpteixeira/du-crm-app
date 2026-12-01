@@ -10,13 +10,18 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { Subject, finalize, takeUntil } from 'rxjs';
 
 import { ToastService } from '../../core/services/toast';
 
 import { Auth } from '../../core/services/auth';
+import { TeamCommissionService } from '../../core/services/team-commission';
 import {
   AUTO_PROVIDER_OPTIONS,
+  AUTO_HISTORY_PROVIDER_OPTIONS,
+  AUTO_PROVIDER_DISABLED_MESSAGE,
+  ActiveAutoProvider,
+  isAutoProviderActive,
   Auto,
   AutoDiagnosticEntry,
   AutoItem,
@@ -26,6 +31,16 @@ import {
   AutoService,
   AutoStatus,
   AutoType,
+  AutoPeriodicity,
+  getAutoPeriodicityLabel,
+  getAutoPeriodicityError,
+  AUTO_OPERATION_ERROR_LABELS,
+  AUTO_CHARGEBACK_RULES_CHANGED_CODE,
+  AUTO_CHARGEBACK_PREVIEW_MESSAGE,
+  autoNeedsChargebackRulesVersion,
+  autoChargebackVersionIsCompatible,
+  isAutoChargebackInvalidation,
+  MISSING_CONTRACT_COMMISSION_LABEL,
   GenerateAutoRequest,
   getAutoProviderLabel,
 } from '../../core/services/auto';
@@ -49,16 +64,21 @@ import {
   toAutoItemFilterRequest,
 } from './auto-items-selection';
 
+import { AutoChargebackSummary } from './auto-chargeback-summary/auto-chargeback-summary';
+import { hasChargebackInformation, providedChargebackInformation, CHARGEBACK_RULE_UNAVAILABLE_LABEL } from './auto-chargeback-info';
+
 interface AutoFilters {
   provider: '' | AutoProvider;
   status: '' | AutoStatus;
   type: '' | AutoType;
+  periodicity: '' | AutoPeriodicity;
   periodStart: string;
   periodEnd: string;
 }
 
 interface GenerateAutoForm {
-  provider: AutoProvider;
+  provider: ActiveAutoProvider;
+  periodicity: AutoPeriodicity;
   periodStart: string;
   periodEnd: string;
 }
@@ -83,6 +103,7 @@ interface AutoDatePreset {
     AutoItemsTable,
     AutoItemsFilters,
     AutoGenerationFilters,
+    AutoChargebackSummary,
   ],
   templateUrl: './autos.html',
   styleUrl: './autos.scss',
@@ -95,7 +116,34 @@ export class Autos implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly providerOptions: readonly ProviderOption[] = AUTO_PROVIDER_OPTIONS;
+  readonly providerOptions: readonly ProviderOption[] = AUTO_HISTORY_PROVIDER_OPTIONS;
+  private readonly teamCommissionService = inject(TeamCommissionService);
+  generationProviderOptions: typeof AUTO_PROVIDER_OPTIONS = [];
+  isLoadingAutoProfiles = false;
+  autoProfilesError = '';
+  readonly periodicityLabel = getAutoPeriodicityLabel;
+
+  private loadAutoProfiles(): void {
+    if (this.isLoadingAutoProfiles) return;
+    this.generationProviderOptions = [];
+    this.autoProfilesError = '';
+    this.isLoadingAutoProfiles = true;
+    this.teamCommissionService.getProfiles().pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => { this.isLoadingAutoProfiles = false; this.cdr.markForCheck(); }),
+    ).subscribe({
+      next: profiles => {
+        this.generationProviderOptions = AUTO_PROVIDER_OPTIONS.filter(option => profiles.some(profile => profile.provider === option.id && profile.autosSupported === true));
+        if (!this.generationProviderOptions.some(option => option.id === this.generateForm.provider)) {
+          const first = this.generationProviderOptions[0];
+          if (first) { this.generateForm.provider = first.id; this.onGenerateProviderChanged(); }
+        }
+        if (!this.generationProviderOptions.length) this.autoProfilesError = 'Nenhuma comercializadora disponível para novos Autos.';
+      },
+      error: error => { this.autoProfilesError = this.getOperationError(error, 'Não foi possível carregar os perfis financeiros. Feche e reabra a geração para tentar novamente.'); },
+    });
+  }
+
 
   readonly datePresets: readonly AutoDatePreset[] = [
     { id: 'last7Days', label: 'Últimos 7 dias', days: 7 },
@@ -147,6 +195,7 @@ export class Autos implements OnInit {
   showFilters = false;
   showGenerateModal = false;
 
+  private readonly previewReset$ = new Subject<void>();
   preview: AutoPreview | null = null;
   previewPayload: GenerateAutoRequest | null = null;
   generationFilters: AutoItemFilters = createEmptyAutoItemFilters();
@@ -164,6 +213,7 @@ export class Autos implements OnInit {
 
   generateForm: GenerateAutoForm = {
     provider: 'repsol',
+    periodicity: 'monthly',
     periodStart: '',
     periodEnd: '',
   };
@@ -191,6 +241,20 @@ export class Autos implements OnInit {
       this.currentPage * this.pageSize,
       this.filteredAutos.length,
     );
+  }
+
+  get canCreatePreviewAuto(): boolean {
+    return !!this.preview && !!this.previewPayload &&
+      isAutoProviderActive(this.preview.provider) && isAutoProviderActive(this.previewPayload.provider) &&
+      autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion) &&
+      this.generationProviderOptions.some(option => option.id === this.previewPayload?.provider) &&
+      this.preview.provider === this.previewPayload.provider &&
+      this.preview.periodicity === this.previewPayload.periodicity &&
+      this.previewPayload.periodicity === this.generateForm.periodicity &&
+      this.previewPayload.provider === this.generateForm.provider &&
+      this.previewPayload.periodStart === this.toUtcMidnightIso(this.generateForm.periodStart) &&
+      this.previewPayload.periodEnd === this.toUtcExclusiveEndIso(this.generateForm.periodEnd) &&
+      !getAutoPeriodicityError(this.previewPayload.provider, this.previewPayload.periodicity);
   }
 
   get hasCurrentPreview(): boolean {
@@ -292,6 +356,7 @@ export class Autos implements OnInit {
       this.filters.provider ||
       this.filters.status ||
       this.filters.type ||
+      this.filters.periodicity ||
       this.filters.periodStart ||
       this.filters.periodEnd,
     );
@@ -328,6 +393,7 @@ export class Autos implements OnInit {
         matchesProvider &&
         matchesStatus &&
         matchesType &&
+        (!this.filters.periodicity || auto.periodicity === this.filters.periodicity) &&
         matchesStart &&
         matchesEnd
       );
@@ -343,12 +409,14 @@ export class Autos implements OnInit {
 
     this.generateForm = {
       provider: 'repsol',
+      periodicity: 'monthly',
       periodStart: '',
       periodEnd: '',
     };
     this.generationFilters = createEmptyAutoItemFilters();
     this.resetGeneratePreview();
     this.showGenerateModal = true;
+    this.loadAutoProfiles();
   }
 
   applyDatePreset(days: number): void {
@@ -381,6 +449,7 @@ export class Autos implements OnInit {
   }
 
   onGenerateProviderChanged(): void {
+    if (this.generateForm.provider === 'vodafone') this.generateForm.periodicity = 'monthly';
     this.generationFilters = createEmptyAutoItemFilters();
     this.resetGeneratePreview();
   }
@@ -440,6 +509,8 @@ export class Autos implements OnInit {
     this.autoService
       .previewAuto(payload, 0, this.previewPageSize)
       .pipe(
+        takeUntil(this.previewReset$),
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isPreviewing = false;
           this.cdr.markForCheck();
@@ -447,6 +518,16 @@ export class Autos implements OnInit {
       )
       .subscribe({
         next: (preview) => {
+          if (preview.provider !== payload.provider || preview.periodicity !== payload.periodicity) {
+            this.resetGeneratePreview();
+            this.modalErrorMessage = 'A API devolveu um preview com provider ou periodicidade incompatível. Gere um novo preview.';
+            this.cdr.markForCheck();
+            return;
+          }
+          if (!autoChargebackVersionIsCompatible(preview.provider, preview.chargebackRulesVersion)) {
+            this.invalidateChargebackPreview();
+            return;
+          }
           if (!preview.previewId) {
             this.resetGeneratePreview();
             this.modalErrorMessage =
@@ -467,6 +548,7 @@ export class Autos implements OnInit {
           this.cdr.markForCheck();
         },
         error: (error) => {
+          if (this.invalidatePreviewOnChargebackError(error)) return;
           this.resetGeneratePreview();
           this.modalErrorMessage = this.getOperationError(
             error,
@@ -509,6 +591,8 @@ export class Autos implements OnInit {
         toAutoItemFilterRequest(this.previewFilters),
       )
       .pipe(
+        takeUntil(this.previewReset$),
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isLoadingMore = false;
           this.cdr.markForCheck();
@@ -520,8 +604,14 @@ export class Autos implements OnInit {
             return;
           }
 
+          if (chunk.chargebackRulesVersion !== undefined &&
+              !autoChargebackVersionIsCompatible(this.preview.provider, chunk.chargebackRulesVersion)) {
+            this.invalidateChargebackPreview();
+            return;
+          }
           this.preview = {
             ...this.preview,
+            ...providedChargebackInformation(chunk),
             expiresAt: chunk.expiresAt ?? this.preview.expiresAt,
             generationFilters: chunk.generationFilters ?? this.preview.generationFilters,
             items: this.appendUniquePreviewItems(
@@ -535,6 +625,7 @@ export class Autos implements OnInit {
           this.cdr.markForCheck();
         },
         error: (error) => {
+          if (this.invalidatePreviewOnChargebackError(error)) return;
           if (this.isPreviewExpiredError(error)) {
             this.expireCurrentPreview();
           } else {
@@ -550,6 +641,16 @@ export class Autos implements OnInit {
   }
 
   createAuto(): void {
+    if (this.preview && !autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion)) {
+      this.invalidateChargebackPreview();
+      return;
+    }
+    if (this.preview && !this.canCreatePreviewAuto) {
+      this.showCreateConfirm = false;
+      this.modalErrorMessage = AUTO_PROVIDER_DISABLED_MESSAGE;
+      return;
+    }
+
     if (
       !this.isSuperAdmin ||
       this.isCreating ||
@@ -575,6 +676,16 @@ export class Autos implements OnInit {
 
   confirmCreateAuto(): void {
     const previewId = this.currentPreviewId;
+
+    if (this.preview && !autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion)) {
+      this.invalidateChargebackPreview();
+      return;
+    }
+    if (this.preview && !this.canCreatePreviewAuto) {
+      this.showCreateConfirm = false;
+      this.modalErrorMessage = AUTO_PROVIDER_DISABLED_MESSAGE;
+      return;
+    }
 
     if (
       !this.isSuperAdmin ||
@@ -632,13 +743,19 @@ export class Autos implements OnInit {
         },
         error: (error) => {
           this.showCreateConfirm = false;
-          if (this.isPreviewExpiredError(error)) {
+          if (this.invalidatePreviewOnChargebackError(error)) return;
+          if (['auto-rules-changed', 'auto-vodafone-contract-changed', 'auto-periodicity-required', 'auto-periodicity-not-supported'].includes(this.getBackendErrorCode(error))) {
+            const message = this.getOperationError(error, 'Gere um novo preview.');
+            this.resetGeneratePreview();
+            this.modalErrorMessage = message;
+          } else if (this.isPreviewExpiredError(error)) {
             this.expireCurrentPreview();
           } else {
             this.modalErrorMessage = this.getOperationError(
               error,
               'Não foi possível criar o Auto.',
             );
+            if (!this.hasCurrentPreview) this.modalErrorMessage += ' Gere uma nova pré-visualização antes de tentar novamente.';
           }
           this.cdr.markForCheck();
         },
@@ -821,10 +938,16 @@ export class Autos implements OnInit {
     return status === 'finalized' ? 'Finalizado' : 'Rascunho';
   }
 
+  readonly hasChargebackInformation = hasChargebackInformation;
+
   diagnosticLabel(entry: AutoDiagnosticEntry): string {
-    if (typeof entry === 'string') {
-      return entry;
+    if ((typeof entry === 'string' ? entry : entry.code) === 'chargeback-rule-unavailable') {
+      return CHARGEBACK_RULE_UNAVAILABLE_LABEL;
     }
+    if (typeof entry === 'string') {
+      return entry === 'missing-contract-commission' ? MISSING_CONTRACT_COMMISSION_LABEL : entry;
+    }
+    if (entry.code === 'missing-contract-commission') return MISSING_CONTRACT_COMMISSION_LABEL;
 
     return entry.message ?? entry.detail ?? entry.code ?? 'Diagnóstico sem descrição';
   }
@@ -892,7 +1015,16 @@ export class Autos implements OnInit {
   private observeAutosInvalidation(): void {
     this.autoService.autosInvalidated$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
+      .subscribe(event => {
+        const provider = this.previewPayload?.provider ?? this.generateForm.provider;
+        // Events currently carry no provider identifier. Invalidate conservatively.
+        if (this.showGenerateModal && autoNeedsChargebackRulesVersion(provider) &&
+            (isAutoChargebackInvalidation(event.reason) || event.reason === 'socket:reconnected') &&
+            (this.hasCurrentPreview || this.isPreviewing || this.isCreating)) {
+          this.invalidateChargebackPreview(event.reason === 'socket:reconnected'
+            ? 'A ligação foi restabelecida. Por segurança, gere uma nova pré-visualização antes de continuar.'
+            : AUTO_CHARGEBACK_PREVIEW_MESSAGE);
+        }
         this.autoService.refreshAutos().subscribe({
           error: () => undefined,
         });
@@ -972,6 +1104,8 @@ export class Autos implements OnInit {
         toAutoItemFilterRequest(this.previewFilters),
       )
       .pipe(
+        takeUntil(this.previewReset$),
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isFilteringPreview = false;
           this.cdr.markForCheck();
@@ -983,8 +1117,14 @@ export class Autos implements OnInit {
             return;
           }
 
+          if (chunk.chargebackRulesVersion !== undefined &&
+              !autoChargebackVersionIsCompatible(this.preview.provider, chunk.chargebackRulesVersion)) {
+            this.invalidateChargebackPreview();
+            return;
+          }
           this.preview = {
             ...this.preview,
+            ...providedChargebackInformation(chunk),
             expiresAt: chunk.expiresAt ?? this.preview.expiresAt,
             generationFilters: chunk.generationFilters ?? this.preview.generationFilters,
             items: chunk.items,
@@ -995,6 +1135,7 @@ export class Autos implements OnInit {
           this.cdr.markForCheck();
         },
         error: (error) => {
+          if (this.invalidatePreviewOnChargebackError(error)) return;
           if (this.isPreviewExpiredError(error)) {
             this.expireCurrentPreview();
           } else {
@@ -1009,6 +1150,8 @@ export class Autos implements OnInit {
   }
 
   private resetGeneratePreview(): void {
+    // Cancel preview reads before clearing state; a late response cannot restore it.
+    this.previewReset$.next();
     this.preview = null;
     this.previewPayload = null;
     this.currentPreviewId = null;
@@ -1055,6 +1198,7 @@ export class Autos implements OnInit {
         nextLimit,
         toAutoItemFilterRequest(this.previewFilters),
       )
+      .pipe(takeUntil(this.previewReset$), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (chunk) => {
           if (this.currentPreviewId !== previewId || !this.preview) {
@@ -1063,8 +1207,14 @@ export class Autos implements OnInit {
             return;
           }
 
+          if (chunk.chargebackRulesVersion !== undefined &&
+              !autoChargebackVersionIsCompatible(this.preview.provider, chunk.chargebackRulesVersion)) {
+            this.invalidateChargebackPreview();
+            return;
+          }
           this.preview = {
             ...this.preview,
+            ...providedChargebackInformation(chunk),
             expiresAt: chunk.expiresAt ?? this.preview.expiresAt,
             generationFilters: chunk.generationFilters ?? this.preview.generationFilters,
             items: this.appendUniquePreviewItems(this.preview.items, chunk.items),
@@ -1077,6 +1227,7 @@ export class Autos implements OnInit {
         },
         error: (error) => {
           this.isLoadingAllPreview = false;
+          if (this.invalidatePreviewOnChargebackError(error)) return;
           if (this.isPreviewExpiredError(error)) {
             this.expireCurrentPreview();
           } else {
@@ -1088,6 +1239,18 @@ export class Autos implements OnInit {
           this.cdr.markForCheck();
         },
       });
+  }
+
+  private invalidateChargebackPreview(message = AUTO_CHARGEBACK_PREVIEW_MESSAGE): void {
+    this.resetGeneratePreview();
+    this.modalErrorMessage = message;
+    this.cdr.markForCheck();
+  }
+
+  private invalidatePreviewOnChargebackError(error: unknown): boolean {
+    if (this.getBackendErrorCode(error) !== AUTO_CHARGEBACK_RULES_CHANGED_CODE) return false;
+    this.invalidateChargebackPreview();
+    return true;
   }
 
   private expireCurrentPreview(): void {
@@ -1153,6 +1316,20 @@ export class Autos implements OnInit {
   private buildGeneratePayload(): GenerateAutoRequest | null {
     this.modalErrorMessage = '';
 
+    if (!isAutoProviderActive(this.generateForm.provider)) {
+      this.modalErrorMessage = AUTO_PROVIDER_DISABLED_MESSAGE;
+      return null;
+    }
+
+    if (!this.generationProviderOptions.some(option => option.id === this.generateForm.provider)) {
+      this.modalErrorMessage = this.autoProfilesError || 'A comercializadora não está disponível para novos Autos.';
+      return null;
+    }
+    const periodicityError = getAutoPeriodicityError(this.generateForm.provider, this.generateForm.periodicity);
+    if (periodicityError) {
+      this.modalErrorMessage = AUTO_OPERATION_ERROR_LABELS[periodicityError];
+      return null;
+    }
     if (!this.generateForm.periodStart || !this.generateForm.periodEnd) {
       this.modalErrorMessage = 'Seleciona a data inicial e a data final.';
       return null;
@@ -1171,10 +1348,12 @@ export class Autos implements OnInit {
       return null;
     }
 
-    const filters = toAutoItemFilterRequest(this.generationFilters);
+    const filters = toAutoItemFilterRequest(this.generateForm.provider === 'meo-energias'
+      ? { ...this.generationFilters, productTypes: ['Luz'] } : this.generationFilters);
 
     return {
       provider: this.generateForm.provider,
+      periodicity: this.generateForm.periodicity,
       periodStart: start,
       periodEnd: end,
       ...(filters ? { filters } : {}),
@@ -1210,6 +1389,7 @@ export class Autos implements OnInit {
       provider: '',
       status: '',
       type: '',
+      periodicity: '',
       periodStart: '',
       periodEnd: '',
     };
@@ -1221,6 +1401,8 @@ export class Autos implements OnInit {
     }
 
     const code = this.getBackendErrorCode(error);
+    if (code === 'auto-provider-disabled') return AUTO_PROVIDER_DISABLED_MESSAGE;
+    if (AUTO_OPERATION_ERROR_LABELS[code]) return AUTO_OPERATION_ERROR_LABELS[code];
     if (code === 'auto-selection-empty') {
       return 'Selecione pelo menos uma linha antes de continuar.';
     }

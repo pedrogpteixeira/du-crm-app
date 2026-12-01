@@ -238,33 +238,39 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two" *ngIf="isProLayout()">
+        <div class="status-sale-row status-sale-row--two" *ngIf="isProLayout() || isTerminationState">
           <label *ngIf="shouldShowLuzFields()">
-            Data de Ativação CPE
+            Data de Ativação CPE<span *ngIf="isTerminationState && activationDateValidation.requireCpe"> *</span>
 
-            <input type="date" [(ngModel)]="contractForm.dataAtivacaoCPE" />
+            <input type="date" [(ngModel)]="contractForm.dataAtivacaoCPE" [required]="isTerminationState && activationDateValidation.requireCpe" />
           </label>
 
           <label *ngIf="shouldShowGasFields()">
-            Data de Ativação CUI
+            Data de Ativação CUI<span *ngIf="isTerminationState && activationDateValidation.requireCui"> *</span>
 
-            <input type="date" [(ngModel)]="contractForm.dataAtivacaoCUI" />
+            <input type="date" [(ngModel)]="contractForm.dataAtivacaoCUI" [required]="isTerminationState && activationDateValidation.requireCui" />
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two" *ngIf="isProLayout()">
+        <div class="status-sale-row status-sale-row--two" *ngIf="isProLayout() || isTerminationState">
           <label *ngIf="shouldShowLuzFields()">
-            Data Baixa CPE
+            Data Baixa CPE<span *ngIf="isTerminationState && terminationDateValidation.requireCpe"> *</span>
 
-            <input type="date" [(ngModel)]="contractForm.dataBaixaCPE" />
+            <input type="date" [(ngModel)]="contractForm.dataBaixaCPE" [required]="isTerminationState && terminationDateValidation.requireCpe" />
           </label>
 
           <label *ngIf="shouldShowGasFields()">
-            Data Baixa CUI
+            Data Baixa CUI<span *ngIf="isTerminationState && terminationDateValidation.requireCui"> *</span>
 
-            <input type="date" [(ngModel)]="contractForm.dataBaixaCUI" />
+            <input type="date" [(ngModel)]="contractForm.dataBaixaCUI" [required]="isTerminationState && terminationDateValidation.requireCui" />
           </label>
         </div>
+        <small *ngIf="isTerminationState && !activationDateValidation.valid" class="error-message" role="alert">
+          {{ activationDateValidation.message }}
+        </small>
+        <small *ngIf="isTerminationState && !terminationDateValidation.valid" class="error-message" role="alert">
+          {{ terminationDateValidation.message }}
+        </small>
       </div>
     </article>
 
