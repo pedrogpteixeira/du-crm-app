@@ -34,7 +34,7 @@ function withComponent(test: (component: TeamDetail, state: {
   bulk: BulkTeamCommissionRequest[]; coverageReads: string[]; authorized: boolean; bulkFails: boolean;
 }) => void): void {
   const state = { created: [] as CreateTeamCommissionRequest[], updates: [] as UpdateTeamCommissionRequest[], deleted: [] as string[], bulk: [] as BulkTeamCommissionRequest[], coverageReads: [] as string[], authorized: true, bulkFails: false };
-  const teams = [makeTeam('tea_one'), makeTeam('tea_two'), makeTeam('tea_inactive', false)];
+  const teams = [{ ...makeTeam('tea_one'), name: 'Equipa - Luís Almeida' }, { ...makeTeam('tea_two'), name: 'Equipa - André Ferreira' }, { ...makeTeam('tea_inactive', false), name: 'Equipa - Luís Inativa' }];
   const profiles = providers.map(provider => makeProfile(provider));
   const service = {
     getProfiles: () => of(profiles), getByTeamId: () => of([]),
@@ -149,6 +149,39 @@ describe('TeamDetail — TeamCommissions', () => {
     c.saveCommission(); expect(s.bulk.length).toBe(1); expect(s.bulk[0].overwriteExisting).toBe(false);
     expect(s.bulk[0].teamIds?.sort()).toEqual(['tea_one', 'tea_two']); expect(c.bulkCommissionResult?.totalTeams).toBe(2);
     c.saveCommission(); expect(s.bulk.length).toBe(1);
+  }));
+  it('filters active teams by name without case or accent sensitivity and preserves hidden selections', () => withComponent((c, s) => {
+    c.openBulkCommissionModal(); selectConfiguration(c, c.commissionProfiles[0]);
+    c.toggleCommissionTeam('tea_two', true);
+    c.commissionTeamSearch = '  LUIS   almeida  ';
+    expect(c.filteredCommissionTeams.map(team => team.id)).toEqual(['tea_one']);
+    expect(c.allCommissionTeamsSelected).toBe(false);
+    expect(c.someCommissionTeamsSelected).toBe(false);
+    c.toggleAllCommissionTeams(true);
+    expect(c.allCommissionTeamsSelected).toBe(true);
+    expect(c.selectedCommissionTeamIds.slice().sort()).toEqual(['tea_one', 'tea_two']);
+    c.toggleAllCommissionTeams(false);
+    expect(c.selectedCommissionTeamIds).toEqual(['tea_two']);
+    c.toggleAllCommissionTeams(true);
+    c.commissionTeamSearch = 'inexistente';
+    expect(c.filteredCommissionTeams).toEqual([]);
+    expect(c.allCommissionTeamsSelected).toBe(false);
+    c.toggleAllCommissionTeams(false);
+    expect(c.selectedCommissionTeamIds.slice().sort()).toEqual(['tea_one', 'tea_two']);
+    c.saveCommission();
+    expect(s.bulk[0].teamIds?.slice().sort()).toEqual(['tea_one', 'tea_two']);
+  }));
+  it('clears only the search when the query is emptied and resets the search on reopening', () => withComponent(c => {
+    c.openBulkCommissionModal(); c.commissionTeamSearch = 'andre';
+    c.toggleAllCommissionTeams(true);
+    c.commissionTeamSearch = '';
+    expect(c.filteredCommissionTeams.length).toBe(2);
+    expect(c.someCommissionTeamsSelected).toBe(true);
+    expect(c.selectedCommissionTeamIds).toEqual(['tea_two']);
+    c.commissionTeamSearch = 'luis';
+    c.closeCommissionModal(); c.openBulkCommissionModal();
+    expect(c.commissionTeamSearch).toBe('');
+    expect(c.selectedCommissionTeamIds).toEqual([]);
   }));
   it('requires confirmation for overwrites and never retries a failed batch automatically', () => withComponent((c, s) => {
     c.openBulkCommissionModal(); selectConfiguration(c, c.commissionProfiles[0]); c.toggleCommissionTeam('tea_two', true);

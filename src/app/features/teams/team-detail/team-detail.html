@@ -1353,14 +1353,30 @@
             <button type="button" class="commission-disclosure" (click)="loadBulkCommissionTeams()">Tentar novamente</button>
           </div>
           <div class="bulk-team-picker" *ngIf="activeCommissionTeams.length">
+            <div class="bulk-team-search">
+              <div class="bulk-team-search-field">
+                <span class="material-symbols-rounded" aria-hidden="true">search</span>
+                <input type="search" placeholder="Pesquisar equipa por nome..." aria-label="Pesquisar equipa por nome"
+                  [value]="commissionTeamSearch" (input)="commissionTeamSearch = $any($event.target).value"
+                  (keydown.enter)="$event.preventDefault()" />
+                <button *ngIf="commissionTeamSearch" type="button" class="bulk-team-search-clear"
+                  aria-label="Limpar pesquisa de equipas" title="Limpar pesquisa" (click)="commissionTeamSearch = ''">
+                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                </button>
+              </div>
+              <div class="bulk-team-search-count" *ngIf="commissionTeamSearch.trim()" aria-live="polite">
+                {{ filteredCommissionTeams.length }} de {{ activeCommissionTeams.length }} equipas encontradas
+              </div>
+            </div>
             <label class="bulk-team-option bulk-select-all">
               <input type="checkbox" [checked]="allCommissionTeamsSelected"
-                [indeterminate]="selectedCommissionTeamIds.length > 0 && !allCommissionTeamsSelected"
+                [indeterminate]="someCommissionTeamsSelected" [disabled]="!filteredCommissionTeams.length"
                 (change)="toggleAllCommissionTeams($any($event.target).checked)" />
-              <span>Selecionar todas as equipas ativas</span>
+              <span>{{ commissionTeamSearch.trim() ? 'Selecionar todas as equipas encontradas' : 'Selecionar todas as equipas ativas' }}</span>
             </label>
-            <div class="bulk-team-list" role="group" aria-label="Equipas ativas">
-              <label class="bulk-team-option bulk-team-item" *ngFor="let item of activeCommissionTeams; trackBy: trackCommissionTeamById"
+            <div *ngIf="!filteredCommissionTeams.length" class="bulk-team-empty" role="status">Nenhuma equipa encontrada.</div>
+            <div *ngIf="filteredCommissionTeams.length" class="bulk-team-list" role="group" aria-label="Equipas ativas encontradas">
+              <label class="bulk-team-option bulk-team-item" *ngFor="let item of filteredCommissionTeams; trackBy: trackCommissionTeamById"
                 [class.is-selected]="selectedCommissionTeamIds.includes(item.id)">
                 <input type="checkbox" [checked]="selectedCommissionTeamIds.includes(item.id)"
                   (change)="toggleCommissionTeam(item.id, $any($event.target).checked)" />

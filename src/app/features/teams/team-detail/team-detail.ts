@@ -134,6 +134,7 @@ export class TeamDetail implements OnInit {
   editingCommission: TeamCommission | null = null;
   isBulkCommission = false;
   selectedCommissionTeamIds: string[] = [];
+  commissionTeamSearch = '';
   bulkOverwriteExisting = false;
   bulkCommissionResult: BulkTeamCommissionResult | null = null;
   isLoadingBulkTeams = false;
@@ -1101,6 +1102,7 @@ export class TeamDetail implements OnInit {
     this.bulkTeamsRequestVersion++;
     this.isBulkCommission = false;
     this.selectedCommissionTeamIds = [];
+    this.commissionTeamSearch = '';
     this.bulkOverwriteExisting = false;
     this.bulkCommissionResult = null;
     this.isLoadingBulkTeams = false;
@@ -1138,16 +1140,36 @@ export class TeamDetail implements OnInit {
       : [];
   }
 
+  get filteredCommissionTeams(): Team[] {
+    const terms = this.normalizeText(this.commissionTeamSearch).split(/\s+/).filter(Boolean);
+    return this.activeCommissionTeams.filter(team => {
+      const name = this.normalizeText(team.name);
+      return terms.every(term => name.includes(term));
+    });
+  }
+
   get allCommissionTeamsSelected(): boolean {
-    const teams = this.activeCommissionTeams;
+    const teams = this.filteredCommissionTeams;
     return teams.length > 0 && teams.every(team => this.selectedCommissionTeamIds.includes(team.id));
+  }
+
+  get someCommissionTeamsSelected(): boolean {
+    return this.filteredCommissionTeams.some(team => this.selectedCommissionTeamIds.includes(team.id))
+      && !this.allCommissionTeamsSelected;
   }
 
   trackCommissionTeamById(_index: number, team: Team): string { return team.id; }
 
   toggleAllCommissionTeams(checked: boolean): void {
     if (!this.isBulkCommission || this.isSavingCommission || !this.bulkTeamsLoaded) return;
-    this.selectedCommissionTeamIds = checked ? this.activeCommissionTeams.map(team => team.id) : [];
+    if (!this.commissionTeamSearch.trim()) {
+      this.selectedCommissionTeamIds = checked ? this.activeCommissionTeams.map(team => team.id) : [];
+      return;
+    }
+    const visibleIds = new Set(this.filteredCommissionTeams.map(team => team.id));
+    this.selectedCommissionTeamIds = checked
+      ? [...new Set([...this.selectedCommissionTeamIds, ...visibleIds])]
+      : this.selectedCommissionTeamIds.filter(id => !visibleIds.has(id));
   }
 
   toggleCommissionTeam(teamId: string, checked: boolean): void {
