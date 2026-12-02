@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { isMeoElectricityProduct, meoElectricityPayload } from '../utils/meo-electricity';
+import { meoContractWritePayload } from '../utils/meo-historical-assignment';
 
 import type { Campaign } from './campaign';
 
@@ -92,7 +93,12 @@ export interface MeoEnergiasContractListUser {
   name: string;
 }
 
-export interface MeoEnergiasContract {
+export interface MeoHistoricalAssignment {
+  unassignedHistoricalUser?: boolean;
+  historicalAssigneeName?: string;
+}
+
+export interface MeoEnergiasContract extends MeoHistoricalAssignment {
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -148,7 +154,7 @@ export interface MeoEnergiasContractCampaign {
   name: string;
 }
 
-export interface MeoEnergiasContractDetail {
+export interface MeoEnergiasContractDetail extends MeoHistoricalAssignment {
   id: string;
   companyId: string;
   clientId: string;
@@ -279,6 +285,8 @@ export type UpdateMeoEnergiasContractRequest = Partial<
     | 'dataBaixaCPE'
   >
 > & {
+  userId?: string;
+  teams?: MeoEnergiasContractTeamVisibility[];
   dataRegisto?: string | null;
   dataAtivacaoCPE?: string | null;
   dataBaixaCPE?: string | null;
@@ -288,7 +296,7 @@ export type UpdateMeoEnergiasContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type MeoEnergiasContractList = ContractListItemBase<MeoEnergiasContractStatus>;
+export type MeoEnergiasContractList = ContractListItemBase<MeoEnergiasContractStatus> & MeoHistoricalAssignment;
 
 @Injectable({
   providedIn: 'root',
@@ -335,7 +343,7 @@ export class MeoEnergiasContractService {
     }
     return this.http.post<ContractCreationResponse<MeoEnergiasContractDetail>>(
       `${this.apiUrl}/api/contracts/meo-energias`,
-      { ...meoElectricityPayload(payload), tipoProduto: 'Luz' },
+      { ...meoElectricityPayload(meoContractWritePayload(payload)), tipoProduto: 'Luz' },
     );
   }
 
@@ -343,7 +351,7 @@ export class MeoEnergiasContractService {
     contractId: string,
     payload: UpdateMeoEnergiasContractRequest,
   ): Observable<MeoEnergiasContractDetail> {
-    const { tipoProduto: _product, ...changes } = meoElectricityPayload(payload) as UpdateMeoEnergiasContractRequest & { tipoProduto?: unknown };
+    const { tipoProduto: _product, ...changes } = meoElectricityPayload(meoContractWritePayload(payload)) as UpdateMeoEnergiasContractRequest & { tipoProduto?: unknown };
     return this.http.patch<MeoEnergiasContractDetail>(
       `${this.apiUrl}/api/contracts/meo-energias/${contractId}`,
       changes,

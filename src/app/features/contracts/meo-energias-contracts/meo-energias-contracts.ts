@@ -8,7 +8,7 @@ import { finalize } from 'rxjs';
 
 import { Auth } from '../../../core/services/auth';
 import { PreferencesService } from '../../../core/services/preferences';
-import { SocketService } from '../../../core/services/socket';
+import { MeoEnergiasContractSocketEvent, SocketService } from '../../../core/services/socket';
 import {
   MEO_ENERGIAS_CONTRACT_STATUSES,
   MeoEnergiasContractList,
@@ -27,7 +27,6 @@ import {
 } from '../../../core/utils/contract-list-filters';
 import {
   ContractApiFilters,
-  ContractListSocketPayload,
   formatContractListDate,
   mergeContractListSocketPayload,
   ContractKanbanColumnState,
@@ -567,7 +566,7 @@ export class MeoEnergiasContracts implements OnInit {
   }
 
   private handleSocketContract(
-    event: ContractListSocketPayload,
+    event: MeoEnergiasContractSocketEvent,
     isCreated: boolean,
   ): void {
     const contractId = event.contractId?.trim();
@@ -576,7 +575,9 @@ export class MeoEnergiasContracts implements OnInit {
       return;
     }
 
-    if (this.hasActiveFilters()) {
+    const previous = this.contracts.find(contract => contract.id === contractId);
+    // Older socket payloads may omit the historical flag, including when a responsible user is assigned.
+    if (this.hasActiveFilters() || (event.unassignedHistoricalUser === undefined && (!previous || previous.unassignedHistoricalUser === true))) {
       if (this.viewMode === 'table') {
         this.loadTableContracts(false);
       } else {
@@ -594,7 +595,7 @@ export class MeoEnergiasContracts implements OnInit {
         return;
       }
 
-      const updatedContract: MeoEnergiasContractList = mergeContractListSocketPayload(
+      const updatedContract: MeoEnergiasContractList = this.mergeHistoricalSocketPayload(
         existing,
         event,
         nextStatus,
@@ -626,7 +627,7 @@ export class MeoEnergiasContracts implements OnInit {
       this.totalContracts += 1;
     }
 
-    const updatedContract: MeoEnergiasContractList = mergeContractListSocketPayload(
+    const updatedContract: MeoEnergiasContractList = this.mergeHistoricalSocketPayload(
       existing,
       event,
       nextStatus,
@@ -641,6 +642,15 @@ export class MeoEnergiasContracts implements OnInit {
 
     this.contractsByStatus = nextColumns;
     this.syncFlatContracts();
+  }
+
+  private mergeHistoricalSocketPayload(existing: MeoEnergiasContractList | undefined,
+    event: MeoEnergiasContractSocketEvent, estado: MeoEnergiasContractStatus): MeoEnergiasContractList {
+    return {
+      ...mergeContractListSocketPayload(existing, event, estado),
+      unassignedHistoricalUser: event.unassignedHistoricalUser ?? existing?.unassignedHistoricalUser,
+      historicalAssigneeName: event.historicalAssigneeName ?? existing?.historicalAssigneeName,
+    };
   }
 
   getValue(value: string | number | null | undefined): string | number {

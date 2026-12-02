@@ -423,3 +423,13 @@
 @include contractListFilters.styles;
 
 @include contractListDensity.styles;
+
+.historical-user-indicator {
+  display: inline-block;
+  margin-inline-end: 4px;
+  font-size: 0.9em;
+  line-height: 1;
+  color: inherit;
+  cursor: help;
+  vertical-align: baseline;
+}

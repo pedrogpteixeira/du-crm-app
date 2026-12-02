@@ -1149,3 +1149,13 @@ strong {
   overflow-wrap: normal;
   word-break: normal;
 }
+
+.historical-assignment {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border, #e2e8f0);
+  small { font-size: 12px; line-height: 1.4; font-weight: 400; }
+  select { min-width: 0; }
+}

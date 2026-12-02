@@ -200,7 +200,9 @@
       >
         <span>{{ contract.id }}</span>
 
-      <strong>{{ getValue(contract.nomeClienteEmpresa) }}</strong>
+      <strong><span *ngIf="contract.unassignedHistoricalUser === true" class="historical-user-indicator"
+          [attr.title]="'Sem utilizador atribuído' + (contract.historicalAssigneeName ? ' · Nome histórico: ' + contract.historicalAssigneeName : '')"
+          role="img" aria-label="Sem utilizador atribuído">&#9432;</span> {{ getValue(contract.nomeClienteEmpresa) }}</strong>
 
       <span>{{ getValue(contract.nif) }}</span>
 
@@ -275,7 +277,9 @@
             <span class="contract-id">{{ contract.id }}</span>
 
             <strong class="contract-client">
-              {{ getValue(contract.nomeClienteEmpresa) }}
+              <span *ngIf="contract.unassignedHistoricalUser === true" class="historical-user-indicator"
+          [attr.title]="'Sem utilizador atribuído' + (contract.historicalAssigneeName ? ' · Nome histórico: ' + contract.historicalAssigneeName : '')"
+          role="img" aria-label="Sem utilizador atribuído">&#9432;</span> {{ getValue(contract.nomeClienteEmpresa) }}
             </strong>
 
             <span class="kanban-meta">

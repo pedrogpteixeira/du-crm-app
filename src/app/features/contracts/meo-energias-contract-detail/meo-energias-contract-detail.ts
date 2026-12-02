@@ -42,6 +42,7 @@ import { environment } from '../../../../environments/environment';
 
 import { getContractEnergyValidationError } from '../../../core/utils/contract-energy-validation';
 import { getContractFormValidationError } from '../../../core/utils/contract-field-formatting';
+import { buildMeoHistoricalAssignmentPatch } from '../../../core/utils/meo-historical-assignment';
 import { resolveContractRegistrationFromUser } from '../../../core/utils/contract-registration';
 import { appendObservationHistory } from '../../../core/utils/observation-history';
 import {
@@ -56,7 +57,7 @@ import {
   preserveContractActivity,
 } from '../../../core/models/contract-activity';
 import { Auth } from '../../../core/services/auth';
-import { UserService } from '../../../core/services/user';
+import { ProfileUser, UserService, UserTeam } from '../../../core/services/user';
 import { FileAccessService } from '../../../core/services/file-access';
 import { DocumentPreviewService } from '../../../core/services/document-preview';
 import type { Campaign } from '../../../core/services/campaign';
@@ -233,6 +234,13 @@ export class MeoEnergiasContractDetail implements OnInit {
   selectedFiles: File[] = [];
 
   deletingAttachmentFileNames = new Set<string>();
+
+  historicalUsers: ProfileUser[] = [];
+  historicalUserId = '';
+  historicalTeamId = '';
+  historicalUsersLoading = false;
+  historicalUsersError = '';
+  private historicalLoadSequence = 0;
 
   editForm = this.buildEmptyEditForm();
 
@@ -830,6 +838,69 @@ export class MeoEnergiasContractDetail implements OnInit {
     }
   }
 
+  get isUnassignedHistorical(): boolean {
+    return this.contract?.unassignedHistoricalUser === true && !this.contract.user;
+  }
+
+  get historicalAvailableTeams(): UserTeam[] {
+    const user = this.historicalUsers.find(item => item.id === this.historicalUserId && item.active);
+    return user ? this.userService.getAssignableContractTeams(user) : [];
+  }
+
+  loadHistoricalUsers(): void {
+    if (!this.isEditing || !this.canEditContract || !this.isUnassignedHistorical) return;
+    const sequence = ++this.historicalLoadSequence;
+    this.historicalUsersLoading = true;
+    this.historicalUsersError = '';
+    this.userService.getAssignableUsers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: users => {
+        if (sequence !== this.historicalLoadSequence) return;
+        this.historicalUsers = users.filter(user => user.active && this.userService.getAssignableContractTeams(user).length > 0);
+        this.historicalUsersLoading = false;
+      },
+      error: () => {
+        if (sequence !== this.historicalLoadSequence) return;
+        this.historicalUsersLoading = false;
+        this.historicalUsersError = 'Não foi possível carregar os utilizadores disponíveis.';
+      },
+    });
+  }
+
+  onHistoricalUserChange(userId: string): void {
+    this.historicalUserId = userId;
+    const existingIds = new Set((this.contract?.teams ?? []).map(team => team.teamId || team.id));
+    const requiredIds = new Set([environment.EQUIPA_CRM_ID, environment.EQUIPA_DU_ID]);
+    const matching = this.historicalAvailableTeams.filter(team => existingIds.has(team.id) && !requiredIds.has(team.id));
+    // Do not silently switch to a different commercial team.
+    this.historicalTeamId = matching.length === 1 ? matching[0].id : '';
+  }
+
+  private resetHistoricalAssignment(): void {
+    ++this.historicalLoadSequence;
+    this.historicalUsers = [];
+    this.historicalUserId = '';
+    this.historicalTeamId = '';
+    this.historicalUsersLoading = false;
+    this.historicalUsersError = '';
+  }
+
+  private historicalAssignmentPatch(): Pick<UpdateMeoEnergiasContractRequest, 'userId' | 'teams'> | null {
+    const user = this.userService.getAssignableUsersSnapshot().find(item => item.id === this.historicalUserId && item.active);
+    const result = buildMeoHistoricalAssignmentPatch(
+      this.isUnassignedHistorical,
+      this.historicalUserId,
+      this.historicalTeamId,
+      user ? this.userService.getAssignableContractTeams(user) : [],
+      this.contract?.teams ?? [],
+      [environment.EQUIPA_CRM_ID, environment.EQUIPA_DU_ID],
+    );
+    if (!result.valid) {
+      this.showError(result.message);
+      return null;
+    }
+    return result.patch;
+  }
+
   startEditing(): void {
     if (!this.canEditContract || !this.contract) {
       return;
@@ -844,6 +915,7 @@ export class MeoEnergiasContractDetail implements OnInit {
 
     this.isEditing = true;
     this.syncRegistrationFromAssignedUser();
+    if (this.isUnassignedHistorical) this.loadHistoricalUsers();
 
     this.errorMessage = '';
     this.successMessage = '';
@@ -910,9 +982,12 @@ export class MeoEnergiasContractDetail implements OnInit {
   }
 
   saveChanges(): void {
-    if (!this.canEditContract || !this.contract || !this.contractId) {
+    if (!this.canEditContract || !this.contract || !this.contractId || this.isSaving) {
       return;
     }
+
+    const assignmentPatch = this.historicalAssignmentPatch();
+    if (!assignmentPatch) return;
 
     if (!this.validateCancellationReasonRequirement()) {
       return;
@@ -992,7 +1067,7 @@ export class MeoEnergiasContractDetail implements OnInit {
       return;
     }
 
-    const payload = this.buildPatchPayload();
+    const payload = { ...this.buildPatchPayload(), ...assignmentPatch };
 
     const hasContractChanges = Object.keys(payload).length > 0;
 
@@ -1520,6 +1595,11 @@ export class MeoEnergiasContractDetail implements OnInit {
       next: (latestContract) => {
         const normalizedContract = this.normalizeContractResponse(latestContract);
 
+        // An external assignment must never be overwritten by a stale local selection.
+        if (this.isUnassignedHistorical && (normalizedContract.unassignedHistoricalUser !== true || normalizedContract.user)) {
+          this.resetHistoricalAssignment();
+          this.toast.error('O responsável deste contrato foi atualizado por outro utilizador. A seleção local foi descartada.');
+        }
         const result = this.mergeExternalContract(normalizedContract);
 
         this.contract = normalizedContract;
@@ -1743,6 +1823,7 @@ export class MeoEnergiasContractDetail implements OnInit {
   }
 
   private initializeEditForm(contract: MeoEnergiasContractDetailModel): void {
+    this.resetHistoricalAssignment();
     const state = this.buildEditableState(contract);
 
     this.editForm = structuredClone(state.form);

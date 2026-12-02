@@ -972,7 +972,7 @@
             </label>
 
             <label>
-              Criado por
+              {{ contract.unassignedHistoricalUser ? 'Utilizador atribuído' : 'Criado por' }}
 
               <a
                 *ngIf="contract.user; else noCreator"
@@ -983,7 +983,10 @@
               </a>
 
               <ng-template #noCreator>
-                <strong> Sem utilizador associado </strong>
+                <strong>{{ contract.unassignedHistoricalUser ? 'Sem utilizador atribuído' : 'Sem utilizador associado' }}</strong>
+                <small *ngIf="contract.unassignedHistoricalUser && contract.historicalAssigneeName">
+                  Nome histórico: {{ contract.historicalAssigneeName }}
+                </small>
               </ng-template>
             </label>
 
@@ -1021,6 +1024,29 @@
           <ng-template #noTeams>
             <p class="empty-state">Sem equipas associadas.</p>
           </ng-template>
+
+          <div class="historical-assignment" *ngIf="isEditing && canEditContract && isUnassignedHistorical">
+            <label>
+              Atribuir responsável (opcional)
+              <select [ngModel]="historicalUserId" (ngModelChange)="onHistoricalUserChange($event)"
+                [disabled]="historicalUsersLoading || isSaving">
+                <option value="">Sem utilizador atribuído</option>
+                <option *ngFor="let user of historicalUsers" [value]="user.id">{{ user.name }} ({{ user.username }})</option>
+              </select>
+            </label>
+            <small *ngIf="historicalUsersLoading">A carregar utilizadores...</small>
+            <small *ngIf="historicalUsersError">{{ historicalUsersError }}
+              <button type="button" class="secondary-button" (click)="loadHistoricalUsers()" [disabled]="isSaving">Tentar novamente</button>
+            </small>
+            <label>
+              Equipa do responsável
+              <select [(ngModel)]="historicalTeamId" [disabled]="!historicalUserId || historicalUsersLoading || isSaving">
+                <option value="">Selecionar equipa</option>
+                <option *ngFor="let team of historicalAvailableTeams" [value]="team.id">{{ team.name }}</option>
+              </select>
+            </label>
+            <small>Sem responsável, as equipas atuais são preservadas. Ao atribuir um utilizador, a equipa selecionada e as equipas obrigatórias definem a visibilidade do contrato.</small>
+          </div>
         </article>
 
         <article class="card">

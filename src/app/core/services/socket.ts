@@ -133,7 +133,10 @@ export interface IberdrolaContractSocketEvent extends ContractSocketBaseEvent {}
 
 export interface IberdrolaSolarContractSocketEvent extends ContractSocketBaseEvent {}
 
-export interface MeoEnergiasContractSocketEvent extends ContractSocketBaseEvent {}
+export interface MeoEnergiasContractSocketEvent extends ContractSocketBaseEvent {
+  unassignedHistoricalUser?: boolean;
+  historicalAssigneeName?: string;
+}
 
 export interface VodafoneContractSocketEvent extends ContractSocketBaseEvent {}
 
