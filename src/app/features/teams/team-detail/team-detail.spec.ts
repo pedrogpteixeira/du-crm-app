@@ -78,6 +78,29 @@ function withConfirm(answer: boolean, test: () => void): void {
 }
 
 describe('TeamDetail — TeamCommissions', () => {
+  it('groups all configurations by company ID without merging equal company names or dropping historical records', () => withComponent(c => {
+    const galp = makeProfile('galp-power-gas', { name: 'Galp' });
+    const solar = makeProfile('galp-solar', { name: 'Galp Solar' });
+    const other = makeProfile('legacy-galp', { name: 'Galp' });
+    c.commissionProfiles = [solar, other, galp];
+    const residential = makeCommission(galp.companyId, { id: 'tc_a', segment: 'residential' });
+    const business = makeCommission(galp.companyId, { id: 'tc_b', active: false });
+    const solarCommission = makeCommission(solar.companyId, { id: 'tc_c' });
+    const legacy = makeCommission(other.companyId, { id: 'tc_d' });
+    const unknown = makeCommission('unknown-company', { id: 'tc_e' });
+    c.teamCommissions = [solarCommission, residential, legacy, business, unknown];
+    const groups = c.commissionCompanyGroups;
+    expect(groups.length).toBe(4);
+    expect(groups.map(group => group.name)).toEqual(['Galp', 'Galp', 'Galp Solar', 'unknown-company']);
+    expect(groups.find(group => group.companyId === galp.companyId)?.commissions).toEqual([residential, business]);
+    expect(groups.flatMap(group => group.commissions.map(item => item.id)).sort()).toEqual(['tc_a', 'tc_b', 'tc_c', 'tc_d', 'tc_e']);
+    expect(c.trackCommissionCompanyById(0, groups[0])).toBe(groups[0].companyId);
+    c.teamCommissions = c.teamCommissions.filter(item => item.companyId !== galp.companyId);
+    expect(c.commissionCompanyGroups.some(group => group.companyId === galp.companyId)).toBe(false);
+    c.teamCommissions = [];
+    expect(c.commissionCompanyGroups).toEqual([]);
+  }));
+
   it('creates with companyId and numeric fields for all 18 synthetic provider profiles', () => withComponent((c, s) => {
     for (const profile of c.commissionProfiles) {
       c.openCreateCommissionModal(); selectConfiguration(c, profile);

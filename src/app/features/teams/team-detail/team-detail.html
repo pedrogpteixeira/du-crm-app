@@ -678,7 +678,7 @@
           </section>
 
           <div
-            class="commissions-grid"
+            class="commission-company-groups"
             *ngIf="
               commissionsLoaded &&
               !isLoadingCommissions &&
@@ -686,155 +686,153 @@
               teamCommissions.length
             "
           >
-            <article
-              class="commission-card"
-              *ngFor="
-                let commission of teamCommissions;
-                trackBy: trackCommissionById
-              "
+            <section
+              class="commission-company-group"
+              *ngFor="let group of commissionCompanyGroups; trackBy: trackCommissionCompanyById"
+              [attr.aria-labelledby]="'commission-company-' + group.companyId"
             >
-              <header class="commission-card-header">
-                <div>
-                  <strong>
-                    {{
-                      getCompanyName(
-                        commission.companyId
-                      )
-                    }}
-                  </strong>
-
-                  <span>
-                    {{
-                      getSegmentLabel(
-                        commission.segment
-                      )
-                    }}
-                  </span>
-                  <ng-container *ngIf="getCommissionProfile(commission.companyId) as profile">
-                    <span *ngIf="!profile.companyActive">Comercializadora inativa</span>
-                    <span *ngIf="!profile.contractSegments.includes(commission.segment)">Fora do perfil contratual</span>
-                    <span *ngIf="profile.financialRulesPending">Regras financeiras pendentes</span>
-                    <span *ngIf="profile.commissionSource === 'contract-fixed'">Configuração histórica · comissão definida no contrato</span>
-                  </ng-container>
-                </div>
-
-                <span
-                  class="commission-status"
-                  [class.is-active]="commission.active"
-                  [class.is-inactive]="!commission.active"
-                >
-                  {{
-                    commission.active
-                      ? 'Ativa'
-                      : 'Inativa'
-                  }}
-                </span>
+              <header class="commission-company-heading">
+                <h3 [id]="'commission-company-' + group.companyId">{{ group.name }}</h3>
+                <span>{{ group.commissions.length }} {{ group.commissions.length === 1 ? 'configuração' : 'configurações' }}</span>
               </header>
-
-              <section class="commission-block" *ngIf="isSolarCommission(commission); else legacyCommissionCard">
-                <ng-container *ngIf="commission.solarCommission as solar; else solarNotConfigured">
-                  <span class="power-commissions-title">Escalões de painéis · por instalação</span>
-                  <div class="solar-card-tiers">
-                    <div class="commission-line" *ngFor="let tier of solar.panelTiers">
-                      <span>{{ tier.minPanels }}{{ tier.maxPanels === null ? '+' : tier.maxPanels === tier.minPanels ? '' : '–' + tier.maxPanels }} painéis</span>
-                      <strong>{{ formatCommission(tier.commission) }}</strong>
+              <div class="commissions-grid">
+                <article
+                  class="commission-card"
+                  *ngFor="
+                    let commission of group.commissions;
+                    trackBy: trackCommissionById
+                  "
+                >
+                  <header class="commission-card-header">
+                    <div>
+                      <strong>{{ getSegmentLabel(commission.segment) }}</strong>
+                      <ng-container *ngIf="getCommissionProfile(commission.companyId) as profile">
+                        <span *ngIf="!profile.companyActive">Comercializadora inativa</span>
+                        <span *ngIf="!profile.contractSegments.includes(commission.segment)">Fora do perfil contratual</span>
+                        <span *ngIf="profile.financialRulesPending">Regras financeiras pendentes</span>
+                        <span *ngIf="profile.commissionSource === 'contract-fixed'">Configuração histórica · comissão definida no contrato</span>
+                      </ng-container>
                     </div>
-                  </div>
-                  <p class="commission-helper" *ngIf="!solar.panelTiers.length">Sem escalões definidos.</p>
-                  <div class="solar-battery-summary">
-                    <span class="power-commissions-title">Condições adicionais</span>
-                    <div class="commission-line" title="Valor fixo acrescentado à comissão da instalação quando o contrato inclui baterias, independentemente da quantidade.">
-                      <span>Comissão adicional com bateria (€)</span>
-                      <strong>{{ solar.batteryCommission === null ? 'Não definida' : formatCommission(solar.batteryCommission) }}</strong>
+
+                    <span
+                      class="commission-status"
+                      [class.is-active]="commission.active"
+                      [class.is-inactive]="!commission.active"
+                    >
+                      {{
+                        commission.active
+                          ? 'Ativa'
+                          : 'Inativa'
+                      }}
+                    </span>
+                  </header>
+
+                  <section class="commission-block" *ngIf="isSolarCommission(commission); else legacyCommissionCard">
+                    <ng-container *ngIf="commission.solarCommission as solar; else solarNotConfigured">
+                      <span class="power-commissions-title">Escalões de painéis · por instalação</span>
+                      <div class="solar-card-tiers">
+                        <div class="commission-line" *ngFor="let tier of solar.panelTiers">
+                          <span>{{ tier.minPanels }}{{ tier.maxPanels === null ? '+' : tier.maxPanels === tier.minPanels ? '' : '–' + tier.maxPanels }} painéis</span>
+                          <strong>{{ formatCommission(tier.commission) }}</strong>
+                        </div>
+                      </div>
+                      <p class="commission-helper" *ngIf="!solar.panelTiers.length">Sem escalões definidos.</p>
+                      <div class="solar-battery-summary">
+                        <span class="power-commissions-title">Condições adicionais</span>
+                        <div class="commission-line" title="Valor fixo acrescentado à comissão da instalação quando o contrato inclui baterias, independentemente da quantidade.">
+                          <span>Comissão adicional com bateria (€)</span>
+                          <strong>{{ solar.batteryCommission === null ? 'Não definida' : formatCommission(solar.batteryCommission) }}</strong>
+                        </div>
+                      </div>
+                    </ng-container>
+                    <ng-template #solarNotConfigured><p class="commission-helper">Comissão solar por definir.</p></ng-template>
+                  </section>
+                  <ng-template #legacyCommissionCard>
+                  <section class="commission-block" *ngIf="cardCommissionFields(commission).length">
+                    <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission), commission: commission }"></ng-container>
+                  </section>
+                  <details class="commission-block commission-card-additional" *ngIf="cardCommissionFields(commission, true).length">
+                    <summary>Valores adicionais / históricos{{ hasHistoricalCommissionValues(commission) ? ' (configurados)' : '' }}</summary>
+                    <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission, true), commission: commission }"></ng-container>
+                  </details>
+                  </ng-template>
+                  <ng-template #cardCommissionValues let-fields let-item="commission">
+                    <div class="commission-line" *ngFor="let field of monetaryFields(fields)">
+                      <span>{{ commissionFieldLabel(field, item.companyId) }}</span>
+                      <strong>{{ formatCommission(item[field]) }}</strong>
                     </div>
-                  </div>
-                </ng-container>
-                <ng-template #solarNotConfigured><p class="commission-helper">Comissão solar por definir.</p></ng-template>
-              </section>
-              <ng-template #legacyCommissionCard>
-              <section class="commission-block" *ngIf="cardCommissionFields(commission).length">
-                <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission), commission: commission }"></ng-container>
-              </section>
-              <details class="commission-block commission-card-additional" *ngIf="cardCommissionFields(commission, true).length">
-                <summary>Valores adicionais / históricos{{ hasHistoricalCommissionValues(commission) ? ' (configurados)' : '' }}</summary>
-                <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission, true), commission: commission }"></ng-container>
-              </details>
-              </ng-template>
-              <ng-template #cardCommissionValues let-fields let-item="commission">
-                <div class="commission-line" *ngFor="let field of monetaryFields(fields)">
-                  <span>{{ commissionFieldLabel(field, item.companyId) }}</span>
-                  <strong>{{ formatCommission(item[field]) }}</strong>
-                </div>
-                <div class="power-commissions" *ngIf="fields.includes('electricityPowerCommissions')">
-                  <span class="power-commissions-title">Comissões específicas por potência</span>
-                  <div class="commission-line power-line" *ngFor="let powerCommission of item.electricityPowerCommissions ?? []">
-                    <span>{{ formatPower(powerCommission.powerKva) }}</span>
-                    <strong>{{ formatCommission(powerCommission.commission) }}</strong>
-                  </div>
-                  <p class="commission-helper" *ngIf="!item.electricityPowerCommissions?.length">Todas as potências utilizam a comissão base.</p>
-                </div>
-              </ng-template>
+                    <div class="power-commissions" *ngIf="fields.includes('electricityPowerCommissions')">
+                      <span class="power-commissions-title">Comissões específicas por potência</span>
+                      <div class="commission-line power-line" *ngFor="let powerCommission of item.electricityPowerCommissions ?? []">
+                        <span>{{ formatPower(powerCommission.powerKva) }}</span>
+                        <strong>{{ formatCommission(powerCommission.commission) }}</strong>
+                      </div>
+                      <p class="commission-helper" *ngIf="!item.electricityPowerCommissions?.length">Todas as potências utilizam a comissão base.</p>
+                    </div>
+                  </ng-template>
 
-              <footer class="commission-actions">
-                <button
-                  type="button"
-                  class="commission-state-button"
-                  [disabled]="
-                    isSavingCommission ||
-                    deletingCommissionId ===
-                      commission.id
-                  "
-                  (click)="
-                    toggleCommissionActive(
-                      commission
-                    )
-                  "
-                >
-                  {{
-                    commission.active
-                      ? 'Desativar'
-                      : 'Ativar'
-                  }}
-                </button>
+                  <footer class="commission-actions">
+                    <button
+                      type="button"
+                      class="commission-state-button"
+                      [disabled]="
+                        isSavingCommission ||
+                        deletingCommissionId ===
+                          commission.id
+                      "
+                      (click)="
+                        toggleCommissionActive(
+                          commission
+                        )
+                      "
+                    >
+                      {{
+                        commission.active
+                          ? 'Desativar'
+                          : 'Ativar'
+                      }}
+                    </button>
 
-                <button
-                  type="button"
-                  class="commission-edit-button"
-                  [disabled]="
-                    deletingCommissionId ===
-                      commission.id
-                  "
-                  (click)="
-                    openEditCommissionModal(
-                      commission
-                    )
-                  "
-                >
-                  Editar
-                </button>
+                    <button
+                      type="button"
+                      class="commission-edit-button"
+                      [disabled]="
+                        deletingCommissionId ===
+                          commission.id
+                      "
+                      (click)="
+                        openEditCommissionModal(
+                          commission
+                        )
+                      "
+                    >
+                      Editar
+                    </button>
 
-                <button
-                  type="button"
-                  class="commission-delete-button"
-                  [disabled]="
-                    deletingCommissionId ===
-                      commission.id
-                  "
-                  (click)="
-                    deleteCommission(
-                      commission
-                    )
-                  "
-                >
-                  {{
-                    deletingCommissionId ===
-                      commission.id
-                      ? 'A eliminar...'
-                      : 'Eliminar'
-                  }}
-                </button>
-              </footer>
-            </article>
+                    <button
+                      type="button"
+                      class="commission-delete-button"
+                      [disabled]="
+                        deletingCommissionId ===
+                          commission.id
+                      "
+                      (click)="
+                        deleteCommission(
+                          commission
+                        )
+                      "
+                    >
+                      {{
+                        deletingCommissionId ===
+                          commission.id
+                          ? 'A eliminar...'
+                          : 'Eliminar'
+                      }}
+                    </button>
+                  </footer>
+                </article>
+              </div>
+            </section>
           </div>
 
           <div

@@ -68,6 +68,12 @@ const ALL_COMMISSION_FIELDS: TeamCommissionField[] = [
 ];
 const ALL_SEGMENTS: TeamCommissionSegment[] = ['residential', 'business', 'condominium'];
 
+interface CommissionCompanyGroup {
+  companyId: string;
+  name: string;
+  commissions: TeamCommission[];
+}
+
 interface PowerCommissionFormValue {
   powerKva: number | null;
   commission: number | null;
@@ -1645,6 +1651,29 @@ export class TeamDetail implements OnInit {
             error?.error?.message || 'Não foi possível atualizar o estado da configuração.';
         },
       });
+  }
+
+  get commissionCompanyGroups(): CommissionCompanyGroup[] {
+    const groups = new Map<string, CommissionCompanyGroup>();
+    for (const commission of this.teamCommissions) {
+      let group = groups.get(commission.companyId);
+      if (!group) {
+        group = {
+          companyId: commission.companyId,
+          name: this.getCompanyName(commission.companyId),
+          commissions: [],
+        };
+        groups.set(commission.companyId, group);
+      }
+      group.commissions.push(commission);
+    }
+    return [...groups.values()].sort((a, b) =>
+      a.name.localeCompare(b.name, 'pt') || a.companyId.localeCompare(b.companyId),
+    );
+  }
+
+  trackCommissionCompanyById(_index: number, group: CommissionCompanyGroup): string {
+    return group.companyId;
   }
 
   getCompanyName(companyId: string): string {
