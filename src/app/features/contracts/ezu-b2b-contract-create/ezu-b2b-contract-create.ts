@@ -234,6 +234,7 @@ export class EzuB2BContractCreate implements OnInit {
     tipoSegmento: 'Empresarial' as TipoSegmento,
 
     tipoProduto: 'Luz + Gás' as TipoProduto,
+    indexed: false,
 
     tipoTarifa: '',
 
@@ -1129,6 +1130,7 @@ export class EzuB2BContractCreate implements OnInit {
     const estado: EzuB2BContractStatus = this.estadoOptions[0];
 
     const payload: CreateEzuB2BContractRequest = {
+      indexed: this.contractForm.indexed === true,
       clientId: this.client.id,
       companyId: this.contractForm.companyId,
 

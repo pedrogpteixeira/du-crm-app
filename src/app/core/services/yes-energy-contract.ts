@@ -97,6 +97,7 @@ export interface YesEnergyContractListUser {
 }
 
 export interface YesEnergyContract {
+  indexed?: boolean;
   id: string;
 
   nomeClienteEmpresa: string;
@@ -159,6 +160,7 @@ export interface YesEnergyContractCampaign {
 }
 
 export interface YesEnergyContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -240,6 +242,7 @@ export interface YesEnergyContractDetail {
 }
 
 export interface CreateYesEnergyContractRequest {
+  indexed?: boolean;
   companyId: typeof YES_ENERGY_COMPANY_ID;
   clientId: string;
 
@@ -332,7 +335,7 @@ export type UpdateYesEnergyContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type YesEnergyContractList = ContractListItemBase<YesEnergyContractStatus>;
+export type YesEnergyContractList = ContractListItemBase<YesEnergyContractStatus> & { indexed?: boolean };
 
 @Injectable({
   providedIn: 'root',

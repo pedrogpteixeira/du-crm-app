@@ -75,6 +75,7 @@ interface IberdrolaContractCreateForm {
 
   tipoSegmento: IberdrolaTipoSegmento;
   tipoProduto: IberdrolaTipoProduto;
+  indexed: boolean;
   contratacao: IberdrolaContratacao;
 
   tipoContratacaoLuz: IberdrolaTipoContratacao | '';
@@ -307,6 +308,7 @@ export class IberdrolaContractCreate implements OnInit {
 
     tipoSegmento: 'Residencial',
     tipoProduto: 'Luz + Gás',
+    indexed: false,
     contratacao: 'Contratação Digital',
 
     tipoContratacaoLuz: 'Mudança de Comercializadora',
@@ -1260,6 +1262,7 @@ export class IberdrolaContractCreate implements OnInit {
     const estado: IberdrolaContractStatus = this.estadoOptions[0];
 
     const payload: CreateIberdrolaContractRequest = {
+      indexed: this.contractForm.indexed === true,
       companyId: IBERDROLA_COMPANY_ID,
 
       clientId: this.client.id,

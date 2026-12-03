@@ -56,6 +56,7 @@ export interface PortulogosB2BContractListUser {
 }
 
 export interface PortulogosB2BContract {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -114,6 +115,7 @@ export interface PortulogosB2BContractCampaign {
 }
 
 export interface PortulogosB2BContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -191,6 +193,7 @@ export interface PortulogosB2BContractDetail {
 }
 
 export interface CreatePortulogosB2BContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -288,7 +291,7 @@ export type UpdatePortulogosB2BContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type PortulogosB2BContractList = ContractListItemBase<PortulogosB2BContractStatus>;
+export type PortulogosB2BContractList = ContractListItemBase<PortulogosB2BContractStatus> & { indexed?: boolean };
 
 @Injectable({ providedIn: 'root' })
 export class PortulogosB2BContractService {

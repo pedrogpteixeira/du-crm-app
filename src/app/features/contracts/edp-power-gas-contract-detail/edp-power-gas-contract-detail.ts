@@ -1,3 +1,5 @@
+import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
+import { isContractDuplicateAllowed, storeContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
 
 import {
@@ -92,6 +94,7 @@ interface EditableContractForm {
 
   tipoSegmento: string;
   tipoProduto: string;
+  indexed: boolean;
   tipoTarifa: string;
   contratacao: string;
   tipoContratacaoLuz: string;
@@ -538,6 +541,10 @@ export class EdpPowerGasContractDetail implements OnInit {
     return hasSuperAdminContractDeleteAccess(this.auth.getCurrentUser());
   }
 
+  get canDuplicateContract(): boolean {
+    return !!this.contract && this.canEditContract && isContractDuplicateAllowed(this.contract.estado);
+  }
+
   get canEditContract(): boolean {
     return (
       isContractEditExceptionUserId(this.currentUserId) ||
@@ -839,6 +846,14 @@ export class EdpPowerGasContractDetail implements OnInit {
           this.showError(error?.error?.message || 'Não foi possível eliminar o contrato.');
         },
       });
+  }
+
+  duplicateContract(): void {
+    if (!this.contract || !this.canDuplicateContract) return;
+    const route = getContractCreateRouteByProvider('edp');
+    if (!route) return;
+    storeContractDuplicateDraft('edp', this.contract);
+    void this.router.navigate(route);
   }
 
   startEditing(): void {
@@ -1638,6 +1653,7 @@ export class EdpPowerGasContractDetail implements OnInit {
 
         tipoSegmento: contract.tipoSegmento ?? '',
         tipoProduto: contract.tipoProduto ?? '',
+        indexed: contract.indexed === true,
         tipoTarifa: contract.tipoTarifa ?? '',
         contratacao: contract.contratacao ?? '',
         tipoContratacaoLuz: contract.tipoContratacaoLuz ?? '',
@@ -1745,6 +1761,9 @@ export class EdpPowerGasContractDetail implements OnInit {
 
   private buildPatchPayload(): UpdateEdpPowerGasContractRequest {
     const payload: UpdateEdpPowerGasContractRequest = {};
+
+    // Preserve legacy fixed contracts and send a boolean only when the modality changes.
+    this.assignChangedValue(payload, 'indexed', this.editForm.indexed === true, this.originalEditForm.indexed === true);
 
     this.assignChangedValue(
       payload,
@@ -2071,6 +2090,7 @@ export class EdpPowerGasContractDetail implements OnInit {
 
       tipoSegmento: '',
       tipoProduto: '',
+      indexed: false,
       tipoTarifa: '',
       contratacao: '',
       tipoContratacaoLuz: '',

@@ -468,7 +468,7 @@
         <div class="product-block product-block--tariff">
           <div class="product-block-title">Tarifa</div>
 
-          <div class="product-row product-row--single">
+          <div class="product-row product-row--two">
             <label>
               Tipo Tarifa
 
@@ -477,6 +477,15 @@
                 <option *ngFor="let option of tipoTarifaOptions" [value]="option">
                   {{ option }}
                 </option>
+              </select>
+            </label>
+
+            <label>
+              Modalidade tarifária
+
+              <select [(ngModel)]="contractForm.indexed">
+                <option [ngValue]="false">Fixo</option>
+                <option [ngValue]="true">Indexado</option>
               </select>
             </label>
           </div>

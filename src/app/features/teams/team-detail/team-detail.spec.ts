@@ -18,7 +18,7 @@ const makeProfile = (provider: string, overrides: Partial<TeamCommissionProfile>
   provider, name: provider === 'edp' ? 'EDP' : provider === 'edp-solar' ? 'EDP Solar' : provider,
   catalogName: provider === 'edp' ? 'EDP Power & Gas' : null, companyExists: true, companyActive: true,
   contractSegments: ['business'], availableSegments: ['residential', 'business', 'condominium'], segmentMode: 'enum',
-  suggestedFields: ['electricityCommission'], additionalFields: fields.filter(field => field !== 'electricityCommission'),
+  indexedSupported: false, suggestedFields: ['electricityCommission'], additionalFields: fields.filter(field => field !== 'electricityCommission'),
   electricityLabel: provider.includes('solar') ? 'Comissão Solar' : 'Comissão de Luz', autosSupported: false, financialRulesPending: false,
   ...overrides,
 });
@@ -38,14 +38,14 @@ function withComponent(test: (component: TeamDetail, state: {
   const profiles = providers.map(provider => makeProfile(provider));
   const service = {
     getProfiles: () => of(profiles), getByTeamId: () => of([]),
-    getCoverage: (teamId: string) => { state.coverageReads.push(teamId); return of({ teamId, teamActive: true, entries: [], outOfProfile: [], summary: { total: 0, active: 0, inactive: 0, missing: 0 } }); },
+    getCoverage: (teamId: string) => { state.coverageReads.push(teamId); return of({ teamId, teamActive: true, entries: [], outOfProfile: [], summary: { total: 0, active: 0, inactive: 0, missing: 0 }, indexedSummary: { total: 0, active: 0, inactive: 0, missing: 0 } }); },
     getById: () => of(makeCommission(profiles[0].companyId)),
-    create: (body: CreateTeamCommissionRequest) => { state.created.push(body); return of(makeCommission(body.companyId, body)); },
-    update: (_id: string, body: UpdateTeamCommissionRequest) => { state.updates.push(body); return of(makeCommission(profiles[0].companyId, body)); },
+    create: (body: CreateTeamCommissionRequest) => { state.created.push(body); return of(makeCommission(body.companyId, { ...body, id: `tc_created_${state.created.length}` })); },
+    update: (_id: string, body: UpdateTeamCommissionRequest) => { state.updates.push(body); return of(makeCommission(profiles[0].companyId, { ...body, id: _id })); },
     delete: (id: string) => { state.deleted.push(id); return of(undefined); },
     bulkAllTeams: (body: BulkTeamCommissionRequest) => {
       state.bulk.push(body);
-      return state.bulkFails ? throwError(() => ({ error: { message: 'Falha simulada' } })) : of({ message: 'OK', companyId: body.companyId, segment: body.segment, totalTeams: body.teamIds?.length ?? 0, created: 1, updated: 0, skipped: 0, overwriteExisting: body.overwriteExisting ?? false });
+      return state.bulkFails ? throwError(() => ({ error: { message: 'Falha simulada' } })) : of({ message: 'OK', companyId: body.companyId, segment: body.segment, indexed: body.indexed === true, totalTeams: body.teamIds?.length ?? 0, created: 1, updated: 0, skipped: 0, overwriteExisting: body.overwriteExisting ?? false });
     },
   };
   const injector = createEnvironmentInjector([
@@ -329,7 +329,7 @@ describe('TeamDetail — individual solar configuration', () => {
   it('counts explicit missing solar coverage separately from active status and absent flags', () => withComponent(c => {
     const profile = solarProfile(c);
     c.commissionCoverage = {
-      teamId: 'tea_one', teamActive: true, outOfProfile: [], summary: { total: 3, active: 3, inactive: 0, missing: 0 },
+      teamId: 'tea_one', teamActive: true, outOfProfile: [], summary: { total: 3, active: 3, inactive: 0, missing: 0 }, indexedSummary: { total: 0, active: 0, inactive: 0, missing: 0 },
       entries: [{ companyId: profile.companyId, provider: profile.provider, name: profile.name,
         companyExists: true, companyActive: true, autosSupported: false, segmentMode: 'enum', segments: [
           { segment: 'residential', status: 'active', commissionId: 'tc_one', solarConfigured: false },
@@ -340,5 +340,154 @@ describe('TeamDetail — individual solar configuration', () => {
     expect(c.solarUnconfiguredCoverageCount).toBe(1);
     expect(c.commissionCoverage.summary.active).toBe(3);
     c.commissionCoverage = null; expect(c.solarUnconfiguredCoverageCount).toBe(0);
+  }));
+});
+
+describe('TeamDetail — Tarifários fixos e indexados', () => {
+  function enableIndexed(c: TeamDetail): TeamCommissionProfile {
+    const profile = c.commissionProfiles.find(item => item.provider === 'repsol')!;
+    profile.indexedSupported = true;
+    return profile;
+  }
+
+  it('creates both modalities independently and rejects duplicates including legacy fixed records', () => withComponent((c, s) => {
+    const profile = enableIndexed(c);
+    c.teamCommissions = [makeCommission(profile.companyId)];
+    c.openCreateCommissionModal(); selectConfiguration(c, profile);
+    expect(c.selectedSupportsIndexed).toBeTrue();
+    expect(c.commissionForm.controls.indexed.value).toBeFalse();
+    c.saveCommission(); expect(s.created.length).toBe(0);
+    c.commissionForm.controls.indexed.setValue(true); c.saveCommission();
+    expect(s.created.length).toBe(1); expect(s.created[0].indexed).toBeTrue();
+    expect(c.teamCommissions.length).toBe(2);
+    c.openCreateCommissionModal(); selectConfiguration(c, profile);
+    c.commissionForm.controls.indexed.setValue(true); c.saveCommission();
+    expect(s.created.length).toBe(1); expect(c.commissionFormError).toContain('modalidade tarifária');
+  }));
+
+  it('sends an explicit false when creating a fixed configuration', () => withComponent((c, s) => {
+    const profile = enableIndexed(c);
+    c.teamCommissions = [makeCommission(profile.companyId, { indexed: true })];
+    c.openCreateCommissionModal(); selectConfiguration(c, profile); c.saveCommission();
+    expect(s.created.length).toBe(1); expect(s.created[0].indexed).toBeFalse();
+  }));
+
+  it('locks the stored modality and never sends it in the edit payload', () => withComponent((c, s) => {
+    const profile = enableIndexed(c);
+    const fixed = makeCommission(profile.companyId, { id: 'tc_fixed' });
+    const indexed = makeCommission(profile.companyId, { id: 'tc_indexed', indexed: true });
+    c.teamCommissions = [fixed, indexed];
+    c.openEditCommissionModal(indexed);
+    expect(c.commissionForm.controls.indexed.disabled).toBeTrue();
+    expect(c.commissionForm.controls.indexed.value).toBeTrue();
+    c.commissionForm.controls.indexed.setValue(false);
+    c.commissionForm.controls.gasCommission.setValue(20); c.saveCommission();
+    expect(s.updates).toEqual([{ gasCommission: 20 }]);
+    c.openCreateCommissionModal(); expect(c.commissionForm.controls.indexed.enabled).toBeTrue();
+    expect(c.commissionForm.controls.indexed.value).toBeFalse();
+  }));
+
+  it('defaults legacy records to fixed when editing', () => withComponent(c => {
+    const profile = enableIndexed(c);
+    c.openEditCommissionModal(makeCommission(profile.companyId));
+    expect(c.commissionForm.controls.indexed.value).toBeFalse();
+    expect(c.commissionForm.controls.indexed.disabled).toBeTrue();
+  }));
+
+  it('resets the modality on a provider change and rejects unsupported indexed writes', () => withComponent((c, s) => {
+    const profile = enableIndexed(c);
+    c.openCreateCommissionModal(); selectConfiguration(c, profile);
+    c.commissionForm.controls.indexed.setValue(true);
+    for (const provider of ['galp-solar', 'iberdrola-solar', 'edp-solar', 'wallbox', 'vodafone']) {
+      const unsupported = c.commissionProfiles.find(item => item.provider === provider)!;
+      unsupported.indexedSupported = true;
+      selectConfiguration(c, unsupported);
+      expect(c.selectedSupportsIndexed).toBeFalse(); expect(c.commissionForm.controls.indexed.value).toBeFalse();
+      c.commissionForm.controls.indexed.setValue(true); c.saveCommission();
+      expect(s.created.length).toBe(0);
+    }
+  }));
+
+  it('searches and groups by provider, segment and displayed modality without losing historical records', () => withComponent(c => {
+    const profile = enableIndexed(c);
+    const fixed = makeCommission(profile.companyId, { id: 'tc_fixed' });
+    const indexed = makeCommission(profile.companyId, { id: 'tc_indexed', indexed: true });
+    const other = makeCommission('historical-company', { id: 'tc_legacy', active: false });
+    c.teamCommissions = [fixed, indexed, other];
+    expect(c.commissionCompanyGroups.length).toBe(2);
+    c.commissionSearch = 'REPSOL Empresárial INDEXADO';
+    expect(c.filteredTeamCommissions).toEqual([indexed]);
+    c.commissionSearch = 'fixo'; expect(c.filteredTeamCommissions).toEqual([fixed]);
+    c.commissionSearch = 'sem resultados'; expect(c.commissionCompanyGroups).toEqual([]);
+    c.commissionSearch = ''; expect(c.filteredTeamCommissions.length).toBe(3);
+  }));
+
+  it('does not prevent creating the fixed coverage configuration when only indexed exists', () => withComponent(c => {
+    const profile = enableIndexed(c);
+    c.teamCommissions = [makeCommission(profile.companyId, { indexed: true })];
+    expect(c.canCreateCoverageCommission(profile.companyId, 'business')).toBeTrue();
+    c.openCoverageCreate(profile.companyId, 'business');
+    expect(c.commissionForm.controls.indexed.value).toBeFalse();
+  }));
+
+  it('sends the selected indexed modality in bulk without losing filtered team selections', () => withComponent((c, s) => {
+    const profile = enableIndexed(c);
+    c.openBulkCommissionModal(); selectConfiguration(c, profile);
+    expect(c.commissionForm.controls.indexed.value).toBeFalse();
+    c.toggleCommissionTeam('tea_one', true);
+    c.commissionTeamSearch = 'andre'; c.toggleAllCommissionTeams(true);
+    c.commissionForm.controls.indexed.setValue(true); c.saveCommission();
+    expect(s.bulk.length).toBe(1); expect(s.bulk[0].indexed).toBeTrue();
+    expect(s.bulk[0].teamIds?.slice().sort()).toEqual(['tea_one', 'tea_two']);
+    expect(s.bulk[0].overwriteExisting).toBeFalse();
+    expect(c.bulkCommissionResult?.indexed).toBeTrue();
+  }));
+
+  it('scopes confirmed bulk replacement to the selected modality and defaults the next operation to fixed', () => withComponent((c, s) => {
+    const profile = enableIndexed(c);
+    c.openBulkCommissionModal(); selectConfiguration(c, profile); c.toggleAllCommissionTeams(true);
+    c.commissionForm.controls.indexed.setValue(true); c.setBulkOverwriteExisting(true);
+    withConfirm(false, () => c.saveCommission()); expect(s.bulk.length).toBe(0);
+    const original = window.confirm;
+    let confirmation = '';
+    try {
+      window.confirm = (message?: string) => { confirmation = message ?? ''; return true; };
+      c.saveCommission();
+    } finally { window.confirm = original; }
+    expect(confirmation).toContain('Indexado');
+    expect(confirmation).toContain('a outra modalidade não será alterada');
+    expect(s.bulk[0].indexed).toBeTrue(); expect(s.bulk[0].overwriteExisting).toBeTrue();
+    c.closeCommissionModal(); c.openBulkCommissionModal(); selectConfiguration(c, profile); c.toggleAllCommissionTeams(true);
+    expect(c.commissionForm.controls.indexed.value).toBeFalse();
+    c.setBulkOverwriteExisting(true); withConfirm(true, () => c.saveCommission());
+    expect(s.bulk.length).toBe(2); expect(s.bulk[1].indexed).toBeFalse();
+    expect(c.bulkCommissionResult?.indexed).toBeFalse();
+  }));
+
+  it('creates indexed coverage independently and opens the correct existing modality', () => withComponent((c, s) => {
+    const profile = enableIndexed(c);
+    const fixed = makeCommission(profile.companyId, { id: 'tc_fixed' });
+    c.teamCommissions = [fixed];
+    expect(c.canCreateCoverageCommission(profile.companyId, 'business')).toBeFalse();
+    expect(c.canCreateCoverageCommission(profile.companyId, 'business', true)).toBeTrue();
+    c.openCoverageCreate(profile.companyId, 'business', true);
+    expect(c.commissionForm.controls.indexed.value).toBeTrue();
+    c.saveCommission(); expect(s.created[0].indexed).toBeTrue();
+    const indexed = c.teamCommissions.find(item => item.indexed === true)!;
+    expect(c.canCreateCoverageCommission(profile.companyId, 'business', true)).toBeFalse();
+    c.openCoverageCommission(indexed.id); expect(c.editingCommission?.id).toBe(indexed.id);
+    expect(c.commissionForm.controls.indexed.value).toBeTrue();
+    c.closeCommissionModal(); c.openCoverageCommission(fixed.id);
+    expect(c.commissionForm.controls.indexed.value).toBeFalse();
+  }));
+
+  it('rejects indexed bulk and coverage creation for unsupported profiles', () => withComponent((c, s) => {
+    const profile = c.commissionProfiles.find(item => item.provider === 'galp-solar')!;
+    profile.indexedSupported = true;
+    expect(c.canCreateCoverageCommission(profile.companyId, 'business', true)).toBeFalse();
+    c.openCoverageCreate(profile.companyId, 'business', true); expect(c.showCommissionModal).toBeFalse();
+    c.openBulkCommissionModal(); selectConfiguration(c, profile); c.toggleAllCommissionTeams(true);
+    c.commissionForm.controls.indexed.setValue(true); c.saveCommission();
+    expect(s.bulk.length).toBe(0);
   }));
 });

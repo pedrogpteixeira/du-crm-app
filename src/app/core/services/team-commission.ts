@@ -35,11 +35,26 @@ export interface TeamCommissionProfile {
   availableSegments: TeamCommissionSegment[];
   segmentMode: TeamCommissionSegmentMode;
   suggestedFields: TeamCommissionField[];
+  indexedSupported: boolean;
   additionalFields: TeamCommissionField[];
   electricityLabel: string;
   autosSupported: boolean;
   financialRulesPending: boolean;
   commissionSource?: 'team-commission' | 'contract-fixed';
+}
+
+export type TeamCommissionCoverageStatus = 'active' | 'inactive' | 'missing';
+
+export interface TeamCommissionModalityCoverage {
+  status: TeamCommissionCoverageStatus;
+  commissionId: string | null;
+}
+
+export interface TeamCommissionCoverageSummary {
+  total: number;
+  active: number;
+  inactive: number;
+  missing: number;
 }
 
 export interface TeamCommissionCoverage {
@@ -55,22 +70,20 @@ export interface TeamCommissionCoverage {
     segmentMode: TeamCommissionSegmentMode;
     segments: {
       segment: TeamCommissionSegment;
-      status: 'active' | 'inactive' | 'missing';
+      status: TeamCommissionCoverageStatus;
       commissionId: string | null;
       solarConfigured?: boolean;
+      indexed?: TeamCommissionModalityCoverage;
     }[];
   }[];
   outOfProfile: {
     commissionId: string;
     companyId: string;
     segment: TeamCommissionSegment;
+    indexed?: boolean;
   }[];
-  summary: {
-    total: number;
-    active: number;
-    inactive: number;
-    missing: number;
-  };
+  summary: TeamCommissionCoverageSummary;
+  indexedSummary: TeamCommissionCoverageSummary;
 }
 
 export interface ElectricityPowerCommission {
@@ -94,6 +107,24 @@ export function supportsSolarCommission(profile?: TeamCommissionProfile | null):
   return profile?.suggestedFields.includes('solarCommission') ?? false;
 }
 
+/** Capability is independent of Autos availability. Never expose indexed solar or fixed-contract providers. */
+export function supportsIndexedCommission(profile?: TeamCommissionProfile | null): boolean {
+  return profile?.indexedSupported === true &&
+    !supportsSolarCommission(profile) &&
+    !['galp-solar', 'iberdrola-solar', 'edp-solar', 'wallbox', 'vodafone'].includes(profile.provider);
+}
+
+/** Legacy commissions without the flag belong to the fixed modality. */
+export function isIndexedCommission(commission: { indexed?: boolean }): boolean {
+  return commission.indexed === true;
+}
+
+export function teamCommissionIdentity(
+  commission: Pick<TeamCommission, 'teamId' | 'companyId' | 'segment' | 'indexed'>,
+): string {
+  return JSON.stringify([commission.teamId, commission.companyId, commission.segment, isIndexedCommission(commission)]);
+}
+
 export interface TeamCommission {
   id: string;
 
@@ -101,6 +132,7 @@ export interface TeamCommission {
   companyId: string;
 
   segment: TeamCommissionSegment;
+  indexed?: boolean;
 
   electricityCommission: number;
 
@@ -132,6 +164,7 @@ export interface CreateTeamCommissionRequest {
   companyId: string;
 
   segment: TeamCommissionSegment;
+  indexed?: boolean;
 
   electricityCommission: number;
 
@@ -163,6 +196,7 @@ export interface BulkTeamCommissionResult {
   message: string;
   companyId: string;
   segment: TeamCommissionSegment;
+  indexed: boolean;
   totalTeams: number;
   created: number;
   updated: number;
@@ -171,6 +205,9 @@ export interface BulkTeamCommissionResult {
 }
 
 export interface UpdateTeamCommissionRequest {
+  /** Identity metadata only; the update service never writes the modality. */
+  indexed?: boolean;
+
   electricityCommission?: number;
 
   electricityPowerCommissions?:
@@ -252,9 +289,10 @@ export class TeamCommissionService {
     id: string,
     payload: UpdateTeamCommissionRequest,
   ): Observable<TeamCommission> {
+    const { indexed: _immutableModality, ...changes } = payload;
     return this.http.patch<TeamCommission>(
       `${this.baseUrl}/${id}`,
-      payload,
+      changes,
     );
   }
 

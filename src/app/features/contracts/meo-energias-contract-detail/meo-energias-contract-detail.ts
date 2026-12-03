@@ -100,6 +100,7 @@ interface EditableContractForm {
 
   tipoSegmento: MeoEnergiasTipoSegmento;
   tipoProduto: MeoEnergiasStoredProduct;
+  indexed: boolean;
   contratacao: MeoEnergiasContratacao;
 
   tipoContratacaoLuz: MeoEnergiasTipoContratacao | '';
@@ -1860,6 +1861,7 @@ export class MeoEnergiasContractDetail implements OnInit {
         tipoSegmento: contract.tipoSegmento,
 
         tipoProduto: contract.tipoProduto,
+        indexed: contract.indexed === true,
 
         contratacao: contract.contratacao,
 
@@ -1980,6 +1982,9 @@ export class MeoEnergiasContractDetail implements OnInit {
 
   private buildPatchPayload(): UpdateMeoEnergiasContractRequest {
     const payload: UpdateMeoEnergiasContractRequest = {};
+
+    // Preserve legacy fixed contracts and send a boolean only when the modality changes.
+    this.assignChangedValue(payload, 'indexed', this.editForm.indexed === true, this.originalEditForm.indexed === true);
 
     this.assignChangedValue(
       payload,
@@ -2256,6 +2261,7 @@ export class MeoEnergiasContractDetail implements OnInit {
       tipoSegmento: 'Residencial',
 
       tipoProduto: 'Luz',
+      indexed: false,
 
       contratacao: 'Contratação Digital',
 

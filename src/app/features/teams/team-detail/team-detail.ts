@@ -38,6 +38,9 @@ import {
   CreateTeamCommissionRequest,
   SolarCommissionConfig,
   supportsSolarCommission,
+  supportsIndexedCommission,
+  isIndexedCommission,
+  teamCommissionIdentity,
   TeamCommission,
   TeamCommissionCoverage,
   TeamCommissionField,
@@ -145,6 +148,7 @@ export class TeamDetail implements OnInit {
   isBulkCommission = false;
   selectedCommissionTeamIds: string[] = [];
   commissionTeamSearch = '';
+  commissionSearch = '';
   bulkOverwriteExisting = false;
   bulkCommissionResult: BulkTeamCommissionResult | null = null;
   isLoadingBulkTeams = false;
@@ -208,6 +212,7 @@ export class TeamDetail implements OnInit {
     companyId: this.fb.nonNullable.control('', Validators.required),
 
     segment: this.fb.control<TeamCommissionSegment | null>(null, Validators.required),
+    indexed: this.fb.nonNullable.control(false),
 
     electricityCommission: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0)]),
 
@@ -869,6 +874,7 @@ export class TeamDetail implements OnInit {
     this.commissionsExpanded = false;
     this.commissionsLoaded = false;
     this.teamCommissions = [];
+    this.commissionSearch = '';
     this.commissionsError = '';
   }
 
@@ -944,6 +950,18 @@ export class TeamDetail implements OnInit {
     return this.getCommissionProfile(this.commissionForm.controls.companyId.value);
   }
 
+  get selectedSupportsIndexed(): boolean {
+    return supportsIndexedCommission(this.selectedCommissionProfile);
+  }
+
+  showCommissionModality(commission: TeamCommission): boolean {
+    return isIndexedCommission(commission) || supportsIndexedCommission(this.getCommissionProfile(commission.companyId));
+  }
+
+  commissionModalityLabel(commission: { indexed?: boolean }): string {
+    return isIndexedCommission(commission) ? 'Indexado' : 'Fixo';
+  }
+
   private creationCommissionSegments(profile?: TeamCommissionProfile): TeamCommissionSegment[] {
     if (!profile) return [];
     const allowed = profile.availableSegments.filter(segment => ALL_SEGMENTS.includes(segment));
@@ -997,6 +1015,7 @@ export class TeamDetail implements OnInit {
 
   private onCommissionCompanyChanged(): void {
     if (this.editingCommission) return;
+    this.commissionForm.controls.indexed.reset(false, { emitEvent: false });
     this.showAdditionalCommissionFields = this.isBulkCommission && this.bulkOverwriteExisting;
     for (const field of MONETARY_FIELDS) this.commissionForm.controls[field].reset(0, { emitEvent: false });
     this.powerCommissions.clear();
@@ -1074,20 +1093,22 @@ export class TeamDetail implements OnInit {
     return this.commissionCoverage?.entries.filter(entry => entry.companyExists && !entry.autosSupported).length ?? 0;
   }
 
-  canCreateCoverageCommission(companyId: string, segment: TeamCommissionSegment): boolean {
+  canCreateCoverageCommission(companyId: string, segment: TeamCommissionSegment, indexed = false): boolean {
     const profile = this.getCommissionProfile(companyId);
     return this.canManageCommissions && this.commissionsLoaded && !this.isLoadingCommissions &&
       !this.isSavingCommission && !this.deletingCommissionId && !this.showCommissionModal && !!profile?.companyExists &&
       profile.commissionSource !== 'contract-fixed' && this.creationCommissionSegments(profile).includes(segment) &&
-      !this.teamCommissions.some(commission => commission.companyId === companyId && commission.segment === segment);
+      (!indexed || supportsIndexedCommission(profile)) &&
+      !this.teamCommissions.some(commission => commission.companyId === companyId && commission.segment === segment && isIndexedCommission(commission) === indexed);
   }
 
-  openCoverageCreate(companyId: string, segment: TeamCommissionSegment): void {
-    if (!this.canCreateCoverageCommission(companyId, segment)) return;
+  openCoverageCreate(companyId: string, segment: TeamCommissionSegment, indexed = false): void {
+    if (!this.canCreateCoverageCommission(companyId, segment, indexed)) return;
     this.openCreateCommissionModal();
     if (!this.showCommissionModal || this.editingCommission) return;
     this.commissionForm.controls.companyId.setValue(companyId);
     this.commissionForm.controls.segment.setValue(segment);
+    this.commissionForm.controls.indexed.setValue(indexed);
   }
 
   openCoverageCommission(commissionId: string | null): void {
@@ -1253,8 +1274,10 @@ export class TeamDetail implements OnInit {
     const replacementNotice = this.selectedSupportsSolar
       ? `${payload.solarCommission === null ? 'A configuração solar existente será removida.' : 'Os escalões e a comissão adicional com bateria serão substituídos integralmente.'} Os campos numéricos tradicionais serão enviados a zero, as potências como lista vazia e o estado ativo/inativo será substituído.`
       : 'Todos os valores, incluindo zeros, potências e o estado ativo/inativo, serão substituídos.';
+    const modality = this.selectedSupportsIndexed ? ` · ${this.commissionModalityLabel(payload)}` : '';
+    const modalityNotice = this.selectedSupportsIndexed ? ' Apenas a modalidade selecionada será substituída; a outra modalidade não será alterada.' : '';
     if (overwriteExisting && !window.confirm(
-      `Substituir as configurações existentes de ${this.getCompanyName(payload.companyId)} - ${this.getSegmentLabel(payload.segment)} em ${teamIds.length} equipa(s)? ${replacementNotice}`
+      `Substituir as configurações existentes de ${this.getCompanyName(payload.companyId)} - ${this.getSegmentLabel(payload.segment)}${modality} em ${teamIds.length} equipa(s)? ${replacementNotice}${modalityNotice}`
     )) return;
     const { teamId: _teamId, ...configuration } = payload;
     const request: BulkTeamCommissionRequest = { ...configuration, teamIds, overwriteExisting, active };
@@ -1298,6 +1321,7 @@ export class TeamDetail implements OnInit {
     this.editingCommission = commission;
     this.commissionForm.controls.companyId.disable({ emitEvent: false });
     this.commissionForm.controls.segment.disable({ emitEvent: false });
+    this.commissionForm.controls.indexed.disable({ emitEvent: false });
     this.showAdditionalCommissionFields = false;
 
     this.commissionFormError = '';
@@ -1309,6 +1333,7 @@ export class TeamDetail implements OnInit {
         companyId: commission.companyId,
 
         segment: commission.segment,
+        indexed: isIndexedCommission(commission),
 
         electricityCommission: commission.electricityCommission ?? 0,
 
@@ -1415,6 +1440,13 @@ export class TeamDetail implements OnInit {
     }
 
     const rawValue = this.commissionForm.getRawValue();
+    // Never send an indexed configuration for an unsupported profile.
+    if (!this.editingCommission && rawValue.indexed !== false &&
+      (rawValue.indexed !== true || !this.selectedSupportsIndexed)) {
+      this.commissionFormError = 'A modalidade tarifária selecionada não está disponível nesta configuração.';
+      return;
+    }
+    const indexed = this.editingCommission ? isIndexedCommission(this.editingCommission) : rawValue.indexed;
     const rawPower = rawValue.electricityPowerCommissions as PowerCommissionFormValue[];
     const validMoney = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
     if (!solarMode && (MONETARY_FIELDS.some(field => !validMoney(rawValue[field])) ||
@@ -1432,16 +1464,15 @@ export class TeamDetail implements OnInit {
       commission: item.commission!,
     }));
 
+    const identity = teamCommissionIdentity({ teamId: this.teamId, companyId: rawValue.companyId,
+      segment: rawValue.segment!, indexed });
     const duplicateConfiguration = this.teamCommissions.some(
-      (commission) =>
-        commission.companyId === rawValue.companyId &&
-        commission.segment === rawValue.segment &&
-        commission.id !== this.editingCommission?.id,
+      commission => commission.id !== this.editingCommission?.id && teamCommissionIdentity(commission) === identity,
     );
 
     if (!this.isBulkCommission && duplicateConfiguration) {
       this.commissionFormError =
-        'Já existe uma configuração de comissões para esta comercializadora e segmento.';
+        'Já existe uma configuração de comissões para esta comercializadora, segmento e modalidade tarifária.';
 
       return;
     }
@@ -1505,6 +1536,7 @@ export class TeamDetail implements OnInit {
       companyId: rawValue.companyId,
 
       segment: rawValue.segment!,
+      indexed,
 
       electricityCommission: solarMode ? 0 : Number(rawValue.electricityCommission),
 
@@ -1573,7 +1605,7 @@ export class TeamDetail implements OnInit {
     const confirmed = window.confirm(
       `Eliminar configuração de comissões de ${this.getCompanyName(
         commission.companyId,
-      )} - ${this.getSegmentLabel(commission.segment)}?`,
+      )} - ${this.getSegmentLabel(commission.segment)}${this.showCommissionModality(commission) ? ` - ${this.commissionModalityLabel(commission)}` : ''}?`,
     );
 
     if (!confirmed) {
@@ -1653,9 +1685,21 @@ export class TeamDetail implements OnInit {
       });
   }
 
+  get filteredTeamCommissions(): TeamCommission[] {
+    const terms = this.normalizeText(this.commissionSearch).split(/\s+/).filter(Boolean);
+    if (!terms.length) return this.teamCommissions;
+    return this.teamCommissions.filter(commission => {
+      const searchable = this.normalizeText([
+        this.getCompanyName(commission.companyId), this.getSegmentLabel(commission.segment),
+        this.showCommissionModality(commission) ? this.commissionModalityLabel(commission) : '',
+      ].join(' '));
+      return terms.every(term => searchable.includes(term));
+    });
+  }
+
   get commissionCompanyGroups(): CommissionCompanyGroup[] {
     const groups = new Map<string, CommissionCompanyGroup>();
-    for (const commission of this.teamCommissions) {
+    for (const commission of this.filteredTeamCommissions) {
       let group = groups.get(commission.companyId);
       if (!group) {
         group = {
@@ -1742,6 +1786,7 @@ export class TeamDetail implements OnInit {
     this.resetSolarForm();
     this.commissionForm.controls.companyId.enable({ emitEvent: false });
     this.commissionForm.controls.segment.enable({ emitEvent: false });
+    this.commissionForm.controls.indexed.enable({ emitEvent: false });
     this.powerCommissions.clear();
     this.showAdditionalCommissionFields = false;
 
@@ -1749,6 +1794,7 @@ export class TeamDetail implements OnInit {
       {
         companyId: '',
         segment: null,
+        indexed: false,
 
         electricityCommission: 0,
         gasCommission: 0,
@@ -1804,7 +1850,7 @@ export class TeamDetail implements OnInit {
       return this.getSegmentLabel(first.segment).localeCompare(
         this.getSegmentLabel(second.segment),
         'pt',
-      );
+      ) || Number(isIndexedCommission(first)) - Number(isIndexedCommission(second)) || first.id.localeCompare(second.id);
     });
   }
 
@@ -1837,7 +1883,7 @@ export class TeamDetail implements OnInit {
   }): void {
     if (error?.status === 409) {
       this.commissionFormError =
-        'Já existe uma configuração de comissões para esta comercializadora e segmento.';
+        'Já existe uma configuração de comissões para esta comercializadora, segmento e modalidade tarifária.';
 
       return;
     }

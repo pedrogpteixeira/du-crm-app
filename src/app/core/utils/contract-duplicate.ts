@@ -203,8 +203,12 @@ export function applyContractDuplicateDraft<T extends object>(
   if (provider === 'meo-energias' && !isMeoElectricityProduct(source['tipoProduto'])) return null;
   const formRecord = contractForm as Record<string, unknown>;
 
+  if ('indexed' in formRecord) {
+    formRecord['indexed'] = source['indexed'] === true;
+  }
+
   for (const key of Object.keys(formRecord)) {
-    if (key === 'companyId' || (provider === 'vodafone' && key === 'comissaoComercial') || !(key in source)) {
+    if (key === 'indexed' || key === 'companyId' || (provider === 'vodafone' && key === 'comissaoComercial') || !(key in source)) {
       continue;
     }
 

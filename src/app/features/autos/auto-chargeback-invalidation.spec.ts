@@ -13,7 +13,8 @@ import {
   AUTO_PROVIDER_OPTIONS, AutoService, autoChargebackDraftRequiresRecreation,
   AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_CHARGEBACK_PREVIEW_MESSAGE,
   AUTO_SOLAR_COMMISSION_CHANGED_CODE, AUTO_SOLAR_PREVIEW_MESSAGE, AUTO_SOLAR_DRAFT_MESSAGE,
-  solarItemsRequireRecreation,
+  solarItemsRequireRecreation, indexedItemsRequireRecreation, autoTariffLabel, isIndexedAutoProvider, AUTO_COLUMNS_BY_PROVIDER,
+  AUTO_INDEXED_COMMISSION_CHANGED_CODE, AUTO_INDEXED_PREVIEW_MESSAGE, AUTO_INDEXED_DRAFT_MESSAGE,
 } from '../../core/services/auto';
 import { Autos } from './autos';
 import { AutoDetail } from './auto-detail/auto-detail';
@@ -29,7 +30,7 @@ const preview = (provider: ActiveAutoProvider = 'repsol'): AutoPreview => ({
   provider, periodicity: 'monthly', previewId: 'p1', periodStart: '2026-11-01T00:00:00.000Z',
   periodEnd: '2026-12-01T00:00:00.000Z', expiresAt: '', reused: false, chargebackRulesVersion: 2,
   contractsCount: 1, totalPositive: 10, totalNegative: 0, totalNet: 10, paymentCount: 1,
-  refundCount: 0, zeroCount: 0, warningCount: 0, items: [{ id: 'i1', contractId: 'c1', movementType: 'payment', commission: 10 }],
+  refundCount: 0, zeroCount: 0, warningCount: 0, items: [{ id: 'i1', contractId: 'c1', movementType: 'payment', commission: 10, indexed: false }],
   pagination: { offset: 0, limit: 50, total: 1, hasMore: false },
 });
 
@@ -49,7 +50,7 @@ function setup(operationError = changed) {
     { provide: AutoService, useValue: service },
     { provide: Auth, useValue: { isSuperAdmin: () => true } },
     { provide: ChangeDetectorRef, useValue: { markForCheck() {} } },
-    { provide: Router, useValue: {} }, { provide: ActivatedRoute, useValue: {} },
+    { provide: Router, useValue: {} }, { provide: ActivatedRoute, useValue: { paramMap: EMPTY } },
     { provide: TeamCommissionService, useValue: {} },
     { provide: DocumentPreviewService, useValue: {} }, { provide: FileAccessService, useValue: {} },
     { provide: ToastService, useValue: { error() {}, success() {} } },
@@ -123,9 +124,14 @@ describe('Chargeback draft and preview invalidation', () => {
     expect(calls.length).toBe(2);
     service.finalizeAuto('solar', {}, 'galp-solar', 2, [{ solarCalculationVersion: 1 }]).subscribe();
     expect(calls.length).toBe(3);
+    service.finalizeAuto('energy', {}, 'repsol', 2, [{}]).subscribe({ error: e => errors.push(e.code) });
+    expect(errors.at(-1)).toBe(AUTO_INDEXED_COMMISSION_CHANGED_CODE);
+    expect(calls.length).toBe(3);
+    service.finalizeAuto('energy', {}, 'repsol', 2, [{ indexed: false }, { indexed: true }]).subscribe();
+    expect(calls.length).toBe(4);
     const received: string[] = [];
     service.autosInvalidated$.subscribe(e => received.push(e.reason ?? ''));
-    const financialReasons = [...reasons, 'auto:solar-commission-config-changed'];
+    const financialReasons = [...reasons, 'auto:solar-commission-config-changed', 'auto:indexed-commission-config-changed'];
     for (const reason of financialReasons) events.next(event(reason));
     events.next(event('ordinary-event'));
     expect(received).toEqual(financialReasons); // must be immediate, even before the ordinary debounce fires
@@ -216,7 +222,7 @@ describe('Repsol Condomínios proportional chargeback presentation', () => {
     baseCommission: 90, targetRefund: 67.5, previouslyRefunded: 20, refundAmount: 47.5,
   };
   const item: AutoItem = {
-    id: 'i2', contractId: 'c2', movementType: 'refund', commission: -47.5,
+    id: 'i2', contractId: 'c2', movementType: 'refund', commission: -47.5, indexed: false,
     chargebackDays: 365, chargebackSource: 'contract-rule',
     chargebackRule: { field: 'tipoSegmento', value: 'Condomínios' },
     chargebackProration: proration,
@@ -336,5 +342,88 @@ describe('Solar calculation invalidation', () => {
     expect(table.selectedMovementDescription?.diagnostic).toContain('Dados da instalação solar em falta ou inválidos.');
     expect(table.selectedMovementDescription?.diagnostic).toContain(item.calculationMessage!);
     expect(table.selectedMovementDescription?.amount).toBe(0); f.destroy();
+  });
+});
+
+
+describe('Indexed tariff calculation invalidation', () => {
+  const reason = 'auto:indexed-commission-config-changed';
+  const error = { status: 409, error: { code: AUTO_INDEXED_COMMISSION_CHANGED_CODE } };
+  const old = (provider: ActiveAutoProvider = 'repsol'): AutoPreview => {
+    const result = preview(provider);
+    return { ...result, items: result.items.map(item => ({ ...item, indexed: undefined })) };
+  };
+  it('distinguishes false, true and historical absence and only shows the tariff on supported columns', () => {
+    expect([autoTariffLabel(false), autoTariffLabel(true), autoTariffLabel(undefined), autoTariffLabel(null)]).toEqual(['Fixo','Indexado','-','-']);
+    for (const [provider, columns] of Object.entries(AUTO_COLUMNS_BY_PROVIDER)) {
+      expect(columns.includes('indexed')).toBe(isIndexedAutoProvider(provider));
+      expect(columns[columns.indexOf('state') + 1]).toBe('activeDays');
+    }
+    expect(indexedItemsRequireRecreation('repsol', [{ indexed: false }, { indexed: true }])).toBeFalse();
+    expect(indexedItemsRequireRecreation('repsol', [{}])).toBeTrue();
+    for (const provider of ['galp-solar','iberdrola-solar','wallbox','vodafone','edp','edp-solar','portulogos-b2b']) {
+      expect(indexedItemsRequireRecreation(provider, [{}])).toBeFalse();
+    }
+  });
+  it('rejects older energy previews and accepts both new modalities', () => {
+    const f = setup(); f.component.previewAuto(); f.reads.next(old());
+    expect(f.component.preview).toBeNull(); expect(f.component.modalErrorMessage).toBe(AUTO_INDEXED_PREVIEW_MESSAGE);
+    f.component.previewAuto(); const fresh = preview(); fresh.items.push({ ...fresh.items[0], id: 'i2', indexed: true });
+    f.reads.next(fresh); expect(f.component.canCreatePreviewAuto).toBeTrue(); f.destroy();
+  });
+  it('invalidates an old item loaded on a subsequent page', () => {
+    const f = setup(); f.component.previewAuto(); const initial = preview(); initial.pagination.hasMore = true;
+    f.reads.next(initial); f.reads.complete(); f.component.loadMorePreview();
+    f.chunks.next({ items: old().items, pagination: initial.pagination });
+    expect(f.component.preview).toBeNull(); expect(f.component.modalErrorMessage).toBe(AUTO_INDEXED_PREVIEW_MESSAGE); f.destroy();
+  });
+  it('cancels pending preview and confirmation on a tariff configuration event', () => {
+    const f = setup(); f.component.previewAuto(); f.events.next(event(reason)); f.reads.next(preview());
+    expect(f.component.preview).toBeNull(); expect(f.component.modalErrorMessage).toBe(AUTO_INDEXED_PREVIEW_MESSAGE);
+    f.component.previewAuto(); f.reads.next(preview()); f.component.createAuto(); expect(f.component.showCreateConfirm).toBeTrue();
+    f.events.next(event(reason)); expect(f.component.showCreateConfirm).toBeFalse(); f.component.confirmCreateAuto();
+    expect(f.createCalls()).toBe(0); f.destroy();
+  });
+  it('does not invalidate solar, Wallbox or Vodafone previews on tariff-only events', () => {
+    for (const provider of ['galp-solar', 'iberdrola-solar', 'wallbox', 'vodafone'] as const) {
+      const f = setup(); f.component.generateForm.provider = provider; f.component.previewAuto();
+      const initial = preview(provider); initial.items = initial.items.map(item => ({ ...item, indexed: undefined, solarCalculationVersion: 1 }));
+      f.reads.next(initial); f.reads.complete(); f.events.next(event(reason));
+      expect(f.component.canCreatePreviewAuto).toBeTrue(); f.destroy();
+    }
+  });
+  it('handles the indexed HTTP 409 in generation, pagination and creation', () => {
+    const f = setup(error); f.component.previewAuto(); f.reads.error(error);
+    expect(f.component.modalErrorMessage).toBe(AUTO_INDEXED_PREVIEW_MESSAGE); f.destroy();
+    const g = setup(error); g.component.previewAuto(); const initial = preview(); initial.pagination.hasMore = true;
+    g.reads.next(initial); g.reads.complete(); g.component.loadMorePreview(); g.chunks.error(error);
+    expect(g.component.modalErrorMessage).toBe(AUTO_INDEXED_PREVIEW_MESSAGE); g.destroy();
+    const h = setup(error); h.component.previewAuto(); h.reads.next(preview()); h.reads.complete(); h.component.createAuto(); h.component.confirmCreateAuto();
+    expect(h.createCalls()).toBe(1); expect(h.component.preview).toBeNull(); expect(h.component.modalErrorMessage).toBe(AUTO_INDEXED_PREVIEW_MESSAGE); h.destroy();
+  });
+  it('blocks stale drafts and remembers finalization rejection while preserving deletion and finalized history', () => {
+    const f = setup(error); f.detail.autoId = 'a1'; f.detail.auto = { ...f.draft('repsol', 2), items: old().items };
+    expect(f.detail.canFinalize).toBeFalse(); expect(f.detail.canDelete).toBeTrue(); f.detail.confirmFinalize(); expect(f.finalizeCalls()).toBe(0);
+    f.detail.auto = f.draft('repsol', 2); expect(f.detail.canFinalize).toBeTrue(); f.detail.requestFinalize(); f.detail.confirmFinalize();
+    expect(f.finalizeCalls()).toBe(1); expect(f.detail.rulesChangedMessage).toBe(AUTO_INDEXED_DRAFT_MESSAGE); expect(f.detail.canFinalize).toBeFalse(); expect(f.detail.canDelete).toBeTrue();
+    f.detail.auto = { ...f.detail.auto!, status: 'finalized' }; expect(f.detail.requiresRecreation).toBeFalse(); f.destroy();
+  });
+  it('blocks the displayed draft immediately on a socket event', () => {
+    const f = setup(); f.detail.ngOnInit(); f.detail.auto = f.draft('repsol', 2);
+    expect(f.detail.canFinalize).toBeTrue(); f.detail.requestFinalize(); f.events.next(event(reason));
+    expect(f.detail.canFinalize).toBeFalse(); expect(f.detail.showFinalizeConfirm).toBeFalse(); expect(f.detail.rulesChangedMessage).toBe(AUTO_INDEXED_DRAFT_MESSAGE);
+    f.detail.auto = { ...f.detail.auto!, status: 'finalized' }; expect(f.detail.requiresRecreation).toBeFalse(); f.destroy();
+  });
+  it('shows missing-commission diagnostics with the API message and preserves the signed amount', () => {
+    const table = new AutoItemsTable(); table.provider = 'repsol';
+    const item: AutoItem = { contractId: 'test', indexed: true, movementType: 'zero', commission: 0, calculationStatus: 'missing-commission', calculationMessage: 'Comissão indexada não configurada.' };
+    table.openMovementDescription({ stopPropagation() {}, currentTarget: null } as unknown as MouseEvent, item);
+    expect(table.selectedMovementDescription?.diagnostic).toContain('Comissão em falta para a modalidade tarifária');
+    expect(table.selectedMovementDescription?.diagnostic).toContain(item.calculationMessage!);
+    expect(table.selectedMovementDescription?.amount).toBe(0);
+    const f = setup(); f.detail.auto = f.draft('repsol', 2);
+    const diagnostic = { code: 'missing-commission', message: item.calculationMessage! };
+    expect(f.component.diagnosticLabel(diagnostic)).toContain(diagnostic.message);
+    expect(f.detail.diagnosticLabel(diagnostic)).toContain(diagnostic.message); f.destroy();
   });
 });

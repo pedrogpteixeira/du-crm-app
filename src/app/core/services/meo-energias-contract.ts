@@ -99,6 +99,7 @@ export interface MeoHistoricalAssignment {
 }
 
 export interface MeoEnergiasContract extends MeoHistoricalAssignment {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -155,6 +156,7 @@ export interface MeoEnergiasContractCampaign {
 }
 
 export interface MeoEnergiasContractDetail extends MeoHistoricalAssignment {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -221,6 +223,7 @@ export interface MeoEnergiasContractDetail extends MeoHistoricalAssignment {
 }
 
 export interface CreateMeoEnergiasContractRequest {
+  indexed?: boolean;
   companyId: typeof MEO_ENERGIAS_COMPANY_ID;
   clientId: string;
 
@@ -296,7 +299,7 @@ export type UpdateMeoEnergiasContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type MeoEnergiasContractList = ContractListItemBase<MeoEnergiasContractStatus> & MeoHistoricalAssignment;
+export type MeoEnergiasContractList = ContractListItemBase<MeoEnergiasContractStatus> & MeoHistoricalAssignment & { indexed?: boolean };
 
 @Injectable({
   providedIn: 'root',

@@ -234,6 +234,7 @@ export class PlenitudeB2BContractCreate implements OnInit {
     tipoSegmento: 'Empresarial' as TipoSegmento,
 
     tipoProduto: 'Luz + Gás' as TipoProduto,
+    indexed: false,
 
     tipoTarifa: '',
 
@@ -1129,6 +1130,7 @@ export class PlenitudeB2BContractCreate implements OnInit {
     const estado: PlenitudeB2BContractStatus = this.estadoOptions[0];
 
     const payload: CreatePlenitudeB2BContractRequest = {
+      indexed: this.contractForm.indexed === true,
       clientId: this.client.id,
       companyId: this.contractForm.companyId,
 

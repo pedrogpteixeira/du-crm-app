@@ -550,3 +550,6 @@
 .items-table :is(th, td)[data-column='solarCalculatedCommission'] { text-align: right; }
 .items-table td[data-column='solarCalculatedCommission'] .contract-cell-link { justify-content: flex-end; }
 .solar-calculated-value { font-variant-numeric: tabular-nums; font-weight: 750; }
+
+.items-table :is(th, td)[data-column='indexed'] { min-width: 82px; white-space: nowrap; text-align: center; }
+.items-table td[data-column='indexed'] .contract-cell-link { justify-content: center; }

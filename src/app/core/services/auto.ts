@@ -180,6 +180,36 @@ export function solarCalculationStatusLabel(code?: string): string | undefined {
     ? SOLAR_CALCULATION_STATUS_LABELS[code] : undefined;
 }
 
+export const AUTO_INDEXED_COMMISSION_CHANGED_CODE = 'auto-indexed-commission-changed';
+export const AUTO_INDEXED_PREVIEW_MESSAGE =
+  'A modalidade tarifária ou a configuração da comissão foi alterada. Gere uma nova pré-visualização e um novo rascunho para continuar.';
+export const AUTO_INDEXED_DRAFT_MESSAGE =
+  'A modalidade tarifária ou a configuração da comissão foi alterada. Elimine o rascunho e gere uma nova pré-visualização e um novo Auto.';
+
+/** Energy providers covered by the tariff modality contract, including history. */
+export function isIndexedAutoProvider(provider: string): boolean {
+  return ['repsol', 'galp-power-gas', 'edp', 'iberdrola', 'yes-energy', 'meo-energias',
+    'portulogos', 'portulogos-b2b', 'ezu-b2b', 'nossa-energia-b2b', 'audax-b2b',
+    'plenitude-b2b', 'endesa-b2b'].includes(provider);
+}
+
+/** No snapshot version was specified. Missing item modality marks legacy calculations;
+ * the backend remains authoritative for unloaded items and configuration changes. */
+export function indexedItemsRequireRecreation(provider: string, items: readonly Pick<AutoItem, 'indexed'>[] = []): boolean {
+  return isAutoProviderActive(provider) && isIndexedAutoProvider(provider) &&
+    items.some(item => typeof item.indexed !== 'boolean');
+}
+
+export function isAutoIndexedInvalidation(reason?: string): boolean {
+  return reason === 'auto:indexed-commission-config-changed';
+}
+
+export function autoTariffLabel(indexed?: boolean | null): string {
+  return indexed === true ? 'Indexado' : indexed === false ? 'Fixo' : '-';
+}
+
+export const MISSING_INDEXED_COMMISSION_LABEL = 'Comissão em falta para a modalidade tarifária do contrato.';
+
 export const AUTO_RULES_CHANGED_MESSAGE = 'As regras financeiras foram alteradas. Elimine o rascunho, se existir, e gere um novo preview e Auto.';
 export const AUTO_OPERATION_ERROR_LABELS: Readonly<Record<string, string>> = {
   'auto-periodicity-required': 'Selecione a periodicidade do Auto.',
@@ -187,6 +217,7 @@ export const AUTO_OPERATION_ERROR_LABELS: Readonly<Record<string, string>> = {
   'auto-rules-changed': AUTO_RULES_CHANGED_MESSAGE,
   [AUTO_CHARGEBACK_RULES_CHANGED_CODE]: AUTO_CHARGEBACK_DRAFT_MESSAGE,
   [AUTO_SOLAR_COMMISSION_CHANGED_CODE]: AUTO_SOLAR_DRAFT_MESSAGE,
+  [AUTO_INDEXED_COMMISSION_CHANGED_CODE]: AUTO_INDEXED_DRAFT_MESSAGE,
   'auto-vodafone-contract-changed': 'Os dados do contrato Vodafone foram alterados. Gere novamente o preview e o Auto.',
 };
 export const MISSING_CONTRACT_COMMISSION_LABEL = 'Comissão Comercial não definida no contrato Vodafone.';
@@ -217,6 +248,7 @@ export type AutoItemColumnKey =
   | 'cpe'
   | 'cui'
   | 'campaign'
+  | 'indexed'
   | 'power'
   | 'nif'
   | 'electronicInvoice'
@@ -239,6 +271,7 @@ const FULL_ENERGY_COLUMNS: readonly AutoItemColumnKey[] = [
   'cpe',
   'cui',
   'campaign',
+  'indexed',
   'power',
   'nif',
   'electronicInvoice',
@@ -259,6 +292,7 @@ const IBERDROLA_ENERGY_COLUMNS: readonly AutoItemColumnKey[] = [
   'cpe',
   'cui',
   'campaign',
+  'indexed',
   'power',
   'nif',
   'electronicInvoice',
@@ -290,6 +324,7 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'signatureDate',
     'cpe',
     'campaign',
+    'indexed',
     'power',
     'nif',
     'electronicInvoice',
@@ -405,6 +440,8 @@ export interface SolarCommissionBreakdown {
 }
 
 export interface AutoItem extends ChargebackItemInformation {
+  /** Absent in historical Autos; do not assume fixed for those items. */
+  indexed?: boolean;
   id?: string;
   domainId?: string;
   autoId?: string;
@@ -829,7 +866,7 @@ export class AutoService {
     payload: FinalizeAutoRequest,
     provider: AutoProvider,
     chargebackRulesVersion?: number,
-    items: readonly Pick<AutoItem, 'solarCalculationVersion'>[] = [],
+    items: readonly Pick<AutoItem, 'solarCalculationVersion' | 'indexed'>[] = [],
   ): Observable<Auto> {
     if (!isAutoProviderActive(provider)) return disabledProviderError();
     if (solarItemsRequireRecreation(provider, items)) {
@@ -839,6 +876,10 @@ export class AutoService {
       return throwError(() => Object.assign(new Error(AUTO_CHARGEBACK_DRAFT_MESSAGE), {
         code: AUTO_CHARGEBACK_RULES_CHANGED_CODE,
       }));
+    }
+
+    if (indexedItemsRequireRecreation(provider, items)) {
+      return throwError(() => Object.assign(new Error(AUTO_INDEXED_DRAFT_MESSAGE), { code: AUTO_INDEXED_COMMISSION_CHANGED_CODE }));
     }
 
     return this.http
@@ -1027,7 +1068,7 @@ export class AutoService {
       .listenAutosInvalidated()
       .pipe(
         // Financial invalidations must not be swallowed by a later ordinary event.
-        debounce(event => isAutoChargebackInvalidation(event.reason) || isAutoSolarInvalidation(event.reason) ? of(null) : timer(300)),
+        debounce(event => isAutoChargebackInvalidation(event.reason) || isAutoSolarInvalidation(event.reason) || isAutoIndexedInvalidation(event.reason) ? of(null) : timer(300)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((event) => {

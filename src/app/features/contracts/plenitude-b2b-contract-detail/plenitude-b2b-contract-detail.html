@@ -875,7 +875,7 @@
               <div class="product-block product-block--tariff">
                 <div class="product-block-title">Tarifa</div>
 
-                <div class="product-row product-row--single">
+                <div class="product-row product-row--two">
                   <label>
                     Tipo Tarifa
 
@@ -891,6 +891,19 @@
 
                     <ng-template #tipoTarifaView>
                       <strong>{{ getValue(contract.tipoTarifa) }}</strong>
+                    </ng-template>
+                  </label>
+
+                  <label>
+                    Modalidade tarifária
+
+                    <select *ngIf="isEditing; else indexedView" [(ngModel)]="editForm.indexed">
+                      <option [ngValue]="false">Fixo</option>
+                      <option [ngValue]="true">Indexado</option>
+                    </select>
+
+                    <ng-template #indexedView>
+                      <strong>{{ contract.indexed === true ? 'Indexado' : 'Fixo' }}</strong>
                     </ng-template>
                   </label>
                 </div>

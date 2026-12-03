@@ -56,6 +56,7 @@ export interface EndesaB2BContractListUser {
 }
 
 export interface EndesaB2BContract {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -114,6 +115,7 @@ export interface EndesaB2BContractCampaign {
 }
 
 export interface EndesaB2BContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -191,6 +193,7 @@ export interface EndesaB2BContractDetail {
 }
 
 export interface CreateEndesaB2BContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -288,7 +291,7 @@ export type UpdateEndesaB2BContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type EndesaB2BContractList = ContractListItemBase<EndesaB2BContractStatus>;
+export type EndesaB2BContractList = ContractListItemBase<EndesaB2BContractStatus> & { indexed?: boolean };
 
 @Injectable({ providedIn: 'root' })
 export class EndesaB2BContractService {

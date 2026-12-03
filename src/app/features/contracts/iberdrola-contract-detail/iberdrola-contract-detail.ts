@@ -101,6 +101,7 @@ interface EditableContractForm {
 
   tipoSegmento: IberdrolaTipoSegmento;
   tipoProduto: IberdrolaTipoProduto;
+  indexed: boolean;
   contratacao: IberdrolaContratacao;
 
   tipoContratacaoLuz: IberdrolaTipoContratacao | '';
@@ -1921,6 +1922,7 @@ export class IberdrolaContractDetail implements OnInit {
         tipoSegmento: contract.tipoSegmento,
 
         tipoProduto: contract.tipoProduto,
+        indexed: contract.indexed === true,
 
         contratacao: contract.contratacao,
 
@@ -2062,6 +2064,9 @@ export class IberdrolaContractDetail implements OnInit {
 
   private buildPatchPayload(): UpdateIberdrolaContractRequest {
     const payload: UpdateIberdrolaContractRequest = {};
+
+    // Preserve legacy fixed contracts and send a boolean only when the modality changes.
+    this.assignChangedValue(payload, 'indexed', this.editForm.indexed === true, this.originalEditForm.indexed === true);
 
     this.assignChangedValue(
       payload,
@@ -2412,6 +2417,7 @@ export class IberdrolaContractDetail implements OnInit {
       tipoSegmento: 'Residencial',
 
       tipoProduto: 'Luz + Gás',
+      indexed: false,
 
       contratacao: 'Contratação Digital',
 

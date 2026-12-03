@@ -56,6 +56,7 @@ export interface AudaxB2BContractListUser {
 }
 
 export interface AudaxB2BContract {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -114,6 +115,7 @@ export interface AudaxB2BContractCampaign {
 }
 
 export interface AudaxB2BContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -191,6 +193,7 @@ export interface AudaxB2BContractDetail {
 }
 
 export interface CreateAudaxB2BContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -288,7 +291,7 @@ export type UpdateAudaxB2BContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type AudaxB2BContractList = ContractListItemBase<AudaxB2BContractStatus>;
+export type AudaxB2BContractList = ContractListItemBase<AudaxB2BContractStatus> & { indexed?: boolean };
 
 @Injectable({ providedIn: 'root' })
 export class AudaxB2BContractService {

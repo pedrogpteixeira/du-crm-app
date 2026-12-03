@@ -841,6 +841,19 @@
 
           <div class="section-content" *ngIf="!collapsedSections.energy">
             <div class="info-grid">
+              <label>
+                Modalidade tarifária
+
+                <select *ngIf="isEditing; else indexedView" [(ngModel)]="editForm.indexed">
+                  <option [ngValue]="false">Fixo</option>
+                  <option [ngValue]="true">Indexado</option>
+                </select>
+
+                <ng-template #indexedView>
+                  <strong>{{ contract.indexed === true ? 'Indexado' : 'Fixo' }}</strong>
+                </ng-template>
+              </label>
+
               <label *ngIf="isEditing">
                 Tipo de campanha *
 

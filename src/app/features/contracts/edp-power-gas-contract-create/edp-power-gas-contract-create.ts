@@ -1,3 +1,4 @@
+import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
 
 import {
@@ -233,6 +234,7 @@ export class EdpPowerGasContractCreate implements OnInit {
     tipoSegmento: 'Empresarial' as TipoSegmento,
 
     tipoProduto: 'Luz + Gás' as TipoProduto,
+    indexed: false,
 
     tipoTarifa: '',
 
@@ -308,8 +310,34 @@ export class EdpPowerGasContractCreate implements OnInit {
 
   ngOnInit(): void {
     this.loadContractLayout();
+    this.applyDuplicateContractDraft();
     this.loadCampaigns();
     this.loadAssignmentData();
+  }
+
+  private applyDuplicateContractDraft(): void {
+    const duplicate = applyContractDuplicateDraft('edp', this.contractForm);
+
+    if (!duplicate) {
+      return;
+    }
+
+    this.nif = duplicate.nif;
+    this.clientName = duplicate.clientName;
+    this.client = duplicate.client;
+
+    if (duplicate.assignedUserId) {
+      this.assignedUserId = duplicate.assignedUserId;
+    }
+
+    if (duplicate.selectedTeamIds.length) {
+      this.selectedTeamIds = duplicate.selectedTeamIds;
+    }
+
+    if ('selectedRegistrationTeamId' in this && duplicate.selectedRegistrationTeamId) {
+      (this as unknown as { selectedRegistrationTeamId: string }).selectedRegistrationTeamId =
+        duplicate.selectedRegistrationTeamId;
+    }
   }
 
   isLightLayout(): boolean {
@@ -1102,6 +1130,7 @@ export class EdpPowerGasContractCreate implements OnInit {
     const estado: EdpPowerGasContractStatus = this.estadoOptions[0];
 
     const payload: CreateEdpPowerGasContractRequest = {
+      indexed: this.contractForm.indexed === true,
       clientId: this.client.id,
       companyId: this.contractForm.companyId,
 

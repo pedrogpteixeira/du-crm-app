@@ -93,6 +93,7 @@ interface EditableContractForm {
 
   tipoSegmento: string;
   tipoProduto: string;
+  indexed: boolean;
   contratacao: string;
   tipoContratacaoLuz: string;
   tipoContratacaoGas: string;
@@ -1602,6 +1603,7 @@ export class PortulogosContractDetail implements OnInit {
 
         tipoSegmento: contract.tipoSegmento ?? '',
         tipoProduto: contract.tipoProduto ?? '',
+        indexed: contract.indexed === true,
         contratacao: contract.contratacao ?? '',
         tipoContratacaoLuz: contract.tipoContratacaoLuz ?? '',
         tipoContratacaoGas: contract.tipoContratacaoGas ?? '',
@@ -1706,6 +1708,9 @@ export class PortulogosContractDetail implements OnInit {
 
   private buildPatchPayload(): UpdatePortulogosContractRequest {
     const payload: UpdatePortulogosContractRequest = {};
+
+    // Preserve legacy fixed contracts and send a boolean only when the modality changes.
+    this.assignChangedValue(payload, 'indexed', this.editForm.indexed === true, this.originalEditForm.indexed === true);
 
     this.assignChangedValue(
       payload,
@@ -1977,6 +1982,7 @@ export class PortulogosContractDetail implements OnInit {
 
       tipoSegmento: '',
       tipoProduto: '',
+      indexed: false,
       contratacao: '',
       tipoContratacaoLuz: '',
       tipoContratacaoGas: '',

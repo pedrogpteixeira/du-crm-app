@@ -56,6 +56,7 @@ export interface PlenitudeB2BContractListUser {
 }
 
 export interface PlenitudeB2BContract {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -114,6 +115,7 @@ export interface PlenitudeB2BContractCampaign {
 }
 
 export interface PlenitudeB2BContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -191,6 +193,7 @@ export interface PlenitudeB2BContractDetail {
 }
 
 export interface CreatePlenitudeB2BContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -288,7 +291,7 @@ export type UpdatePlenitudeB2BContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type PlenitudeB2BContractList = ContractListItemBase<PlenitudeB2BContractStatus>;
+export type PlenitudeB2BContractList = ContractListItemBase<PlenitudeB2BContractStatus> & { indexed?: boolean };
 
 @Injectable({ providedIn: 'root' })
 export class PlenitudeB2BContractService {

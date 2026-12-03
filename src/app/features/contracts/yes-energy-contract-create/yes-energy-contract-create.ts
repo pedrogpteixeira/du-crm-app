@@ -75,6 +75,7 @@ interface YesEnergyContractCreateForm {
 
   tipoSegmento: YesEnergyTipoSegmento;
   tipoProduto: YesEnergyTipoProduto;
+  indexed: boolean;
   contratacao: YesEnergyContratacao;
 
   tipoContratacaoLuz: YesEnergyTipoContratacao | '';
@@ -303,6 +304,7 @@ export class YesEnergyContractCreate implements OnInit {
 
     tipoSegmento: 'Residencial',
     tipoProduto: 'Luz + Gás',
+    indexed: false,
     contratacao: 'Contratação Digital',
 
     tipoContratacaoLuz: 'Mudança de Comercializadora',
@@ -1209,6 +1211,7 @@ export class YesEnergyContractCreate implements OnInit {
     const estado: YesEnergyContractStatus = this.estadoOptions[0];
 
     const payload: CreateYesEnergyContractRequest = {
+      indexed: this.contractForm.indexed === true,
       companyId: YES_ENERGY_COMPANY_ID,
 
       clientId: this.client.id,

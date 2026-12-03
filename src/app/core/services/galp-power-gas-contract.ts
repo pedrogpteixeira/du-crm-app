@@ -58,6 +58,7 @@ export interface GalpPowerGasContractListUser {
 }
 
 export interface GalpPowerGasContract {
+  indexed?: boolean;
   id: string;
 
   nomeClienteEmpresa: string;
@@ -129,6 +130,7 @@ export interface GalpPowerGasContractCampaign {
 }
 
 export interface GalpPowerGasContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -201,6 +203,7 @@ export interface GalpPowerGasContractDetail {
 }
 
 export interface CreateGalpPowerGasContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -301,7 +304,7 @@ export type UpdateGalpPowerGasContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type GalpPowerGasContractList = ContractListItemBase<GalpPowerGasContractStatus>;
+export type GalpPowerGasContractList = ContractListItemBase<GalpPowerGasContractStatus> & { indexed?: boolean };
 
 @Injectable({
   providedIn: 'root',

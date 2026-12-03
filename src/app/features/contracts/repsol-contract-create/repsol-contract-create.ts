@@ -233,6 +233,7 @@ export class RepsolContractCreate implements OnInit {
     tipoSegmento: 'Empresarial' as TipoSegmento,
 
     tipoProduto: 'Luz + Gás' as TipoProduto,
+    indexed: false,
 
     contratacao: 'Contratação Digital' as Contratacao,
 
@@ -1167,6 +1168,7 @@ export class RepsolContractCreate implements OnInit {
     const estado: RepsolContractStatus = this.estadoOptions[0];
 
     const payload: CreateRepsolContractRequest = {
+      indexed: this.contractForm.indexed === true,
       clientId: this.client.id,
       companyId: this.contractForm.companyId,
 

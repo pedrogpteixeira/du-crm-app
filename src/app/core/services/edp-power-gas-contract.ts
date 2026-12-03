@@ -56,6 +56,7 @@ export interface EdpPowerGasContractListUser {
 }
 
 export interface EdpPowerGasContract {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -114,6 +115,7 @@ export interface EdpPowerGasContractCampaign {
 }
 
 export interface EdpPowerGasContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -191,6 +193,7 @@ export interface EdpPowerGasContractDetail {
 }
 
 export interface CreateEdpPowerGasContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -288,7 +291,7 @@ export type UpdateEdpPowerGasContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type EdpPowerGasContractList = ContractListItemBase<EdpPowerGasContractStatus>;
+export type EdpPowerGasContractList = ContractListItemBase<EdpPowerGasContractStatus> & { indexed?: boolean };
 
 @Injectable({ providedIn: 'root' })
 export class EdpPowerGasContractService {

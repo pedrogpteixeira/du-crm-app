@@ -17,6 +17,9 @@ import {
   AutoItemPayment,
   AutoProvider,
   solarCalculationStatusLabel,
+  autoTariffLabel,
+  isIndexedAutoProvider,
+  MISSING_INDEXED_COMMISSION_LABEL,
 } from '../../../core/services/auto';
 import {
   LocalAutoSelectionMode,
@@ -46,6 +49,7 @@ const COLUMN_LABELS: Readonly<Record<AutoItemColumnKey, string>> = {
   cpe: 'CPE',
   cui: 'CUI',
   campaign: 'Campanha',
+  indexed: 'Tarifa',
   power: 'Potência',
   nif: 'NIF',
   electronicInvoice: 'Fatura Eletrónica',
@@ -421,8 +425,15 @@ export class AutoItemsTable {
     this.viewPayment.emit({ item, payment });
   }
 
+  readonly tariffLabel = autoTariffLabel;
+
+  private calculationLabel(code?: string): string | undefined {
+    return code === 'missing-commission' && isIndexedAutoProvider(this.provider)
+      ? MISSING_INDEXED_COMMISSION_LABEL : solarCalculationStatusLabel(code);
+  }
+
   hasMovementDescription(item: AutoItem): boolean {
-    return Boolean(item.movementDescription?.trim() || item.diagnostic?.trim() || item.calculationMessage?.trim() || solarCalculationStatusLabel(item.calculationStatus)) ||
+    return Boolean(item.movementDescription?.trim() || item.diagnostic?.trim() || item.calculationMessage?.trim() || this.calculationLabel(item.calculationStatus)) ||
       this.showChargebackInfo(item) || (this.showsSolarColumns && !!item.solarCommissionBreakdown);
   }
 
@@ -456,9 +467,9 @@ export class AutoItemsTable {
       solarInfo: this.showsSolarColumns ? item.solarCommissionBreakdown ?? null : null,
       solarHasBattery: this.showsSolarColumns ? item.solarHasBattery ?? null : null,
       diagnostic: [...new Set([
-        solarCalculationStatusLabel(item.calculationStatus),
+        this.calculationLabel(item.calculationStatus),
         item.diagnostic === 'chargeback-rule-unavailable' ? CHARGEBACK_RULE_UNAVAILABLE_LABEL
-          : solarCalculationStatusLabel(item.diagnostic) ?? item.diagnostic,
+          : this.calculationLabel(item.diagnostic) ?? item.diagnostic,
         item.calculationMessage,
       ].filter((value): value is string => !!value?.trim()))].join(' — ') || null,
     };

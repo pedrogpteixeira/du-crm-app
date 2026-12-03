@@ -108,6 +108,7 @@ export interface IberdrolaContractListUser {
 }
 
 export interface IberdrolaContract {
+  indexed?: boolean;
   id: string;
   idVenda?: string;
   nomeClienteEmpresa: string;
@@ -168,6 +169,7 @@ export interface IberdrolaContractCampaign {
 }
 
 export interface IberdrolaContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -243,6 +245,7 @@ export interface IberdrolaContractDetail {
 }
 
 export interface CreateIberdrolaContractRequest {
+  indexed?: boolean;
   companyId: typeof IBERDROLA_COMPANY_ID;
   clientId: string;
   idVenda?: string;
@@ -328,7 +331,7 @@ export type UpdateIberdrolaContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type IberdrolaContractList = ContractListItemBase<IberdrolaContractStatus>;
+export type IberdrolaContractList = ContractListItemBase<IberdrolaContractStatus> & { indexed?: boolean };
 
 @Injectable({
   providedIn: 'root',

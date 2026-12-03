@@ -625,12 +625,22 @@
               <button type="button" class="commission-disclosure" [disabled]="isLoadingCoverage" (click)="loadCommissionCoverage()">Tentar novamente</button>
             </div>
             <ng-container *ngIf="commissionCoverage as coverage">
+              <div class="coverage-modality-heading">Cobertura fixa (inclui comercializadoras sem modalidade indexada)</div>
               <div class="coverage-summary">
                 <div><strong>{{ coverage.summary.active }}/{{ coverage.summary.total }}</strong><span>Cobertura</span></div>
                 <div><strong>{{ coverage.summary.active }}</strong><span>Ativas</span></div>
                 <div><strong>{{ coverage.summary.inactive }}</strong><span>Inativas</span></div>
                 <div><strong>{{ coverage.summary.missing }}</strong><span>Em falta</span></div>
               </div>
+              <ng-container *ngIf="coverage.indexedSummary as indexedSummary">
+                <div class="coverage-modality-heading">Cobertura indexada</div>
+                <div class="coverage-summary">
+                  <div><strong>{{ indexedSummary.active }}/{{ indexedSummary.total }}</strong><span>Cobertura</span></div>
+                  <div><strong>{{ indexedSummary.active }}</strong><span>Ativas</span></div>
+                  <div><strong>{{ indexedSummary.inactive }}</strong><span>Inativas</span></div>
+                  <div><strong>{{ indexedSummary.missing }}</strong><span>Em falta</span></div>
+                </div>
+              </ng-container>
               <p class="commission-helper">O resumo considera comercializadoras ativas, com Autos e segmentos enumerados. Não valida os valores financeiros nem a aplicabilidade à equipa.</p>
               <p class="coverage-solar-notice" *ngIf="solarUnconfiguredCoverageCount > 0" role="status">
                 <span class="material-symbols-rounded" aria-hidden="true">info</span>
@@ -638,10 +648,15 @@
               </p>
               <p class="commission-helper" *ngIf="!coverage.teamActive">Equipa inativa.</p>
               <details class="coverage-details">
-                <summary>Ver cobertura por comercializadora · {{ companiesWithoutAutosCount }} sem Autos · {{ coverage.outOfProfile.length }} fora do perfil</summary>
-                <div class="coverage-company" *ngFor="let entry of coverage.entries">
+                <summary>Ver cobertura por comercializadora · {{ companiesWithoutAutosCount }} sem Autos</summary>
+                <details class="coverage-company" *ngFor="let entry of coverage.entries">
+                  <summary class="company-disclosure-heading coverage-company-heading">
+                    <span class="material-symbols-rounded company-disclosure-arrow" aria-hidden="true">chevron_right</span>
+                    <strong class="company-disclosure-name">{{ entry.name }}</strong>
+                    <span class="company-disclosure-count">{{ entry.segments.length }} {{ entry.segments.length === 1 ? 'segmento' : 'segmentos' }}</span>
+                  </summary>
+                  <div class="coverage-company-content">
                   <div class="coverage-company-name">
-                    <strong>{{ entry.name }}</strong>
                     <small *ngIf="!entry.companyExists">Sem comercializadora no catálogo</small>
                     <small *ngIf="entry.companyExists && !entry.companyActive">Inativa</small>
                     <small *ngIf="!entry.autosSupported">Sem Autos</small>
@@ -650,8 +665,10 @@
                     <small *ngIf="entry.segmentMode === 'unknown'">Perfil contratual não identificado</small>
                   </div>
                   <div class="coverage-segments">
-                    <div class="coverage-segment" *ngFor="let item of entry.segments">
-                      <span>{{ getSegmentLabel(item.segment) }}</span>
+                    <div class="coverage-segment-group" *ngFor="let item of entry.segments">
+                      <strong class="coverage-segment-name" *ngIf="item.indexed">{{ getSegmentLabel(item.segment) }}</strong>
+                      <div class="coverage-segment" [class.coverage-modality-row]="!!item.indexed">
+                      <span>{{ item.indexed ? 'Fixo' : getSegmentLabel(item.segment) }}</span>
                       <span class="coverage-status" [attr.data-status]="item.status">{{ coverageStatusLabel(item.status) }}</span>
                       <span *ngIf="item.solarConfigured === false" class="coverage-status" data-status="missing" title="Configuração solar por definir, independentemente do estado do registo.">Solar por definir</span>
                       <button type="button" class="commission-disclosure" *ngIf="item.status === 'missing'"
@@ -660,14 +677,26 @@
                       <button type="button" class="commission-disclosure" *ngIf="item.status !== 'missing' && item.commissionId"
                         [disabled]="isSavingCommission || !!deletingCommissionId || !!coverageCommissionId"
                         (click)="openCoverageCommission(item.commissionId)">Editar</button>
+                      </div>
+                      <div class="coverage-segment coverage-modality-row" *ngIf="item.indexed as indexed">
+                        <span class="coverage-indexed-label">Indexado</span>
+                        <span class="coverage-status" [attr.data-status]="indexed.status">{{ coverageStatusLabel(indexed.status) }}</span>
+                        <button type="button" class="commission-disclosure" *ngIf="indexed.status === 'missing'"
+                          [disabled]="!canCreateCoverageCommission(entry.companyId, item.segment, true)"
+                          (click)="openCoverageCreate(entry.companyId, item.segment, true)">Criar</button>
+                        <button type="button" class="commission-disclosure" *ngIf="indexed.status !== 'missing' && indexed.commissionId"
+                          [disabled]="isSavingCommission || !!deletingCommissionId || !!coverageCommissionId"
+                          (click)="openCoverageCommission(indexed.commissionId)">Editar</button>
+                      </div>
                     </div>
                     <span class="commission-helper" *ngIf="!entry.segments.length">Sem segmentos considerados.</span>
                   </div>
-                </div>
+                  </div>
+                </details>
                 <div class="coverage-out-of-profile" *ngIf="coverage.outOfProfile.length">
                   <strong>Configurações fora do perfil contratual</strong>
                   <div class="coverage-segment" *ngFor="let item of coverage.outOfProfile">
-                    <span>{{ getCompanyName(item.companyId) }} · {{ getSegmentLabel(item.segment) }}</span>
+                    <span>{{ getCompanyName(item.companyId) }} · {{ getSegmentLabel(item.segment) }} · {{ commissionModalityLabel(item) }}</span>
                     <button type="button" class="commission-disclosure"
                       [disabled]="isSavingCommission || !!deletingCommissionId || !!coverageCommissionId"
                       (click)="openCoverageCommission(item.commissionId)">Editar</button>
@@ -686,15 +715,29 @@
               teamCommissions.length
             "
           >
-            <section
+            <div class="commission-search-row">
+              <div class="commission-search-control">
+                <span class="material-symbols-rounded" aria-hidden="true">search</span>
+                <input type="search" aria-label="Pesquisar comissões" placeholder="Pesquisar comercializadora, segmento ou modalidade..."
+                  [(ngModel)]="commissionSearch" />
+                <button *ngIf="commissionSearch" type="button" aria-label="Limpar pesquisa de comissões" title="Limpar pesquisa" (click)="commissionSearch = ''">
+                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                </button>
+              </div>
+              <span class="commission-helper" aria-live="polite">{{ filteredTeamCommissions.length }} de {{ teamCommissions.length }} configurações</span>
+            </div>
+            <p class="commission-helper" role="status" *ngIf="!filteredTeamCommissions.length">Nenhuma configuração encontrada.</p>
+            <details
               class="commission-company-group"
               *ngFor="let group of commissionCompanyGroups; trackBy: trackCommissionCompanyById"
               [attr.aria-labelledby]="'commission-company-' + group.companyId"
+              [open]="!!commissionSearch.trim()"
             >
-              <header class="commission-company-heading">
-                <h3 [id]="'commission-company-' + group.companyId">{{ group.name }}</h3>
-                <span>{{ group.commissions.length }} {{ group.commissions.length === 1 ? 'configuração' : 'configurações' }}</span>
-              </header>
+              <summary class="company-disclosure-heading commission-company-heading">
+                <span class="material-symbols-rounded company-disclosure-arrow" aria-hidden="true">chevron_right</span>
+                <h3 class="company-disclosure-name" [id]="'commission-company-' + group.companyId">{{ group.name }}</h3>
+                <span class="company-disclosure-count">{{ group.commissions.length }} {{ group.commissions.length === 1 ? 'configuração' : 'configurações' }}</span>
+              </summary>
               <div class="commissions-grid">
                 <article
                   class="commission-card"
@@ -706,6 +749,9 @@
                   <header class="commission-card-header">
                     <div>
                       <strong>{{ getSegmentLabel(commission.segment) }}</strong>
+                      <span class="commission-modality" *ngIf="showCommissionModality(commission)" [class.is-indexed]="commission.indexed === true">
+                        {{ commissionModalityLabel(commission) }}
+                      </span>
                       <ng-container *ngIf="getCommissionProfile(commission.companyId) as profile">
                         <span *ngIf="!profile.companyActive">Comercializadora inativa</span>
                         <span *ngIf="!profile.contractSegments.includes(commission.segment)">Fora do perfil contratual</span>
@@ -832,7 +878,7 @@
                   </footer>
                 </article>
               </div>
-            </section>
+            </details>
           </div>
 
           <div
@@ -1318,7 +1364,7 @@
           <div class="bulk-commission-result" role="status">
             <strong>Operação concluída</strong>
             <p>{{ result.message }}</p>
-            <p>{{ getCompanyName(result.companyId) }} · {{ getSegmentLabel(result.segment) }}</p>
+            <p>{{ getCompanyName(result.companyId) }} · {{ getSegmentLabel(result.segment) }}<ng-container *ngIf="result.indexed === true || selectedSupportsIndexed"> · {{ commissionModalityLabel(result) }}</ng-container></p>
             <div class="coverage-summary">
               <div><strong>{{ result.totalTeams }}</strong><span>Equipas abrangidas</span></div>
               <div><strong>{{ result.created }}</strong><span>Criadas</span></div>
@@ -1351,6 +1397,25 @@
               </option>
             </select>
           </label>
+        </div>
+        <div class="commission-modality-field" *ngIf="selectedSupportsIndexed || (editingCommission && editingCommission.indexed === true)">
+          <fieldset class="commission-modality-group" aria-describedby="commission-modality-help">
+            <legend>Modalidade tarifária</legend>
+            <div class="commission-modality-options" *ngIf="!editingCommission; else immutableModality">
+              <label>
+                <input type="radio" formControlName="indexed" [value]="false" />
+                <span>Fixo</span>
+              </label>
+              <label>
+                <input type="radio" formControlName="indexed" [value]="true" />
+                <span>Indexado</span>
+              </label>
+            </div>
+            <ng-template #immutableModality>
+              <span class="commission-modality-readonly">{{ commissionModalityLabel(editingCommission!) }}</span>
+            </ng-template>
+          </fieldset>
+          <p class="commission-helper" id="commission-modality-help">{{ editingCommission ? 'A modalidade tarifária não pode ser alterada.' : isBulkCommission ? 'A operação abrange apenas a modalidade selecionada.' : 'A modalidade não poderá ser alterada após a criação.' }}</p>
         </div>
         <p class="commission-helper" *ngIf="editingCommission">A comercializadora e o segmento não podem ser alterados numa configuração existente.</p>
         <ng-container *ngIf="selectedCommissionProfile as profile">
@@ -1411,6 +1476,7 @@
             <span>Substituir configurações existentes</span>
           </label>
           <p class="commission-helper" *ngIf="!bulkOverwriteExisting">Apenas serão criadas configurações em falta nas equipas selecionadas.</p>
+          <p class="commission-helper" *ngIf="selectedSupportsIndexed">Modalidade selecionada: <strong>{{ commissionForm.controls.indexed.value ? 'Indexado' : 'Fixo' }}</strong>. A outra modalidade não será alterada.</p>
           <p class="bulk-overwrite-warning" *ngIf="bulkOverwriteExisting" role="alert">
             <ng-container *ngIf="selectedSupportsSolar; else legacyOverwriteNotice">
               Atenção: a configuração solar e o estado ativo/inativo serão substituídos nas equipas selecionadas. Os campos tradicionais serão enviados a zero e as potências como lista vazia. Se desativares a configuração solar, esta será removida das configurações substituídas.

@@ -56,6 +56,7 @@ export interface EzuB2BContractListUser {
 }
 
 export interface EzuB2BContract {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -114,6 +115,7 @@ export interface EzuB2BContractCampaign {
 }
 
 export interface EzuB2BContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -191,6 +193,7 @@ export interface EzuB2BContractDetail {
 }
 
 export interface CreateEzuB2BContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -288,7 +291,7 @@ export type UpdateEzuB2BContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type EzuB2BContractList = ContractListItemBase<EzuB2BContractStatus>;
+export type EzuB2BContractList = ContractListItemBase<EzuB2BContractStatus> & { indexed?: boolean };
 
 @Injectable({ providedIn: 'root' })
 export class EzuB2BContractService {

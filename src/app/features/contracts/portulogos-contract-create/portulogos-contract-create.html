@@ -456,6 +456,15 @@
 
       <div class="form-grid two-columns">
         <label>
+          Modalidade tarifária
+
+          <select [(ngModel)]="contractForm.indexed">
+            <option [ngValue]="false">Fixo</option>
+            <option [ngValue]="true">Indexado</option>
+          </select>
+        </label>
+
+        <label>
           Tipo de campanha *
 
           <select [(ngModel)]="campaignSelectionMode">

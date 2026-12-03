@@ -37,6 +37,12 @@ import {
   AUTO_OPERATION_ERROR_LABELS,
   AUTO_CHARGEBACK_RULES_CHANGED_CODE,
   AUTO_SOLAR_COMMISSION_CHANGED_CODE,
+  AUTO_INDEXED_COMMISSION_CHANGED_CODE,
+  AUTO_INDEXED_PREVIEW_MESSAGE,
+  indexedItemsRequireRecreation,
+  isIndexedAutoProvider,
+  isAutoIndexedInvalidation,
+  MISSING_INDEXED_COMMISSION_LABEL,
   AUTO_SOLAR_PREVIEW_MESSAGE,
   solarItemsRequireRecreation,
   isSolarAutoProvider,
@@ -254,6 +260,7 @@ export class Autos implements OnInit {
       isAutoProviderActive(this.preview.provider) && isAutoProviderActive(this.previewPayload.provider) &&
       autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion) &&
       !solarItemsRequireRecreation(this.preview.provider, this.preview.items) &&
+      !indexedItemsRequireRecreation(this.preview.provider, this.preview.items) &&
       this.generationProviderOptions.some(option => option.id === this.previewPayload?.provider) &&
       this.preview.provider === this.previewPayload.provider &&
       this.preview.periodicity === this.previewPayload.periodicity &&
@@ -539,6 +546,10 @@ export class Autos implements OnInit {
             this.invalidateChargebackPreview();
             return;
           }
+          if (indexedItemsRequireRecreation(preview.provider, preview.items)) {
+            this.invalidateChargebackPreview(AUTO_INDEXED_PREVIEW_MESSAGE);
+            return;
+          }
           if (!preview.previewId) {
             this.resetGeneratePreview();
             this.modalErrorMessage =
@@ -624,6 +635,10 @@ export class Autos implements OnInit {
             this.invalidateChargebackPreview();
             return;
           }
+          if (indexedItemsRequireRecreation(this.preview.provider, chunk.items)) {
+            this.invalidateChargebackPreview(AUTO_INDEXED_PREVIEW_MESSAGE);
+            return;
+          }
           this.preview = {
             ...this.preview,
             ...providedChargebackInformation(chunk),
@@ -664,6 +679,10 @@ export class Autos implements OnInit {
       this.invalidateChargebackPreview();
       return;
     }
+    if (this.preview && indexedItemsRequireRecreation(this.preview.provider, this.preview.items)) {
+      this.invalidateChargebackPreview(AUTO_INDEXED_PREVIEW_MESSAGE);
+      return;
+    }
     if (this.preview && !this.canCreatePreviewAuto) {
       this.showCreateConfirm = false;
       this.modalErrorMessage = AUTO_PROVIDER_DISABLED_MESSAGE;
@@ -702,6 +721,10 @@ export class Autos implements OnInit {
     }
     if (this.preview && !autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion)) {
       this.invalidateChargebackPreview();
+      return;
+    }
+    if (this.preview && indexedItemsRequireRecreation(this.preview.provider, this.preview.items)) {
+      this.invalidateChargebackPreview(AUTO_INDEXED_PREVIEW_MESSAGE);
       return;
     }
     if (this.preview && !this.canCreatePreviewAuto) {
@@ -964,7 +987,12 @@ export class Autos implements OnInit {
   readonly hasChargebackInformation = hasChargebackInformation;
 
   diagnosticLabel(entry: AutoDiagnosticEntry): string {
-    const solarLabel = solarCalculationStatusLabel(typeof entry === 'string' ? entry : entry.code);
+    const code = typeof entry === 'string' ? entry : entry.code;
+    if (code === 'missing-commission' && isIndexedAutoProvider(this.preview?.provider ?? this.generateForm.provider)) {
+      const details = typeof entry === 'string' ? [] : [entry.message, entry.detail];
+      return [...new Set([MISSING_INDEXED_COMMISSION_LABEL, ...details].filter(Boolean))].join(' — ');
+    }
+    const solarLabel = solarCalculationStatusLabel(code);
     if (solarLabel) {
       const details = typeof entry === 'string' ? [] : [entry.message, entry.detail];
       return [...new Set([solarLabel, ...details].filter(Boolean))].join(' — ');
@@ -1049,6 +1077,9 @@ export class Autos implements OnInit {
         if (this.showGenerateModal && isSolarAutoProvider(provider) && isAutoSolarInvalidation(event.reason) &&
             (this.hasCurrentPreview || this.isPreviewing || this.isCreating)) {
           this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+        } else if (this.showGenerateModal && isIndexedAutoProvider(provider) && isAutoIndexedInvalidation(event.reason) &&
+            (this.hasCurrentPreview || this.isPreviewing || this.isCreating)) {
+          this.invalidateChargebackPreview(AUTO_INDEXED_PREVIEW_MESSAGE);
         } else if (this.showGenerateModal && autoNeedsChargebackRulesVersion(provider) &&
             (isAutoChargebackInvalidation(event.reason) || event.reason === 'socket:reconnected') &&
             (this.hasCurrentPreview || this.isPreviewing || this.isCreating)) {
@@ -1157,6 +1188,10 @@ export class Autos implements OnInit {
             this.invalidateChargebackPreview();
             return;
           }
+          if (indexedItemsRequireRecreation(this.preview.provider, chunk.items)) {
+            this.invalidateChargebackPreview(AUTO_INDEXED_PREVIEW_MESSAGE);
+            return;
+          }
           this.preview = {
             ...this.preview,
             ...providedChargebackInformation(chunk),
@@ -1251,6 +1286,10 @@ export class Autos implements OnInit {
             this.invalidateChargebackPreview();
             return;
           }
+          if (indexedItemsRequireRecreation(this.preview.provider, chunk.items)) {
+            this.invalidateChargebackPreview(AUTO_INDEXED_PREVIEW_MESSAGE);
+            return;
+          }
           this.preview = {
             ...this.preview,
             ...providedChargebackInformation(chunk),
@@ -1288,8 +1327,9 @@ export class Autos implements OnInit {
 
   private invalidatePreviewOnChargebackError(error: unknown): boolean {
     const code = this.getBackendErrorCode(error);
-    if (code !== AUTO_CHARGEBACK_RULES_CHANGED_CODE && code !== AUTO_SOLAR_COMMISSION_CHANGED_CODE) return false;
-    this.invalidateChargebackPreview(code === AUTO_SOLAR_COMMISSION_CHANGED_CODE ? AUTO_SOLAR_PREVIEW_MESSAGE : AUTO_CHARGEBACK_PREVIEW_MESSAGE);
+    if (code !== AUTO_CHARGEBACK_RULES_CHANGED_CODE && code !== AUTO_SOLAR_COMMISSION_CHANGED_CODE && code !== AUTO_INDEXED_COMMISSION_CHANGED_CODE) return false;
+    this.invalidateChargebackPreview(code === AUTO_INDEXED_COMMISSION_CHANGED_CODE ? AUTO_INDEXED_PREVIEW_MESSAGE :
+      code === AUTO_SOLAR_COMMISSION_CHANGED_CODE ? AUTO_SOLAR_PREVIEW_MESSAGE : AUTO_CHARGEBACK_PREVIEW_MESSAGE);
     return true;
   }
 

@@ -231,6 +231,7 @@ export class GalpPowerGasContractCreate implements OnInit {
     tipoSegmento: 'Empresarial' as TipoSegmento,
 
     tipoProduto: 'Luz + Gás' as TipoProduto,
+    indexed: false,
 
     contratacao: 'Contratação Digital' as Contratacao,
 
@@ -1134,6 +1135,7 @@ export class GalpPowerGasContractCreate implements OnInit {
     const estado: GalpPowerGasContractStatus = this.contractForm.estado;
 
     const payload: CreateGalpPowerGasContractRequest = {
+      indexed: this.contractForm.indexed === true,
       clientId: this.client.id,
       companyId: this.contractForm.companyId,
 

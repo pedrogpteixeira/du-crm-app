@@ -95,6 +95,8 @@
               <span class="text-value">{{ item.campaign || '—' }}</span>
             </ng-container>
 
+            <ng-container *ngSwitchCase="'indexed'">{{ tariffLabel(item.indexed) }}</ng-container>
+
             <ng-container *ngSwitchCase="'power'">
               <span class="text-value">{{ item.power ?? '—' }}</span>
             </ng-container>

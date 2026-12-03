@@ -101,6 +101,7 @@ interface EditableContractForm {
 
   tipoSegmento: YesEnergyTipoSegmento;
   tipoProduto: YesEnergyTipoProduto;
+  indexed: boolean;
   contratacao: YesEnergyContratacao;
 
   tipoContratacaoLuz: YesEnergyTipoContratacao | '';
@@ -1885,6 +1886,7 @@ export class YesEnergyContractDetail implements OnInit {
         tipoSegmento: contract.tipoSegmento,
 
         tipoProduto: contract.tipoProduto,
+        indexed: contract.indexed === true,
 
         contratacao: contract.contratacao,
 
@@ -2014,6 +2016,9 @@ export class YesEnergyContractDetail implements OnInit {
 
   private buildPatchPayload(): UpdateYesEnergyContractRequest {
     const payload: UpdateYesEnergyContractRequest = {};
+
+    // Preserve legacy fixed contracts and send a boolean only when the modality changes.
+    this.assignChangedValue(payload, 'indexed', this.editForm.indexed === true, this.originalEditForm.indexed === true);
 
     this.assignChangedValue(
       payload,
@@ -2348,6 +2353,7 @@ export class YesEnergyContractDetail implements OnInit {
       tipoSegmento: 'Residencial',
 
       tipoProduto: 'Luz + Gás',
+      indexed: false,
 
       contratacao: 'Contratação Digital',
 

@@ -56,6 +56,7 @@ export interface NossaEnergiaB2BContractListUser {
 }
 
 export interface NossaEnergiaB2BContract {
+  indexed?: boolean;
   id: string;
   nomeClienteEmpresa: string;
   nif: number;
@@ -114,6 +115,7 @@ export interface NossaEnergiaB2BContractCampaign {
 }
 
 export interface NossaEnergiaB2BContractDetail {
+  indexed?: boolean;
   id: string;
   companyId: string;
   clientId: string;
@@ -191,6 +193,7 @@ export interface NossaEnergiaB2BContractDetail {
 }
 
 export interface CreateNossaEnergiaB2BContractRequest {
+  indexed?: boolean;
   clientId: string;
   companyId: string;
 
@@ -288,7 +291,7 @@ export type UpdateNossaEnergiaB2BContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type NossaEnergiaB2BContractList = ContractListItemBase<NossaEnergiaB2BContractStatus>;
+export type NossaEnergiaB2BContractList = ContractListItemBase<NossaEnergiaB2BContractStatus> & { indexed?: boolean };
 
 @Injectable({ providedIn: 'root' })
 export class NossaEnergiaB2BContractService {

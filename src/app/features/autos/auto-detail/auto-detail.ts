@@ -40,6 +40,12 @@ import {
   AUTO_RULES_CHANGED_MESSAGE,
   AUTO_CHARGEBACK_RULES_CHANGED_CODE,
   AUTO_SOLAR_COMMISSION_CHANGED_CODE,
+  AUTO_INDEXED_COMMISSION_CHANGED_CODE,
+  AUTO_INDEXED_DRAFT_MESSAGE,
+  indexedItemsRequireRecreation,
+  isIndexedAutoProvider,
+  isAutoIndexedInvalidation,
+  MISSING_INDEXED_COMMISSION_LABEL,
   AUTO_SOLAR_DRAFT_MESSAGE,
   solarItemsRequireRecreation,
   isSolarAutoProvider,
@@ -224,6 +230,11 @@ export class AutoDetail implements OnInit {
           this.showFinalizeConfirm = false;
           this.cdr.markForCheck();
         }
+        if (this.auto?.status === 'draft' && isIndexedAutoProvider(this.auto.provider) && isAutoIndexedInvalidation(event.reason)) {
+          this.rejectedDrafts.set(this.auto.id, AUTO_INDEXED_COMMISSION_CHANGED_CODE);
+          this.showFinalizeConfirm = false;
+          this.cdr.markForCheck();
+        }
         if (this.autoId) {
           this.loadAuto(false);
         }
@@ -283,7 +294,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
-          this.rememberStaleSolarDraft(auto);
+          this.rememberStaleCalculationDraft(auto);
           this.auto = auto;
           if (this.requiresRecreation) this.showFinalizeConfirm = false;
 
@@ -309,8 +320,8 @@ export class AutoDetail implements OnInit {
             return;
           }
 
-          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
-            this.rejectedDrafts.set(requestedAutoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+          if ([AUTO_SOLAR_COMMISSION_CHANGED_CODE, AUTO_INDEXED_COMMISSION_CHANGED_CODE].includes(this.getBackendErrorCode(error))) {
+            this.rejectedDrafts.set(requestedAutoId, this.getBackendErrorCode(error));
             this.showFinalizeConfirm = false;
           }
           this.errorMessage = this.getOperationError(
@@ -375,7 +386,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
-          this.rememberStaleSolarDraft(response);
+          this.rememberStaleCalculationDraft(response);
           this.auto = {
             ...this.auto,
             ...providedChargebackInformation(response),
@@ -399,8 +410,8 @@ export class AutoDetail implements OnInit {
             return;
           }
 
-          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
-            this.rejectedDrafts.set(requestedAutoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+          if ([AUTO_SOLAR_COMMISSION_CHANGED_CODE, AUTO_INDEXED_COMMISSION_CHANGED_CODE].includes(this.getBackendErrorCode(error))) {
+            this.rejectedDrafts.set(requestedAutoId, this.getBackendErrorCode(error));
             this.showFinalizeConfirm = false;
           }
           this.loadMoreErrorMessage = this.getOperationError(
@@ -897,7 +908,7 @@ export class AutoDetail implements OnInit {
         },
         error: (error) => {
           const code = this.getBackendErrorCode(error);
-          if ([AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_SOLAR_COMMISSION_CHANGED_CODE, 'auto-rules-changed', 'auto-vodafone-contract-changed', 'auto-periodicity-required', 'auto-periodicity-not-supported'].includes(code)) {
+          if ([AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_SOLAR_COMMISSION_CHANGED_CODE, AUTO_INDEXED_COMMISSION_CHANGED_CODE, 'auto-rules-changed', 'auto-vodafone-contract-changed', 'auto-periodicity-required', 'auto-periodicity-not-supported'].includes(code)) {
             this.rejectedDrafts.set(finalizingAutoId, code);
           }
           if (this.autoId !== finalizingAutoId) return;
@@ -1051,11 +1062,21 @@ export class AutoDetail implements OnInit {
       this.rejectedDrafts?.get(this.auto.id) === AUTO_CHARGEBACK_RULES_CHANGED_CODE
     );
   }
-  private rememberStaleSolarDraft(auto: AutoDetailModel): void {
+  private rememberStaleCalculationDraft(auto: AutoDetailModel): void {
     if (auto.status === 'draft' && solarItemsRequireRecreation(auto.provider, auto.items)) {
       this.rejectedDrafts.set(auto.id, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
       this.showFinalizeConfirm = false;
     }
+    if (auto.status === 'draft' && indexedItemsRequireRecreation(auto.provider, auto.items)) {
+      this.rejectedDrafts.set(auto.id, AUTO_INDEXED_COMMISSION_CHANGED_CODE);
+      this.showFinalizeConfirm = false;
+    }
+  }
+  get requiresIndexedRecreation(): boolean {
+    return !!this.auto && this.auto.status === 'draft' && (
+      indexedItemsRequireRecreation(this.auto.provider, this.auto.items) ||
+      this.rejectedDrafts?.get(this.auto.id) === AUTO_INDEXED_COMMISSION_CHANGED_CODE
+    );
   }
   get requiresSolarRecreation(): boolean {
     return !!this.auto && this.auto.status === 'draft' && (
@@ -1064,11 +1085,12 @@ export class AutoDetail implements OnInit {
     );
   }
   get rulesChangedMessage(): string {
+    if (this.requiresIndexedRecreation) return AUTO_INDEXED_DRAFT_MESSAGE;
     if (this.requiresSolarRecreation) return AUTO_SOLAR_DRAFT_MESSAGE;
     return this.requiresChargebackRecreation ? AUTO_CHARGEBACK_DRAFT_MESSAGE : AUTO_RULES_CHANGED_MESSAGE;
   }
   get requiresRecreation(): boolean {
-    return !!this.auto && (this.requiresSolarRecreation || this.requiresChargebackRecreation || autoRequiresRecreation(this.auto) ||
+    return !!this.auto && (this.requiresIndexedRecreation || this.requiresSolarRecreation || this.requiresChargebackRecreation || autoRequiresRecreation(this.auto) ||
       (this.auto.status === 'draft' && !!this.rejectedDrafts?.has(this.auto.id)));
   }
   get canFinalize(): boolean {
@@ -1105,7 +1127,12 @@ export class AutoDetail implements OnInit {
   readonly hasChargebackInformation = hasChargebackInformation;
 
   diagnosticLabel(entry: AutoDiagnosticEntry): string {
-    const solarLabel = solarCalculationStatusLabel(typeof entry === 'string' ? entry : entry.code);
+    const code = typeof entry === 'string' ? entry : entry.code;
+    if (code === 'missing-commission' && isIndexedAutoProvider(this.auto?.provider ?? '')) {
+      const details = typeof entry === 'string' ? [] : [entry.message, entry.detail];
+      return [...new Set([MISSING_INDEXED_COMMISSION_LABEL, ...details].filter(Boolean))].join(' — ');
+    }
+    const solarLabel = solarCalculationStatusLabel(code);
     if (solarLabel) {
       const details = typeof entry === 'string' ? [] : [entry.message, entry.detail];
       return [...new Set([solarLabel, ...details].filter(Boolean))].join(' — ');
@@ -1284,7 +1311,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
-          this.rememberStaleSolarDraft(response);
+          this.rememberStaleCalculationDraft(response);
           this.auto = {
             ...this.auto,
             ...response,
@@ -1299,8 +1326,8 @@ export class AutoDetail implements OnInit {
           if (revision !== this.itemsRevision) {
             return;
           }
-          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
-            this.rejectedDrafts.set(autoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+          if ([AUTO_SOLAR_COMMISSION_CHANGED_CODE, AUTO_INDEXED_COMMISSION_CHANGED_CODE].includes(this.getBackendErrorCode(error))) {
+            this.rejectedDrafts.set(autoId, this.getBackendErrorCode(error));
             this.showFinalizeConfirm = false;
           }
           this.loadMoreErrorMessage = this.getOperationError(
@@ -1369,7 +1396,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
-          this.rememberStaleSolarDraft(response);
+          this.rememberStaleCalculationDraft(response);
           this.auto = {
             ...this.auto,
             ...providedChargebackInformation(response),
@@ -1383,8 +1410,8 @@ export class AutoDetail implements OnInit {
         },
         error: (error) => {
           this.isLoadingAllItems = false;
-          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
-            this.rejectedDrafts.set(autoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+          if ([AUTO_SOLAR_COMMISSION_CHANGED_CODE, AUTO_INDEXED_COMMISSION_CHANGED_CODE].includes(this.getBackendErrorCode(error))) {
+            this.rejectedDrafts.set(autoId, this.getBackendErrorCode(error));
             this.showFinalizeConfirm = false;
           }
           this.loadMoreErrorMessage = this.getOperationError(

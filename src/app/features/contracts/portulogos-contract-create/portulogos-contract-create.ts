@@ -229,6 +229,7 @@ export class PortulogosContractCreate implements OnInit {
     tipoSegmento: 'Empresarial' as TipoSegmento,
 
     tipoProduto: 'Luz + Gás' as TipoProduto,
+    indexed: false,
 
     contratacao: 'Contratação Digital' as Contratacao,
 
@@ -1103,6 +1104,7 @@ export class PortulogosContractCreate implements OnInit {
     const estado: PortulogosContractStatus = this.estadoOptions[0];
 
     const payload: CreatePortulogosContractRequest = {
+      indexed: this.contractForm.indexed === true,
       clientId: this.client.id,
       companyId: this.contractForm.companyId,
 

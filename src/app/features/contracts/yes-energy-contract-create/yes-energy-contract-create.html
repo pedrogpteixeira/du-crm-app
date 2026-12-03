@@ -480,6 +480,17 @@
     <article class="card">
       <div class="section-title">Dados Produto</div>
 
+      <div class="form-grid two-columns">
+        <label>
+          Modalidade tarifária
+
+          <select [(ngModel)]="contractForm.indexed">
+            <option [ngValue]="false">Fixo</option>
+            <option [ngValue]="true">Indexado</option>
+          </select>
+        </label>
+      </div>
+
       <ng-container *ngIf="isProLayout()">
         <div class="form-grid two-columns">
           <label>

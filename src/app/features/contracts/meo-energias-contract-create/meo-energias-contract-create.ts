@@ -73,6 +73,7 @@ interface MeoEnergiasContractCreateForm {
 
   tipoSegmento: MeoEnergiasTipoSegmento;
   tipoProduto: MeoEnergiasTipoProduto;
+  indexed: boolean;
   contratacao: MeoEnergiasContratacao;
 
   tipoContratacaoLuz: MeoEnergiasTipoContratacao | '';
@@ -289,6 +290,7 @@ export class MeoEnergiasContractCreate implements OnInit {
 
     tipoSegmento: 'Residencial',
     tipoProduto: 'Luz',
+    indexed: false,
     contratacao: 'Contratação Digital',
 
     tipoContratacaoLuz: 'Mudança de Comercializadora',
@@ -1170,6 +1172,7 @@ export class MeoEnergiasContractCreate implements OnInit {
     const estado: MeoEnergiasContractStatus = this.estadoOptions[0];
 
     const payload: CreateMeoEnergiasContractRequest = {
+      indexed: this.contractForm.indexed === true,
       companyId: MEO_ENERGIAS_COMPANY_ID,
 
       clientId: this.client.id,
