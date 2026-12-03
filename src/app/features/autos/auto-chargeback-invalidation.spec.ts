@@ -12,6 +12,8 @@ import {
   ActiveAutoProvider, AutoDetail as AutoDetailModel, AutoItem, AutoPreview, AutoPreviewChunk,
   AUTO_PROVIDER_OPTIONS, AutoService, autoChargebackDraftRequiresRecreation,
   AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_CHARGEBACK_PREVIEW_MESSAGE,
+  AUTO_SOLAR_COMMISSION_CHANGED_CODE, AUTO_SOLAR_PREVIEW_MESSAGE, AUTO_SOLAR_DRAFT_MESSAGE,
+  solarItemsRequireRecreation,
 } from '../../core/services/auto';
 import { Autos } from './autos';
 import { AutoDetail } from './auto-detail/auto-detail';
@@ -31,7 +33,7 @@ const preview = (provider: ActiveAutoProvider = 'repsol'): AutoPreview => ({
   pagination: { offset: 0, limit: 50, total: 1, hasMore: false },
 });
 
-function setup() {
+function setup(operationError = changed) {
   const events = new Subject<AutosInvalidationEvent>();
   const reads = new Subject<AutoPreview>();
   const chunks = new Subject<AutoPreviewChunk>();
@@ -40,8 +42,8 @@ function setup() {
   const service = {
     autosInvalidated$: events, autosState$: EMPTY, refreshAutos: () => of([]),
     previewAuto: () => reads, getPreviewChunk: () => chunks,
-    createAuto: () => { createCalls++; return throwError(() => changed); },
-    finalizeAuto: () => { finalizeCalls++; return throwError(() => changed); },
+    createAuto: () => { createCalls++; return throwError(() => operationError); },
+    finalizeAuto: () => { finalizeCalls++; return throwError(() => operationError); },
   };
   const injector = Injector.create({ providers: [
     { provide: AutoService, useValue: service },
@@ -116,11 +118,17 @@ describe('Chargeback draft and preview invalidation', () => {
     service.finalizeAuto('a1', {}, 'repsol', 2).subscribe();
     service.finalizeAuto('a1', {}, 'vodafone').subscribe();
     expect(calls.length).toBe(2);
+    service.finalizeAuto('solar', {}, 'galp-solar', 2, [{}]).subscribe({ error: e => errors.push(e.code) });
+    expect(errors.at(-1)).toBe(AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+    expect(calls.length).toBe(2);
+    service.finalizeAuto('solar', {}, 'galp-solar', 2, [{ solarCalculationVersion: 1 }]).subscribe();
+    expect(calls.length).toBe(3);
     const received: string[] = [];
     service.autosInvalidated$.subscribe(e => received.push(e.reason ?? ''));
-    for (const reason of reasons) events.next(event(reason));
+    const financialReasons = [...reasons, 'auto:solar-commission-config-changed'];
+    for (const reason of financialReasons) events.next(event(reason));
     events.next(event('ordinary-event'));
-    expect(received).toEqual(reasons); // must be immediate, even before the ordinary debounce fires
+    expect(received).toEqual(financialReasons); // must be immediate, even before the ordinary debounce fires
     injector.destroy();
   });
   for (const reason of reasons) {
@@ -252,5 +260,81 @@ describe('Repsol Condomínios proportional chargeback presentation', () => {
     expect(f.component.diagnosticLabel(initial.diagnostics[0])).toBe('Validar repartição da comissão Dual');
     expect(f.detail.diagnosticLabel(initial.diagnostics[0])).toBe('Validar repartição da comissão Dual');
     f.destroy();
+  });
+});
+
+
+describe('Solar calculation invalidation', () => {
+  const solarEvent = 'auto:solar-commission-config-changed';
+  const solarError = { status: 409, error: { code: AUTO_SOLAR_COMMISSION_CHANGED_CODE } };
+  const fresh = (provider: ActiveAutoProvider = 'galp-solar'): AutoPreview => {
+    const result = preview(provider);
+    return { ...result, items: result.items.map(item => ({ ...item, solarCalculationVersion: 1 })) };
+  };
+  it('only requires positive integral versions in solar items', () => {
+    for (const version of [undefined, 0, -1, 0.5, NaN]) {
+      expect(solarItemsRequireRecreation('galp-solar', [{ solarCalculationVersion: version }])).toBeTrue();
+      expect(solarItemsRequireRecreation('iberdrola-solar', [{ solarCalculationVersion: version }])).toBeTrue();
+      expect(solarItemsRequireRecreation('repsol', [{ solarCalculationVersion: version }])).toBeFalse();
+    }
+    expect(solarItemsRequireRecreation('galp-solar', [{ solarCalculationVersion: 1 }])).toBeFalse();
+    expect(solarItemsRequireRecreation('galp-solar', [])).toBeFalse();
+  });
+  it('rejects historical previews and permits new solar previews', () => {
+    const f = setup(); f.component.generateForm.provider = 'galp-solar';
+    f.component.previewAuto(); f.reads.next(preview('galp-solar'));
+    expect(f.component.preview).toBeNull();
+    expect(f.component.modalErrorMessage).toBe(AUTO_SOLAR_PREVIEW_MESSAGE);
+    f.component.previewAuto(); f.reads.next(fresh());
+    expect(f.component.canCreatePreviewAuto).toBeTrue(); f.destroy();
+  });
+  it('invalidates an old paginated item', () => {
+    const f = setup(); f.component.generateForm.provider = 'galp-solar';
+    const initial = fresh(); initial.pagination.hasMore = true;
+    f.component.previewAuto(); f.reads.next(initial); f.reads.complete(); f.component.loadMorePreview();
+    f.chunks.next({ items: [{ ...initial.items[0], id: 'old', solarCalculationVersion: undefined }], pagination: initial.pagination });
+    expect(f.component.preview).toBeNull(); expect(f.component.modalErrorMessage).toBe(AUTO_SOLAR_PREVIEW_MESSAGE); f.destroy();
+  });
+  it('invalidates solar previews immediately and cancels in-flight reads', () => {
+    const f = setup(); f.component.generateForm.provider = 'iberdrola-solar';
+    f.component.previewAuto(); f.events.next(event(solarEvent)); f.reads.next(fresh('iberdrola-solar'));
+    expect(f.component.preview).toBeNull(); expect(f.component.isPreviewing).toBeFalse();
+    expect(f.component.modalErrorMessage).toBe(AUTO_SOLAR_PREVIEW_MESSAGE); f.destroy();
+  });
+  it('does not invalidate a non-solar preview on solar-only events', () => {
+    const f = setup(); f.component.previewAuto(); f.reads.next(preview()); f.reads.complete();
+    f.events.next(event(solarEvent)); expect(f.component.canCreatePreviewAuto).toBeTrue(); f.destroy();
+  });
+  it('handles solar 409 in creation and generation', () => {
+    const f = setup(solarError); f.component.generateForm.provider = 'galp-solar';
+    f.component.previewAuto(); f.reads.next(fresh()); f.reads.complete();
+    f.component.createAuto(); f.component.confirmCreateAuto();
+    expect(f.createCalls()).toBe(1); expect(f.component.preview).toBeNull();
+    expect(f.component.showCreateConfirm).toBeFalse(); expect(f.component.modalErrorMessage).toBe(AUTO_SOLAR_PREVIEW_MESSAGE); f.destroy();
+    const g = setup(); g.component.generateForm.provider = 'galp-solar';
+    g.component.previewAuto(); g.reads.error(solarError);
+    expect(g.component.modalErrorMessage).toBe(AUTO_SOLAR_PREVIEW_MESSAGE); g.destroy();
+  });
+  it('blocks old drafts and remembers solar 409 without blocking deletion or history', () => {
+    const f = setup(solarError); f.detail.autoId = 'a1'; f.detail.auto = f.draft('galp-solar', 2);
+    expect(f.detail.canFinalize).toBeFalse(); expect(f.detail.canDelete).toBeTrue();
+    f.detail.confirmFinalize(); expect(f.finalizeCalls()).toBe(0);
+    f.detail.auto = { ...f.draft('galp-solar', 2), items: fresh().items };
+    expect(f.detail.canFinalize).toBeTrue(); f.detail.requestFinalize(); f.detail.confirmFinalize();
+    expect(f.finalizeCalls()).toBe(1); expect(f.detail.rulesChangedMessage).toBe(AUTO_SOLAR_DRAFT_MESSAGE);
+    expect(f.detail.canFinalize).toBeFalse(); expect(f.detail.canDelete).toBeTrue();
+    f.detail.auto = { ...f.detail.auto!, status: 'finalized' }; expect(f.detail.requiresRecreation).toBeFalse(); f.destroy();
+  });
+  it('translates solar diagnostics and preserves the detailed backend message and signed movement', () => {
+    const f = setup();
+    const diagnostic = { code: 'missing-solar-commission', message: 'Não existe escalão para 8 painéis.' };
+    expect(f.component.diagnosticLabel(diagnostic)).toContain(diagnostic.message);
+    expect(f.detail.diagnosticLabel(diagnostic)).toContain('Comissão solar não configurada');
+    const table = new AutoItemsTable(); table.provider = 'galp-solar';
+    const item: AutoItem = { contractId: 'c1', commission: 0, movementType: 'zero', calculationStatus: 'missing-solar-data', calculationMessage: 'Número de painéis inválido.' };
+    table.openMovementDescription({ stopPropagation() {}, currentTarget: null } as unknown as MouseEvent, item);
+    expect(table.selectedMovementDescription?.diagnostic).toContain('Dados da instalação solar em falta ou inválidos.');
+    expect(table.selectedMovementDescription?.diagnostic).toContain(item.calculationMessage!);
+    expect(table.selectedMovementDescription?.amount).toBe(0); f.destroy();
   });
 });

@@ -2676,6 +2676,15 @@ label {
 .coverage-status[data-status='active'] { color: var(--app-success); background: var(--app-success-soft); }
 .coverage-status[data-status='inactive'] { color: var(--app-text-muted); background: var(--app-surface-muted); }
 .coverage-status[data-status='missing'] { color: var(--app-warning); background: var(--app-warning-soft); }
+.coverage-solar-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0;
+  color: var(--app-warning);
+  font-size: 12px;
+  .material-symbols-rounded { flex: 0 0 auto; font-size: 16px; }
+}
 .coverage-error { color: var(--app-danger); padding: 8px 0; }
 .coverage-out-of-profile { padding-top: 12px; }
 .commission-disclosure:disabled { cursor: not-allowed; opacity: .55; }
@@ -2889,4 +2898,38 @@ label {
   .material-symbols-rounded { font-size: 18px; }
   &:hover { background: var(--app-accent-soft); border-color: var(--app-accent); }
   &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+}
+
+/* Solar commission editor: same modal and input tokens as the legacy editor. */
+.solar-enable-option { margin-bottom: 12px; }
+.solar-editor-heading {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: 14px;
+  strong { color: var(--app-text); font-size: 13px; }
+  .commission-helper { margin: 4px 0; }
+}
+.solar-tier-count { margin: 6px 0; }
+.solar-tier-list { display: grid; gap: 8px; }
+.solar-tier-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 42px;
+  align-items: end; gap: 10px; padding: 10px;
+  border: 1px solid var(--app-border); border-radius: 12px;
+  background: var(--app-surface-muted);
+  input { background: var(--app-surface); color: var(--app-text); border-color: var(--app-border); }
+}
+.solar-additional-conditions {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border);
+  .commission-form-section-title { margin-bottom: 8px; }
+}
+.solar-battery-field { margin-top: 0; grid-template-columns: minmax(0, 1fr); max-width: 340px;
+  input { background: var(--app-surface); color: var(--app-text); border-color: var(--app-border); }
+}
+.solar-validation-error { color: var(--app-text); border-inline-start: 3px solid #dc2626; padding-inline-start: 8px; font-size: 12px; }
+.solar-card-tiers { max-height: 160px; overflow-y: auto; scrollbar-width: thin; }
+.solar-battery-summary { border-top: 1px solid var(--app-border); padding-top: 8px; margin-top: 8px; }
+@media (max-width: 520px) {
+  .solar-tier-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .solar-tier-row .remove-power-button { justify-self: end; }
 }

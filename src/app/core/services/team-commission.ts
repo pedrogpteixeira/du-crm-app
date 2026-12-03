@@ -19,7 +19,8 @@ export type TeamCommissionField =
   | 'PELCommission'
   | 'PELPlusCommission'
   | 'PGICommission'
-  | 'MGICommission';
+  | 'MGICommission'
+  | 'solarCommission';
 
 export type TeamCommissionSegmentMode = 'enum' | 'free-text' | 'unknown';
 
@@ -56,6 +57,7 @@ export interface TeamCommissionCoverage {
       segment: TeamCommissionSegment;
       status: 'active' | 'inactive' | 'missing';
       commissionId: string | null;
+      solarConfigured?: boolean;
     }[];
   }[];
   outOfProfile: {
@@ -74,6 +76,22 @@ export interface TeamCommissionCoverage {
 export interface ElectricityPowerCommission {
   powerKva: number;
   commission: number;
+}
+
+export interface SolarPanelCommissionTier {
+  minPanels: number;
+  maxPanels: number | null;
+  commission: number;
+}
+
+export interface SolarCommissionConfig {
+  panelTiers: SolarPanelCommissionTier[];
+  batteryCommission: number | null;
+}
+
+/** The server profile, not Autos availability, determines the editor mode. */
+export function supportsSolarCommission(profile?: TeamCommissionProfile | null): boolean {
+  return profile?.suggestedFields.includes('solarCommission') ?? false;
 }
 
 export interface TeamCommission {
@@ -100,6 +118,8 @@ export interface TeamCommission {
   PGICommission: number;
   MGICommission: number;
   PELPlusCommission: number;
+
+  solarCommission?: SolarCommissionConfig | null;
 
   active: boolean;
 
@@ -129,6 +149,8 @@ export interface CreateTeamCommissionRequest {
   PGICommission: number;
   MGICommission: number;
   PELPlusCommission: number;
+
+  solarCommission?: SolarCommissionConfig | null;
 }
 
 export interface BulkTeamCommissionRequest extends Omit<CreateTeamCommissionRequest, 'teamId'> {
@@ -165,6 +187,8 @@ export interface UpdateTeamCommissionRequest {
   PGICommission?: number;
   MGICommission?: number;
   PELPlusCommission?: number;
+
+  solarCommission?: SolarCommissionConfig | null;
 
   active?: boolean;
 }

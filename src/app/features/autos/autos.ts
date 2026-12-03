@@ -36,6 +36,12 @@ import {
   getAutoPeriodicityError,
   AUTO_OPERATION_ERROR_LABELS,
   AUTO_CHARGEBACK_RULES_CHANGED_CODE,
+  AUTO_SOLAR_COMMISSION_CHANGED_CODE,
+  AUTO_SOLAR_PREVIEW_MESSAGE,
+  solarItemsRequireRecreation,
+  isSolarAutoProvider,
+  isAutoSolarInvalidation,
+  solarCalculationStatusLabel,
   AUTO_CHARGEBACK_PREVIEW_MESSAGE,
   autoNeedsChargebackRulesVersion,
   autoChargebackVersionIsCompatible,
@@ -247,6 +253,7 @@ export class Autos implements OnInit {
     return !!this.preview && !!this.previewPayload &&
       isAutoProviderActive(this.preview.provider) && isAutoProviderActive(this.previewPayload.provider) &&
       autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion) &&
+      !solarItemsRequireRecreation(this.preview.provider, this.preview.items) &&
       this.generationProviderOptions.some(option => option.id === this.previewPayload?.provider) &&
       this.preview.provider === this.previewPayload.provider &&
       this.preview.periodicity === this.previewPayload.periodicity &&
@@ -524,6 +531,10 @@ export class Autos implements OnInit {
             this.cdr.markForCheck();
             return;
           }
+          if (solarItemsRequireRecreation(preview.provider, preview.items)) {
+            this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+            return;
+          }
           if (!autoChargebackVersionIsCompatible(preview.provider, preview.chargebackRulesVersion)) {
             this.invalidateChargebackPreview();
             return;
@@ -604,6 +615,10 @@ export class Autos implements OnInit {
             return;
           }
 
+          if (solarItemsRequireRecreation(this.preview.provider, chunk.items)) {
+            this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+            return;
+          }
           if (chunk.chargebackRulesVersion !== undefined &&
               !autoChargebackVersionIsCompatible(this.preview.provider, chunk.chargebackRulesVersion)) {
             this.invalidateChargebackPreview();
@@ -641,6 +656,10 @@ export class Autos implements OnInit {
   }
 
   createAuto(): void {
+    if (this.preview && solarItemsRequireRecreation(this.preview.provider, this.preview.items)) {
+      this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+      return;
+    }
     if (this.preview && !autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion)) {
       this.invalidateChargebackPreview();
       return;
@@ -677,6 +696,10 @@ export class Autos implements OnInit {
   confirmCreateAuto(): void {
     const previewId = this.currentPreviewId;
 
+    if (this.preview && solarItemsRequireRecreation(this.preview.provider, this.preview.items)) {
+      this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+      return;
+    }
     if (this.preview && !autoChargebackVersionIsCompatible(this.preview.provider, this.preview.chargebackRulesVersion)) {
       this.invalidateChargebackPreview();
       return;
@@ -941,6 +964,11 @@ export class Autos implements OnInit {
   readonly hasChargebackInformation = hasChargebackInformation;
 
   diagnosticLabel(entry: AutoDiagnosticEntry): string {
+    const solarLabel = solarCalculationStatusLabel(typeof entry === 'string' ? entry : entry.code);
+    if (solarLabel) {
+      const details = typeof entry === 'string' ? [] : [entry.message, entry.detail];
+      return [...new Set([solarLabel, ...details].filter(Boolean))].join(' — ');
+    }
     if ((typeof entry === 'string' ? entry : entry.code) === 'chargeback-rule-unavailable') {
       return CHARGEBACK_RULE_UNAVAILABLE_LABEL;
     }
@@ -1018,7 +1046,10 @@ export class Autos implements OnInit {
       .subscribe(event => {
         const provider = this.previewPayload?.provider ?? this.generateForm.provider;
         // Events currently carry no provider identifier. Invalidate conservatively.
-        if (this.showGenerateModal && autoNeedsChargebackRulesVersion(provider) &&
+        if (this.showGenerateModal && isSolarAutoProvider(provider) && isAutoSolarInvalidation(event.reason) &&
+            (this.hasCurrentPreview || this.isPreviewing || this.isCreating)) {
+          this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+        } else if (this.showGenerateModal && autoNeedsChargebackRulesVersion(provider) &&
             (isAutoChargebackInvalidation(event.reason) || event.reason === 'socket:reconnected') &&
             (this.hasCurrentPreview || this.isPreviewing || this.isCreating)) {
           this.invalidateChargebackPreview(event.reason === 'socket:reconnected'
@@ -1065,7 +1096,7 @@ export class Autos implements OnInit {
       filters.calculationStatuses?.map((value) =>
         value === 'chargeback-window-expired'
           ? 'Chargeback expirado'
-          : value,
+          : solarCalculationStatusLabel(value) ?? value,
       ),
     );
     bool('DD', filters.directDebit);
@@ -1117,6 +1148,10 @@ export class Autos implements OnInit {
             return;
           }
 
+          if (solarItemsRequireRecreation(this.preview.provider, chunk.items)) {
+            this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+            return;
+          }
           if (chunk.chargebackRulesVersion !== undefined &&
               !autoChargebackVersionIsCompatible(this.preview.provider, chunk.chargebackRulesVersion)) {
             this.invalidateChargebackPreview();
@@ -1207,6 +1242,10 @@ export class Autos implements OnInit {
             return;
           }
 
+          if (solarItemsRequireRecreation(this.preview.provider, chunk.items)) {
+            this.invalidateChargebackPreview(AUTO_SOLAR_PREVIEW_MESSAGE);
+            return;
+          }
           if (chunk.chargebackRulesVersion !== undefined &&
               !autoChargebackVersionIsCompatible(this.preview.provider, chunk.chargebackRulesVersion)) {
             this.invalidateChargebackPreview();
@@ -1248,8 +1287,9 @@ export class Autos implements OnInit {
   }
 
   private invalidatePreviewOnChargebackError(error: unknown): boolean {
-    if (this.getBackendErrorCode(error) !== AUTO_CHARGEBACK_RULES_CHANGED_CODE) return false;
-    this.invalidateChargebackPreview();
+    const code = this.getBackendErrorCode(error);
+    if (code !== AUTO_CHARGEBACK_RULES_CHANGED_CODE && code !== AUTO_SOLAR_COMMISSION_CHANGED_CODE) return false;
+    this.invalidateChargebackPreview(code === AUTO_SOLAR_COMMISSION_CHANGED_CODE ? AUTO_SOLAR_PREVIEW_MESSAGE : AUTO_CHARGEBACK_PREVIEW_MESSAGE);
     return true;
   }
 

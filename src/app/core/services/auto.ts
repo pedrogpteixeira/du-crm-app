@@ -150,12 +150,43 @@ export function isAutoChargebackInvalidation(reason?: string): boolean {
     reason === 'auto:campaign-chargeback-config-changed';
 }
 
+export const AUTO_SOLAR_COMMISSION_CHANGED_CODE = 'auto-solar-commission-changed';
+export const AUTO_SOLAR_PREVIEW_MESSAGE =
+  'O cálculo solar está desatualizado. Gere uma nova pré-visualização para continuar.';
+export const AUTO_SOLAR_DRAFT_MESSAGE =
+  'O cálculo solar deste rascunho está desatualizado. Elimine o rascunho e gere uma nova pré-visualização e um novo Auto.';
+
+export function isSolarAutoProvider(provider: string): boolean {
+  return ['galp-solar', 'iberdrola-solar', 'edp-solar'].includes(provider);
+}
+
+/** Version is item-level; the backend validates the full snapshot at settlement. */
+export function solarItemsRequireRecreation(provider: string, items: readonly Pick<AutoItem, 'solarCalculationVersion'>[] = []): boolean {
+  return isAutoProviderActive(provider) && isSolarAutoProvider(provider) && items.some(item =>
+    !Number.isSafeInteger(item.solarCalculationVersion) || (item.solarCalculationVersion ?? 0) < 1);
+}
+
+export function isAutoSolarInvalidation(reason?: string): boolean {
+  return reason === 'auto:solar-commission-config-changed';
+}
+
+export const SOLAR_CALCULATION_STATUS_LABELS: Readonly<Record<string, string>> = {
+  'missing-solar-data': 'Dados da instalação solar em falta ou inválidos.',
+  'missing-solar-commission': 'Comissão solar não configurada para esta instalação.',
+};
+
+export function solarCalculationStatusLabel(code?: string): string | undefined {
+  return code && Object.prototype.hasOwnProperty.call(SOLAR_CALCULATION_STATUS_LABELS, code)
+    ? SOLAR_CALCULATION_STATUS_LABELS[code] : undefined;
+}
+
 export const AUTO_RULES_CHANGED_MESSAGE = 'As regras financeiras foram alteradas. Elimine o rascunho, se existir, e gere um novo preview e Auto.';
 export const AUTO_OPERATION_ERROR_LABELS: Readonly<Record<string, string>> = {
   'auto-periodicity-required': 'Selecione a periodicidade do Auto.',
   'auto-periodicity-not-supported': 'A periodicidade selecionada não é suportada pela comercializadora. A Vodafone aceita apenas Autos mensais.',
   'auto-rules-changed': AUTO_RULES_CHANGED_MESSAGE,
   [AUTO_CHARGEBACK_RULES_CHANGED_CODE]: AUTO_CHARGEBACK_DRAFT_MESSAGE,
+  [AUTO_SOLAR_COMMISSION_CHANGED_CODE]: AUTO_SOLAR_DRAFT_MESSAGE,
   'auto-vodafone-contract-changed': 'Os dados do contrato Vodafone foram alterados. Gere novamente o preview e o Auto.',
 };
 export const MISSING_CONTRACT_COMMISSION_LABEL = 'Comissão Comercial não definida no contrato Vodafone.';
@@ -177,6 +208,9 @@ export type AutoItemColumnKey =
   | 'dataAtivacao'
   | 'comissaoComercial'
   | 'calculatedCommission'
+  | 'solarPanelCount'
+  | 'solarHasBattery'
+  | 'solarCalculatedCommission'
   | 'registrationCode'
   | 'tipoProduto'
   | 'calculationStatus'
@@ -278,6 +312,9 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'activeDays',
     'registrationName',
     'tipoSegmento',
+    'solarPanelCount',
+    'solarHasBattery',
+    'solarCalculatedCommission',
     'movementType',
     'commission',
   ],
@@ -292,6 +329,9 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'activeDays',
     'registrationName',
     'tipoSegmento',
+    'solarPanelCount',
+    'solarHasBattery',
+    'solarCalculatedCommission',
     'movementType',
     'commission',
   ],
@@ -320,6 +360,9 @@ export const AUTO_COLUMNS_BY_PROVIDER: Readonly<
     'activeDays',
     'registrationName',
     'tipoSegmento',
+    'solarPanelCount',
+    'solarHasBattery',
+    'solarCalculatedCommission',
     'movementType',
     'commission',
   ],
@@ -351,6 +394,14 @@ export interface Auto extends ChargebackInformation {
   totalNegative: number;
   totalNet: number;
   fileKey?: string;
+}
+
+export interface SolarCommissionBreakdown {
+  minPanels: number;
+  maxPanels: number | null;
+  panelCommission: number;
+  batteryCommission: number;
+  total: number;
 }
 
 export interface AutoItem extends ChargebackItemInformation {
@@ -386,6 +437,11 @@ export interface AutoItem extends ChargebackItemInformation {
   movementType: AutoMovementType;
   movementDescription?: string;
   calculationStatus?: string;
+  calculationMessage?: string | null;
+  solarCalculationVersion?: number;
+  solarPanelCount?: number | null;
+  solarHasBattery?: boolean | null;
+  solarCommissionBreakdown?: SolarCommissionBreakdown;
   refundOutsideChargeback?: boolean;
   commission: number;
   calculatedCommission?: number;
@@ -773,8 +829,12 @@ export class AutoService {
     payload: FinalizeAutoRequest,
     provider: AutoProvider,
     chargebackRulesVersion?: number,
+    items: readonly Pick<AutoItem, 'solarCalculationVersion'>[] = [],
   ): Observable<Auto> {
     if (!isAutoProviderActive(provider)) return disabledProviderError();
+    if (solarItemsRequireRecreation(provider, items)) {
+      return throwError(() => Object.assign(new Error(AUTO_SOLAR_DRAFT_MESSAGE), { code: AUTO_SOLAR_COMMISSION_CHANGED_CODE }));
+    }
     if (autoChargebackDraftRequiresRecreation({ provider, status: 'draft', chargebackRulesVersion })) {
       return throwError(() => Object.assign(new Error(AUTO_CHARGEBACK_DRAFT_MESSAGE), {
         code: AUTO_CHARGEBACK_RULES_CHANGED_CODE,
@@ -967,7 +1027,7 @@ export class AutoService {
       .listenAutosInvalidated()
       .pipe(
         // Financial invalidations must not be swallowed by a later ordinary event.
-        debounce(event => isAutoChargebackInvalidation(event.reason) ? of(null) : timer(300)),
+        debounce(event => isAutoChargebackInvalidation(event.reason) || isAutoSolarInvalidation(event.reason) ? of(null) : timer(300)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((event) => {

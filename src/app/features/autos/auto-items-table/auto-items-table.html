@@ -16,6 +16,7 @@
         <th
           *ngFor="let column of columns"
           [attr.data-column]="column"
+          [attr.title]="column === 'solarHasBattery' ? 'Presença de baterias na instalação: Sim, Não ou - quando indisponível.' : null"
         >
           {{ columnLabel(column) }}
         </th>
@@ -74,6 +75,11 @@
             <ng-container *ngSwitchCase="'dataAtivacao'">{{ formatDate(item.dataAtivacao) }}</ng-container>
             <ng-container *ngSwitchCase="'comissaoComercial'">{{ item.comissaoComercial == null ? '-' : formatCurrency(item.comissaoComercial) }}</ng-container>
             <ng-container *ngSwitchCase="'calculatedCommission'">{{ item.calculatedCommission == null ? '-' : formatCurrency(item.calculatedCommission) }}</ng-container>
+            <ng-container *ngSwitchCase="'solarPanelCount'">{{ solarPanelLabel(item.solarPanelCount) }}</ng-container>
+            <ng-container *ngSwitchCase="'solarHasBattery'">{{ solarBatteryLabel(item.solarHasBattery) }}</ng-container>
+            <ng-container *ngSwitchCase="'solarCalculatedCommission'">
+              <span class="solar-calculated-value">{{ solarCalculatedAmount(item) }}</span>
+            </ng-container>
             <ng-container *ngSwitchCase="'registrationCode'">{{ item.registrationCode || '-' }}</ng-container>
             <ng-container *ngSwitchCase="'tipoProduto'">{{ item.tipoProduto || '-' }}</ng-container>
             <ng-container *ngSwitchCase="'calculationStatus'">{{ item.calculationStatus === 'missing-contract-commission' ? 'Comissão Comercial não definida' : (item.calculationStatus === 'ok' ? 'OK' : item.calculationStatus || '-') }}</ng-container>
@@ -296,6 +302,8 @@
   [refundOutsideChargeback]="movement.refundOutsideChargeback"
   [chargebackInfo]="movement.chargebackInfo"
   [diagnostic]="movement.diagnostic"
+  [solarInfo]="movement.solarInfo"
+  [solarHasBattery]="movement.solarHasBattery"
   (closed)="closeMovementDescription()"
 />
 

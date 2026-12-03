@@ -538,3 +538,15 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* Compact solar-only columns; the signed movement remains in Comissão. */
+.items-table :is(th, td)[data-column='solarPanelCount'],
+.items-table :is(th, td)[data-column='solarHasBattery'] {
+  min-width: 62px;
+  text-align: center;
+}
+.items-table :is(td)[data-column='solarPanelCount'] .contract-cell-link,
+.items-table :is(td)[data-column='solarHasBattery'] .contract-cell-link { justify-content: center; }
+.items-table :is(th, td)[data-column='solarCalculatedCommission'] { text-align: right; }
+.items-table td[data-column='solarCalculatedCommission'] .contract-cell-link { justify-content: flex-end; }
+.solar-calculated-value { font-variant-numeric: tabular-nums; font-weight: 750; }

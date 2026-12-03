@@ -632,6 +632,10 @@
                 <div><strong>{{ coverage.summary.missing }}</strong><span>Em falta</span></div>
               </div>
               <p class="commission-helper">O resumo considera comercializadoras ativas, com Autos e segmentos enumerados. Não valida os valores financeiros nem a aplicabilidade à equipa.</p>
+              <p class="coverage-solar-notice" *ngIf="solarUnconfiguredCoverageCount > 0" role="status">
+                <span class="material-symbols-rounded" aria-hidden="true">info</span>
+                {{ solarUnconfiguredCoverageCount }} segmento(s) com comissão solar por definir. O estado ativo de uma configuração não garante que os escalões solares estejam definidos.
+              </p>
               <p class="commission-helper" *ngIf="!coverage.teamActive">Equipa inativa.</p>
               <details class="coverage-details">
                 <summary>Ver cobertura por comercializadora · {{ companiesWithoutAutosCount }} sem Autos · {{ coverage.outOfProfile.length }} fora do perfil</summary>
@@ -649,6 +653,7 @@
                     <div class="coverage-segment" *ngFor="let item of entry.segments">
                       <span>{{ getSegmentLabel(item.segment) }}</span>
                       <span class="coverage-status" [attr.data-status]="item.status">{{ coverageStatusLabel(item.status) }}</span>
+                      <span *ngIf="item.solarConfigured === false" class="coverage-status" data-status="missing" title="Configuração solar por definir, independentemente do estado do registo.">Solar por definir</span>
                       <button type="button" class="commission-disclosure" *ngIf="item.status === 'missing'"
                         [disabled]="!canCreateCoverageCommission(entry.companyId, item.segment)"
                         (click)="openCoverageCreate(entry.companyId, item.segment)">Criar</button>
@@ -726,6 +731,27 @@
                 </span>
               </header>
 
+              <section class="commission-block" *ngIf="isSolarCommission(commission); else legacyCommissionCard">
+                <ng-container *ngIf="commission.solarCommission as solar; else solarNotConfigured">
+                  <span class="power-commissions-title">Escalões de painéis · por instalação</span>
+                  <div class="solar-card-tiers">
+                    <div class="commission-line" *ngFor="let tier of solar.panelTiers">
+                      <span>{{ tier.minPanels }}{{ tier.maxPanels === null ? '+' : tier.maxPanels === tier.minPanels ? '' : '–' + tier.maxPanels }} painéis</span>
+                      <strong>{{ formatCommission(tier.commission) }}</strong>
+                    </div>
+                  </div>
+                  <p class="commission-helper" *ngIf="!solar.panelTiers.length">Sem escalões definidos.</p>
+                  <div class="solar-battery-summary">
+                    <span class="power-commissions-title">Condições adicionais</span>
+                    <div class="commission-line" title="Valor fixo acrescentado à comissão da instalação quando o contrato inclui baterias, independentemente da quantidade.">
+                      <span>Comissão adicional com bateria (€)</span>
+                      <strong>{{ solar.batteryCommission === null ? 'Não definida' : formatCommission(solar.batteryCommission) }}</strong>
+                    </div>
+                  </div>
+                </ng-container>
+                <ng-template #solarNotConfigured><p class="commission-helper">Comissão solar por definir.</p></ng-template>
+              </section>
+              <ng-template #legacyCommissionCard>
               <section class="commission-block" *ngIf="cardCommissionFields(commission).length">
                 <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission), commission: commission }"></ng-container>
               </section>
@@ -733,6 +759,7 @@
                 <summary>Valores adicionais / históricos{{ hasHistoricalCommissionValues(commission) ? ' (configurados)' : '' }}</summary>
                 <ng-container *ngTemplateOutlet="cardCommissionValues; context: { $implicit: cardCommissionFields(commission, true), commission: commission }"></ng-container>
               </details>
+              </ng-template>
               <ng-template #cardCommissionValues let-fields let-item="commission">
                 <div class="commission-line" *ngFor="let field of monetaryFields(fields)">
                   <span>{{ commissionFieldLabel(field, item.companyId) }}</span>
@@ -1328,10 +1355,6 @@
           </label>
         </div>
         <p class="commission-helper" *ngIf="editingCommission">A comercializadora e o segmento não podem ser alterados numa configuração existente.</p>
-        <button *ngIf="!editingCommission && hasAdditionalSegments" type="button" class="commission-disclosure"
-          (click)="toggleAdvancedSegments()" [attr.aria-expanded]="showAdvancedSegments">
-          {{ showAdvancedSegments ? 'Mostrar apenas segmentos habituais' : 'Mostrar segmentos adicionais' }}
-        </button>
         <ng-container *ngIf="selectedCommissionProfile as profile">
           <p class="commission-helper" *ngIf="profile.segmentMode === 'free-text'">
             Os segmentos dos contratos desta comercializadora necessitam de normalização.
@@ -1391,10 +1414,55 @@
           </label>
           <p class="commission-helper" *ngIf="!bulkOverwriteExisting">Apenas serão criadas configurações em falta nas equipas selecionadas.</p>
           <p class="bulk-overwrite-warning" *ngIf="bulkOverwriteExisting" role="alert">
-            Atenção: todos os valores das configurações existentes serão substituídos, incluindo valores a zero, potências, condições adicionais e o estado ativo/inativo. Revê todos os campos antes de confirmar.
+            <ng-container *ngIf="selectedSupportsSolar; else legacyOverwriteNotice">
+              Atenção: a configuração solar e o estado ativo/inativo serão substituídos nas equipas selecionadas. Os campos tradicionais serão enviados a zero e as potências como lista vazia. Se desativares a configuração solar, esta será removida das configurações substituídas.
+            </ng-container>
+            <ng-template #legacyOverwriteNotice>Atenção: todos os valores das configurações existentes serão substituídos, incluindo valores a zero, potências, condições adicionais e o estado ativo/inativo. Revê todos os campos antes de confirmar.</ng-template>
           </p>
         </section>
-        <ng-container *ngIf="selectedCommissionProfile || editingCommission">
+        <section class="commission-form-section" *ngIf="solarEditorActive" [formGroup]="solarForm">
+          <div class="commission-form-section-title">Comissões solares</div>
+          <label class="commission-active-option solar-enable-option">
+            <input type="checkbox" formControlName="enabled" />
+            <span>Configurar comissão solar</span>
+          </label>
+          <p class="commission-helper" *ngIf="!solarForm.controls.enabled.value">
+            <ng-container *ngIf="isBulkCommission; else individualSolarDisabled">
+              Sem configuração solar. {{ bulkOverwriteExisting ? 'A configuração solar será removida das equipas abrangidas pela substituição.' : 'Os novos registos serão criados sem escalões solares; as configurações existentes não serão alteradas.' }}
+            </ng-container>
+            <ng-template #individualSolarDisabled>Sem configuração solar. Ao guardar, uma configuração solar existente será removida. Os valores históricos são preservados.</ng-template>
+          </p>
+          <ng-container *ngIf="solarForm.controls.enabled.value">
+            <div class="solar-editor-heading">
+              <div><strong>Escalões de painéis</strong><p class="commission-helper">Montante fixo por instalação, não por painel. Máximo vazio = sem limite superior.</p></div>
+              <button type="button" class="add-power-button" [disabled]="isSavingCommission || solarTiers.length >= maxSolarTiers" (click)="addSolarTier()">
+                <span class="material-symbols-rounded" aria-hidden="true">add</span> Adicionar escalão
+              </button>
+            </div>
+            <div class="solar-tier-count commission-helper">{{ solarTiers.length }} / {{ maxSolarTiers }} escalões</div>
+            <div class="solar-tier-list" formArrayName="panelTiers">
+              <div class="solar-tier-row commission-form-grid" *ngFor="let tier of solarTiers.controls; let i = index" [formGroupName]="i">
+                <label>Mínimo<input type="number" min="1" step="1" formControlName="minPanels" [attr.aria-label]="'Mínimo de painéis do escalão ' + (i + 1)" /></label>
+                <label>Máximo<input type="number" min="1" step="1" placeholder="Sem limite" formControlName="maxPanels" [attr.aria-label]="'Máximo de painéis do escalão ' + (i + 1)" /></label>
+                <label>Comissão (€)<input type="number" min="0" step="0.01" formControlName="commission" [attr.aria-label]="'Comissão do escalão ' + (i + 1)" /></label>
+                <button type="button" class="remove-power-button" [disabled]="isSavingCommission" [attr.aria-label]="'Remover escalão ' + (i + 1)" (click)="removeSolarTier(i)"><span class="material-symbols-rounded" aria-hidden="true">delete</span></button>
+              </div>
+            </div>
+            <p class="commission-helper" *ngIf="!solarTiers.length">Não existem escalões. Adiciona os intervalos que pretendes configurar.</p>
+            <section class="solar-additional-conditions" aria-label="Condições adicionais">
+              <div class="commission-form-section-title">Condições adicionais</div>
+              <div class="commission-form-grid solar-battery-field">
+                <label>Comissão adicional com bateria (€)<input type="number" min="0" step="0.01" placeholder="Não definida" formControlName="batteryCommission" aria-describedby="solar-battery-help solar-battery-optional-help" /></label>
+              </div>
+              <p class="commission-helper" id="solar-battery-help">Valor fixo acrescentado à comissão da instalação quando o contrato inclui baterias, independentemente da quantidade.</p>
+              <p class="commission-helper" id="solar-battery-optional-help">Deixa vazio se não existir suplemento definido. O valor zero é uma comissão válida.</p>
+            </section>
+            <ng-container *ngIf="solarValidation as validation">
+              <p class="solar-validation-error" role="alert" *ngIf="!validation.valid">{{ $any(validation).error }}</p>
+            </ng-container>
+          </ng-container>
+        </section>
+        <ng-container *ngIf="(selectedCommissionProfile || editingCommission) && !selectedSupportsSolar">
           <section class="commission-form-section" *ngIf="suggestedCommissionFields.length">
             <div class="commission-form-section-title">Comissões recomendadas</div>
             <ng-container *ngTemplateOutlet="commissionFields; context: { $implicit: suggestedCommissionFields }"></ng-container>
@@ -1551,7 +1619,7 @@
           class="confirm-user-button"
           [disabled]="
             isSavingCommission ||
-            commissionForm.invalid || (isBulkCommission && (isLoadingBulkTeams || !!bulkTeamsError || !selectedCommissionTeamIds.length))
+            commissionSaveBlocked || (isBulkCommission && (isLoadingBulkTeams || !!bulkTeamsError || !selectedCommissionTeamIds.length))
           "
         >
           <span

@@ -94,13 +94,31 @@ describe('TeamDetail — TeamCommissions', () => {
     expect(c.getCompanyName(edp.companyId)).toBe('EDP');
     expect(c.getCompanyName(solar.companyId)).toBe('EDP Solar');
     expect(c.selectableCommissionSegments).toEqual(['business']);
-    c.toggleAdvancedSegments(); expect(c.selectableCommissionSegments.length).toBe(3);
     c.commissionForm.controls.segment.setValue('residential');
     c.commissionForm.controls.PELCommission.setValue(9);
     c.commissionForm.controls.companyId.setValue(solar.companyId);
     expect(c.commissionForm.controls.segment.value).toBe(null);
     expect(c.commissionForm.controls.PELCommission.value).toBe(0);
     expect(c.commissionFieldLabel('electricityCommission')).toBe('Comissão Solar');
+  }));
+  it('restricts individual, bulk and coverage creation to normal contract segments', () => withComponent((c, s) => {
+    const profile = c.commissionProfiles[0];
+    expect(c.canCreateCoverageCommission(profile.companyId, 'residential')).toBe(false);
+    c.openCoverageCreate(profile.companyId, 'residential');
+    expect(c.showCommissionModal).toBe(false);
+    c.openCreateCommissionModal(); selectConfiguration(c, profile);
+    c.commissionForm.controls.segment.setValue('residential'); c.saveCommission();
+    expect(s.created.length).toBe(0);
+    c.closeCommissionModal();
+    c.openBulkCommissionModal(); selectConfiguration(c, profile); c.toggleAllCommissionTeams(true);
+    c.commissionForm.controls.segment.setValue('condominium'); c.saveCommission();
+    expect(s.bulk.length).toBe(0);
+  }));
+  it('retains the available-segment fallback for profiles without contract segments', () => withComponent(c => {
+    const profile = makeProfile('free-text-fixture', { contractSegments: [], segmentMode: 'free-text' });
+    c.commissionProfiles.push(profile);
+    c.openCreateCommissionModal(); selectConfiguration(c, profile);
+    expect(c.selectableCommissionSegments).toEqual(profile.availableSegments);
   }));
   it('includes unknown and inactive catalog profiles, but excludes nonexistent companies', () => withComponent(c => {
     c.commissionProfiles.push(makeProfile('unknown', { companyActive: false }), makeProfile('missing', { companyExists: false }));
@@ -112,6 +130,7 @@ describe('TeamDetail — TeamCommissions', () => {
     c.teamCommissions = [existing]; c.openEditCommissionModal(existing);
     expect(c.commissionForm.controls.companyId.disabled).toBe(true);
     expect(c.commissionForm.controls.segment.disabled).toBe(true);
+    expect(c.selectableCommissionSegments).toContain('residential');
     expect(c.commissionForm.controls.PGICommission.value).toBe(14);
     c.commissionForm.controls.gasCommission.setValue(18); c.saveCommission();
     expect(s.updates).toEqual([{ gasCommission: 18 }]);
@@ -194,5 +213,109 @@ describe('TeamDetail — TeamCommissions', () => {
   it('blocks commission management when the current role is not Super Admin', () => withComponent((c, s) => {
     s.authorized = false; c.openCreateCommissionModal(); c.openBulkCommissionModal();
     expect(c.showCommissionModal).toBe(false); c.saveCommission(); expect(s.created.length + s.bulk.length).toBe(0);
+  }));
+});
+
+describe('TeamDetail — individual solar configuration', () => {
+  const solarProfile = (c: TeamDetail) => {
+    const profile = c.commissionProfiles.find(p => p.provider === 'edp-solar')!;
+    profile.suggestedFields = ['solarCommission'];
+    return profile;
+  };
+  const config = { panelTiers: [{ minPanels: 3, maxPanels: 3, commission: 220 }, { minPanels: 6, maxPanels: null, commission: 0 }], batteryCommission: 0 };
+  it('creates solar settings from the profile, with zero legacy fields and explicit zero battery', () => withComponent((c, s) => {
+    c.openCreateCommissionModal(); selectConfiguration(c, solarProfile(c));
+    expect(c.solarEditorActive).toBe(true);
+    expect(c.solarTiers.length).toBe(0);
+    for (const tier of config.panelTiers) { c.addSolarTier(); c.solarTiers.at(c.solarTiers.length - 1).setValue(tier); }
+    c.solarForm.controls.batteryCommission.setValue(0);
+    c.commissionForm.controls.electricityCommission.setValue(99);
+    c.saveCommission();
+    expect(s.created.length).toBe(1);
+    expect(s.created[0].solarCommission).toEqual(config);
+    expect(s.created[0].electricityCommission).toBe(0);
+    expect(s.created[0].electricityPowerCommissions).toEqual([]);
+  }));
+  it('preserves legacy values and omits unchanged solar configuration', () => withComponent((c, s) => {
+    const existing = makeCommission(solarProfile(c).companyId, { solarCommission: config, electricityCommission: 123, PGICommission: 34 });
+    c.openEditCommissionModal(existing); c.commissionForm.controls.active.setValue(false); c.saveCommission();
+    expect(s.updates).toEqual([{ active: false }]);
+    c.openEditCommissionModal(existing); c.solarForm.controls.batteryCommission.setValue(null); c.saveCommission();
+    expect(s.updates[1]).toEqual({ solarCommission: { ...config, batteryCommission: null } });
+  }));
+  it('clears explicitly without changing legacy amounts', () => withComponent((c, s) => {
+    c.openEditCommissionModal(makeCommission(solarProfile(c).companyId, { solarCommission: config, electricityCommission: 99 }));
+    c.solarForm.controls.enabled.setValue(false); c.saveCommission();
+    expect(s.updates).toEqual([{ solarCommission: null }]);
+  }));
+  it('rejects overlapping tiers and resets state on provider change', () => withComponent((c, s) => {
+    c.openCreateCommissionModal(); selectConfiguration(c, solarProfile(c));
+    c.addSolarTier(); c.solarTiers.at(0).setValue({ minPanels: 3, maxPanels: null, commission: 0 });
+    c.addSolarTier(); c.solarTiers.at(1).setValue({ minPanels: 5, maxPanels: 6, commission: 10 });
+    expect(c.commissionSaveBlocked).toBe(true); c.saveCommission(); expect(s.created.length).toBe(0);
+    selectConfiguration(c, c.commissionProfiles.find(p => p.provider === 'repsol')!);
+    expect(c.solarTiers.length).toBe(0); expect(c.solarEditorActive).toBe(false); c.saveCommission();
+    expect(s.created.length).toBe(1); expect(s.created[0].solarCommission).toBeUndefined();
+  }));
+  it('uses the same solar editor in bulk and preserves hidden team selections', () => withComponent((c, s) => {
+    c.openBulkCommissionModal(); selectConfiguration(c, solarProfile(c));
+    expect(c.solarEditorActive).toBe(true);
+    expect(c.solarForm.controls.enabled.value).toBe(true);
+    expect(c.solarTiers.length).toBe(0);
+    for (const tier of config.panelTiers) { c.addSolarTier(); c.solarTiers.at(c.solarTiers.length - 1).setValue(tier); }
+    c.solarForm.controls.batteryCommission.setValue(0);
+    c.commissionForm.controls.electricityCommission.setValue(99);
+    c.toggleCommissionTeam('tea_two', true);
+    c.commissionTeamSearch = 'luis'; c.toggleAllCommissionTeams(true);
+    c.saveCommission();
+    expect(s.bulk.length).toBe(1);
+    expect(s.bulk[0].solarCommission).toEqual(config);
+    expect(s.bulk[0].electricityCommission).toBe(0);
+    expect(s.bulk[0].electricityPowerCommissions).toEqual([]);
+    expect(s.bulk[0].teamIds?.slice().sort()).toEqual(['tea_one', 'tea_two']);
+    expect(s.bulk[0].overwriteExisting).toBe(false);
+    expect(s.coverageReads.length).toBe(2);
+    expect(c.bulkCommissionResult?.totalTeams).toBe(2);
+  }));
+  it('blocks invalid solar bulk intervals and allows removal of a conflicting tier', () => withComponent((c, s) => {
+    c.openBulkCommissionModal(); selectConfiguration(c, solarProfile(c)); c.toggleAllCommissionTeams(true);
+    c.addSolarTier(); c.solarTiers.at(0).setValue({ minPanels: 3, maxPanels: null, commission: 10 });
+    c.addSolarTier(); c.solarTiers.at(1).setValue({ minPanels: 6, maxPanels: 7, commission: 20 });
+    expect(c.commissionSaveBlocked).toBe(true); c.saveCommission(); expect(s.bulk.length).toBe(0);
+    c.removeSolarTier(1); expect(c.commissionSaveBlocked).toBe(false); c.saveCommission();
+    expect(s.bulk[0].solarCommission).toEqual({ panelTiers: [{ minPanels: 3, maxPanels: null, commission: 10 }], batteryCommission: null });
+  }));
+  it('requires explicit confirmation to clear solar settings with bulk overwrite', () => withComponent((c, s) => {
+    c.openBulkCommissionModal(); selectConfiguration(c, solarProfile(c)); c.toggleCommissionTeam('tea_two', true);
+    c.setBulkOverwriteExisting(true); c.solarForm.controls.enabled.setValue(false);
+    c.commissionForm.controls.active.setValue(false);
+    withConfirm(false, () => c.saveCommission()); expect(s.bulk.length).toBe(0);
+    withConfirm(true, () => c.saveCommission()); expect(s.bulk.length).toBe(1);
+    expect(s.bulk[0].solarCommission).toBeNull();
+    expect(s.bulk[0].overwriteExisting).toBe(true); expect(s.bulk[0].active).toBe(false);
+    expect(s.bulk[0].teamIds).toEqual(['tea_two']);
+  }));
+  it('resets solar tiers when switching providers without changing selected teams', () => withComponent((c, s) => {
+    c.openBulkCommissionModal(); selectConfiguration(c, solarProfile(c)); c.toggleCommissionTeam('tea_two', true);
+    c.addSolarTier(); c.solarTiers.at(0).setValue(config.panelTiers[0]);
+    selectConfiguration(c, c.commissionProfiles.find(p => p.provider === 'repsol')!);
+    expect(c.solarEditorActive).toBe(false); expect(c.solarTiers.length).toBe(0);
+    expect(c.selectedCommissionTeamIds).toEqual(['tea_two']);
+    c.saveCommission(); expect(s.bulk[0].solarCommission).toBeUndefined();
+  }));
+  it('counts explicit missing solar coverage separately from active status and absent flags', () => withComponent(c => {
+    const profile = solarProfile(c);
+    c.commissionCoverage = {
+      teamId: 'tea_one', teamActive: true, outOfProfile: [], summary: { total: 3, active: 3, inactive: 0, missing: 0 },
+      entries: [{ companyId: profile.companyId, provider: profile.provider, name: profile.name,
+        companyExists: true, companyActive: true, autosSupported: false, segmentMode: 'enum', segments: [
+          { segment: 'residential', status: 'active', commissionId: 'tc_one', solarConfigured: false },
+          { segment: 'business', status: 'active', commissionId: 'tc_two', solarConfigured: true },
+          { segment: 'condominium', status: 'active', commissionId: 'tc_three' },
+        ] }],
+    };
+    expect(c.solarUnconfiguredCoverageCount).toBe(1);
+    expect(c.commissionCoverage.summary.active).toBe(3);
+    c.commissionCoverage = null; expect(c.solarUnconfiguredCoverageCount).toBe(0);
   }));
 });

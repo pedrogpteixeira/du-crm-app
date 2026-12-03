@@ -39,6 +39,12 @@ import {
   AUTO_OPERATION_ERROR_LABELS,
   AUTO_RULES_CHANGED_MESSAGE,
   AUTO_CHARGEBACK_RULES_CHANGED_CODE,
+  AUTO_SOLAR_COMMISSION_CHANGED_CODE,
+  AUTO_SOLAR_DRAFT_MESSAGE,
+  solarItemsRequireRecreation,
+  isSolarAutoProvider,
+  isAutoSolarInvalidation,
+  solarCalculationStatusLabel,
   AUTO_CHARGEBACK_DRAFT_MESSAGE,
   autoChargebackDraftRequiresRecreation,
   autoRequiresRecreation,
@@ -212,7 +218,12 @@ export class AutoDetail implements OnInit {
 
     this.autoService.autosInvalidated$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
+      .subscribe(event => {
+        if (this.auto?.status === 'draft' && isSolarAutoProvider(this.auto.provider) && isAutoSolarInvalidation(event.reason)) {
+          this.rejectedDrafts.set(this.auto.id, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+          this.showFinalizeConfirm = false;
+          this.cdr.markForCheck();
+        }
         if (this.autoId) {
           this.loadAuto(false);
         }
@@ -272,6 +283,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
+          this.rememberStaleSolarDraft(auto);
           this.auto = auto;
           if (this.requiresRecreation) this.showFinalizeConfirm = false;
 
@@ -297,6 +309,10 @@ export class AutoDetail implements OnInit {
             return;
           }
 
+          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
+            this.rejectedDrafts.set(requestedAutoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+            this.showFinalizeConfirm = false;
+          }
           this.errorMessage = this.getOperationError(
             error,
             'Não foi possível carregar o Auto.',
@@ -359,6 +375,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
+          this.rememberStaleSolarDraft(response);
           this.auto = {
             ...this.auto,
             ...providedChargebackInformation(response),
@@ -382,6 +399,10 @@ export class AutoDetail implements OnInit {
             return;
           }
 
+          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
+            this.rejectedDrafts.set(requestedAutoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+            this.showFinalizeConfirm = false;
+          }
           this.loadMoreErrorMessage = this.getOperationError(
             error,
             'Não foi possível carregar mais contratos.',
@@ -847,6 +868,7 @@ export class AutoDetail implements OnInit {
         selection ? { selection } : {},
         this.auto.provider,
         this.auto.chargebackRulesVersion,
+        this.auto.items,
       )
       .pipe(
         finalize(() => {
@@ -875,7 +897,7 @@ export class AutoDetail implements OnInit {
         },
         error: (error) => {
           const code = this.getBackendErrorCode(error);
-          if ([AUTO_CHARGEBACK_RULES_CHANGED_CODE, 'auto-rules-changed', 'auto-vodafone-contract-changed', 'auto-periodicity-required', 'auto-periodicity-not-supported'].includes(code)) {
+          if ([AUTO_CHARGEBACK_RULES_CHANGED_CODE, AUTO_SOLAR_COMMISSION_CHANGED_CODE, 'auto-rules-changed', 'auto-vodafone-contract-changed', 'auto-periodicity-required', 'auto-periodicity-not-supported'].includes(code)) {
             this.rejectedDrafts.set(finalizingAutoId, code);
           }
           if (this.autoId !== finalizingAutoId) return;
@@ -1029,11 +1051,24 @@ export class AutoDetail implements OnInit {
       this.rejectedDrafts?.get(this.auto.id) === AUTO_CHARGEBACK_RULES_CHANGED_CODE
     );
   }
+  private rememberStaleSolarDraft(auto: AutoDetailModel): void {
+    if (auto.status === 'draft' && solarItemsRequireRecreation(auto.provider, auto.items)) {
+      this.rejectedDrafts.set(auto.id, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+      this.showFinalizeConfirm = false;
+    }
+  }
+  get requiresSolarRecreation(): boolean {
+    return !!this.auto && this.auto.status === 'draft' && (
+      solarItemsRequireRecreation(this.auto.provider, this.auto.items) ||
+      this.rejectedDrafts?.get(this.auto.id) === AUTO_SOLAR_COMMISSION_CHANGED_CODE
+    );
+  }
   get rulesChangedMessage(): string {
+    if (this.requiresSolarRecreation) return AUTO_SOLAR_DRAFT_MESSAGE;
     return this.requiresChargebackRecreation ? AUTO_CHARGEBACK_DRAFT_MESSAGE : AUTO_RULES_CHANGED_MESSAGE;
   }
   get requiresRecreation(): boolean {
-    return !!this.auto && (this.requiresChargebackRecreation || autoRequiresRecreation(this.auto) ||
+    return !!this.auto && (this.requiresSolarRecreation || this.requiresChargebackRecreation || autoRequiresRecreation(this.auto) ||
       (this.auto.status === 'draft' && !!this.rejectedDrafts?.has(this.auto.id)));
   }
   get canFinalize(): boolean {
@@ -1070,6 +1105,11 @@ export class AutoDetail implements OnInit {
   readonly hasChargebackInformation = hasChargebackInformation;
 
   diagnosticLabel(entry: AutoDiagnosticEntry): string {
+    const solarLabel = solarCalculationStatusLabel(typeof entry === 'string' ? entry : entry.code);
+    if (solarLabel) {
+      const details = typeof entry === 'string' ? [] : [entry.message, entry.detail];
+      return [...new Set([solarLabel, ...details].filter(Boolean))].join(' — ');
+    }
     if ((typeof entry === 'string' ? entry : entry.code) === 'chargeback-rule-unavailable') {
       return CHARGEBACK_RULE_UNAVAILABLE_LABEL;
     }
@@ -1244,6 +1284,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
+          this.rememberStaleSolarDraft(response);
           this.auto = {
             ...this.auto,
             ...response,
@@ -1257,6 +1298,10 @@ export class AutoDetail implements OnInit {
         error: (error) => {
           if (revision !== this.itemsRevision) {
             return;
+          }
+          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
+            this.rejectedDrafts.set(autoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+            this.showFinalizeConfirm = false;
           }
           this.loadMoreErrorMessage = this.getOperationError(
             error,
@@ -1324,6 +1369,7 @@ export class AutoDetail implements OnInit {
             return;
           }
 
+          this.rememberStaleSolarDraft(response);
           this.auto = {
             ...this.auto,
             ...providedChargebackInformation(response),
@@ -1337,6 +1383,10 @@ export class AutoDetail implements OnInit {
         },
         error: (error) => {
           this.isLoadingAllItems = false;
+          if (this.getBackendErrorCode(error) === AUTO_SOLAR_COMMISSION_CHANGED_CODE) {
+            this.rejectedDrafts.set(autoId, AUTO_SOLAR_COMMISSION_CHANGED_CODE);
+            this.showFinalizeConfirm = false;
+          }
           this.loadMoreErrorMessage = this.getOperationError(
             error,
             'Não foi possível carregar todos os contratos.',

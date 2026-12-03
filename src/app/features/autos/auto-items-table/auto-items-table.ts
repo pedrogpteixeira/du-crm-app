@@ -16,6 +16,7 @@ import {
   AutoItemColumnKey,
   AutoItemPayment,
   AutoProvider,
+  solarCalculationStatusLabel,
 } from '../../../core/services/auto';
 import {
   LocalAutoSelectionMode,
@@ -26,6 +27,7 @@ import { AutoMovementDescriptionModal } from '../auto-movement-description-modal
 
 import { chargebackTooltip, hasChargebackInformation, CHARGEBACK_RULE_UNAVAILABLE_LABEL } from '../auto-chargeback-info';
 
+import { solarBatteryLabel, solarCalculatedAmount, solarPanelLabel } from '../auto-solar-info';
 import { getActiveDaysLines } from './auto-active-days';
 
 const COLUMN_LABELS: Readonly<Record<AutoItemColumnKey, string>> = {
@@ -35,6 +37,9 @@ const COLUMN_LABELS: Readonly<Record<AutoItemColumnKey, string>> = {
   dataAtivacao: 'Data de Ativação',
   comissaoComercial: 'Comissão Comercial',
   calculatedCommission: 'Comissão calculada',
+  solarPanelCount: 'Painéis',
+  solarHasBattery: 'Baterias',
+  solarCalculatedCommission: 'Comissão calculada',
   registrationCode: 'Código Registo CE',
   tipoProduto: 'Produto',
   calculationStatus: 'Resultado do cálculo',
@@ -128,6 +133,8 @@ export class AutoItemsTable {
     refundOutsideChargeback: boolean;
     chargebackInfo: AutoItem | null;
     diagnostic: string | null;
+    solarInfo: NonNullable<AutoItem['solarCommissionBreakdown']> | null;
+    solarHasBattery: boolean | null;
   } | null = null;
 
   private movementDescriptionTrigger: HTMLElement | null = null;
@@ -141,6 +148,13 @@ export class AutoItemsTable {
   }
 
   readonly activeDaysLines = getActiveDaysLines;
+  readonly solarPanelLabel = solarPanelLabel;
+  readonly solarBatteryLabel = solarBatteryLabel;
+  readonly solarCalculatedAmount = solarCalculatedAmount;
+
+  get showsSolarColumns(): boolean {
+    return this.columns.includes('solarPanelCount');
+  }
 
   movementLabel(type: AutoItem['movementType']): string {
     if (type === 'payment') {
@@ -408,8 +422,8 @@ export class AutoItemsTable {
   }
 
   hasMovementDescription(item: AutoItem): boolean {
-    return Boolean(item.movementDescription?.trim() || item.diagnostic?.trim()) ||
-      this.showChargebackInfo(item);
+    return Boolean(item.movementDescription?.trim() || item.diagnostic?.trim() || item.calculationMessage?.trim() || solarCalculationStatusLabel(item.calculationStatus)) ||
+      this.showChargebackInfo(item) || (this.showsSolarColumns && !!item.solarCommissionBreakdown);
   }
 
   showChargebackInfo(item: AutoItem): boolean {
@@ -417,9 +431,12 @@ export class AutoItemsTable {
   }
 
   movementDetailsTitle(item: AutoItem): string {
-    return this.showChargebackInfo(item)
+    const title = this.showChargebackInfo(item)
       ? `Ver movimento e diagnóstico\n${chargebackTooltip(item)}`
       : 'Ver movimento e diagnóstico';
+    return this.showsSolarColumns
+      ? `${title}\nBaterias: ${solarBatteryLabel(item.solarHasBattery)}\nComissão adicional com bateria: valor fixo por instalação, aplicado uma única vez quando inclui baterias.`
+      : title;
   }
 
   openMovementDescription(event: MouseEvent, item: AutoItem): void {
@@ -436,8 +453,14 @@ export class AutoItemsTable {
       amount: item.commission,
       refundOutsideChargeback: item.refundOutsideChargeback === true,
       chargebackInfo: this.showChargebackInfo(item) ? item : null,
-      diagnostic: item.diagnostic === 'chargeback-rule-unavailable'
-        ? CHARGEBACK_RULE_UNAVAILABLE_LABEL : item.diagnostic ?? null,
+      solarInfo: this.showsSolarColumns ? item.solarCommissionBreakdown ?? null : null,
+      solarHasBattery: this.showsSolarColumns ? item.solarHasBattery ?? null : null,
+      diagnostic: [...new Set([
+        solarCalculationStatusLabel(item.calculationStatus),
+        item.diagnostic === 'chargeback-rule-unavailable' ? CHARGEBACK_RULE_UNAVAILABLE_LABEL
+          : solarCalculationStatusLabel(item.diagnostic) ?? item.diagnostic,
+        item.calculationMessage,
+      ].filter((value): value is string => !!value?.trim()))].join(' — ') || null,
     };
   }
 

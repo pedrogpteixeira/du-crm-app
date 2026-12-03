@@ -52,6 +52,22 @@
 
       <p class="movement-description" *ngIf="description.trim()">{{ description }}</p>
 
+      <section class="solar-summary" *ngIf="solarInfo as solar" aria-label="Cálculo da comissão solar">
+        <div class="solar-summary-heading">
+          <span class="material-symbols-rounded" aria-hidden="true">solar_power</span>
+          <strong>Cálculo da comissão solar</strong>
+        </div>
+        <dl>
+          <div><dt>Escalão aplicado</dt><dd>{{ solarTierLabel(solar) }}</dd></div>
+          <div><dt>Comissão dos painéis</dt><dd>{{ solarMoneyLabel(solar.panelCommission) }}</dd></div>
+          <div><dt>Baterias</dt><dd>{{ solarBatteryLabel(solarHasBattery) }}</dd></div>
+          <div><dt>Comissão adicional com bateria (€)</dt><dd>{{ solarMoneyLabel(solar.batteryCommission) }}</dd></div>
+          <div class="solar-total"><dt>Comissão total calculada</dt><dd>{{ solarMoneyLabel(solar.total) }}</dd></div>
+        </dl>
+        <p>Valor fixo acrescentado à comissão da instalação quando o contrato inclui baterias, independentemente da quantidade. O suplemento é aplicado uma única vez.</p>
+        <p>Valores informados pelo backend, distintos do movimento financeiro efetivo.</p>
+      </section>
+
       <app-auto-chargeback-summary *ngIf="chargebackInfo as info" [info]="info" />
 
       <p class="movement-description" *ngIf="diagnostic && diagnostic !== description">

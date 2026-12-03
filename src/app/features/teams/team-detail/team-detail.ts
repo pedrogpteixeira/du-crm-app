@@ -11,6 +11,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormArray,
   FormBuilder,
+  FormControl,
+  FormGroup,
   FormsModule,
   ReactiveFormsModule,
   Validators,
@@ -34,6 +36,8 @@ import {
   BulkTeamCommissionRequest,
   BulkTeamCommissionResult,
   CreateTeamCommissionRequest,
+  SolarCommissionConfig,
+  supportsSolarCommission,
   TeamCommission,
   TeamCommissionCoverage,
   TeamCommissionField,
@@ -42,6 +46,7 @@ import {
   TeamCommissionService,
   UpdateTeamCommissionRequest,
 } from '../../../core/services/team-commission';
+import { MAX_SOLAR_TIERS, sameSolarCommission, validateSolarCommission } from './solar-commission-editor.utils';
 
 interface AddUserResult {
   userId: string;
@@ -110,7 +115,6 @@ export class TeamDetail implements OnInit {
   commissionProfiles: TeamCommissionProfile[] = [];
   profilesLoaded = false;
   profilesError = '';
-  showAdvancedSegments = false;
   showAdditionalCommissionFields = false;
   commissionCoverage: TeamCommissionCoverage | null = null;
   isLoadingCoverage = false;
@@ -224,6 +228,54 @@ export class TeamDetail implements OnInit {
 
     active: this.fb.nonNullable.control(true),
   });
+
+  readonly maxSolarTiers = MAX_SOLAR_TIERS;
+  readonly solarForm = this.fb.group({
+    enabled: this.fb.nonNullable.control(false),
+    panelTiers: this.fb.array<FormGroup<{
+      minPanels: FormControl<number | null>;
+      maxPanels: FormControl<number | null>;
+      commission: FormControl<number | null>;
+    }>>([]),
+    batteryCommission: this.fb.control<number | null>(null),
+  });
+
+  get solarTiers() { return this.solarForm.controls.panelTiers; }
+  get selectedSupportsSolar(): boolean { return supportsSolarCommission(this.selectedCommissionProfile); }
+  get solarEditorActive(): boolean { return this.selectedSupportsSolar; }
+  isSolarCommission(commission: TeamCommission): boolean {
+    return supportsSolarCommission(this.getCommissionProfile(commission.companyId)) || commission.solarCommission != null;
+  }
+  get solarValidation() {
+    const raw = this.solarForm.getRawValue();
+    return validateSolarCommission(raw.enabled, raw.panelTiers, raw.batteryCommission);
+  }
+  get commissionSaveBlocked(): boolean {
+    if (!this.solarEditorActive) return this.commissionForm.invalid;
+    return this.commissionForm.controls.companyId.invalid || this.commissionForm.controls.segment.invalid || !this.solarValidation.valid;
+  }
+  private resetSolarForm(config?: SolarCommissionConfig | null, enabled = config != null): void {
+    this.solarTiers.clear();
+    this.solarForm.reset({ enabled, batteryCommission: config?.batteryCommission ?? null });
+    for (const tier of config?.panelTiers ?? []) this.solarTiers.push(this.createSolarTier(tier));
+    this.solarForm.markAsPristine();
+    this.solarForm.markAsUntouched();
+  }
+  private createSolarTier(tier?: SolarCommissionConfig['panelTiers'][number]) {
+    return this.fb.group({
+      minPanels: this.fb.control<number | null>(tier?.minPanels ?? null),
+      maxPanels: this.fb.control<number | null>(tier?.maxPanels ?? null),
+      commission: this.fb.control<number | null>(tier?.commission ?? null),
+    });
+  }
+  addSolarTier(): void {
+    if (!this.solarEditorActive || !this.solarForm.controls.enabled.value || this.isSavingCommission || this.solarTiers.length >= MAX_SOLAR_TIERS) return;
+    this.solarTiers.push(this.createSolarTier());
+  }
+  removeSolarTier(index: number): void {
+    if (!this.solarEditorActive || this.isSavingCommission || index < 0 || index >= this.solarTiers.length) return;
+    this.solarTiers.removeAt(index);
+  }
 
   ngOnInit(): void {
     this.commissionForm.controls.companyId.valueChanges
@@ -886,32 +938,24 @@ export class TeamDetail implements OnInit {
     return this.getCommissionProfile(this.commissionForm.controls.companyId.value);
   }
 
-  get selectableCommissionSegments(): TeamCommissionSegment[] {
-    const profile = this.selectedCommissionProfile;
-    if (!profile) return this.editingCommission ? ALL_SEGMENTS : [];
+  private creationCommissionSegments(profile?: TeamCommissionProfile): TeamCommissionSegment[] {
+    if (!profile) return [];
     const allowed = profile.availableSegments.filter(segment => ALL_SEGMENTS.includes(segment));
-    const recommended = allowed.filter(segment => profile.contractSegments.includes(segment));
-    const visible = this.showAdvancedSegments || !recommended.length ? allowed : recommended;
-    const historical = this.editingCommission?.segment;
-    return historical && !visible.includes(historical) ? [...visible, historical] : visible;
+    // Preserve the existing fallback for providers without normalized contract segments.
+    return profile.contractSegments.length
+      ? allowed.filter(segment => profile.contractSegments.includes(segment))
+      : allowed;
   }
 
-  get hasAdditionalSegments(): boolean {
-    const profile = this.selectedCommissionProfile;
-    return !!profile?.availableSegments.some(segment => !profile.contractSegments.includes(segment));
+  get selectableCommissionSegments(): TeamCommissionSegment[] {
+    const historical = this.editingCommission?.segment;
+    const visible = this.creationCommissionSegments(this.selectedCommissionProfile);
+    return historical && !visible.includes(historical) ? [...visible, historical] : visible;
   }
 
   isOutOfProfileSegment(segment: TeamCommissionSegment): boolean {
     const profile = this.selectedCommissionProfile;
     return !!profile && !profile.contractSegments.includes(segment);
-  }
-
-  toggleAdvancedSegments(): void {
-    this.showAdvancedSegments = !this.showAdvancedSegments;
-    const control = this.commissionForm.controls.segment;
-    if (!this.editingCommission && control.value && !this.selectableCommissionSegments.includes(control.value)) {
-      control.setValue(null);
-    }
   }
 
   get suggestedCommissionFields(): TeamCommissionField[] {
@@ -930,13 +974,14 @@ export class TeamDetail implements OnInit {
   }
 
   monetaryFields(fields: TeamCommissionField[]): MonetaryField[] {
-    return fields.filter((field): field is MonetaryField => field !== 'electricityPowerCommissions');
+    return fields.filter((field): field is MonetaryField => MONETARY_FIELDS.some(monetary => monetary === field));
   }
 
   commissionFieldLabel(field: TeamCommissionField, companyId = this.commissionForm.controls.companyId.value): string {
     if (field === 'electricityCommission') return this.getCommissionProfile(companyId)?.electricityLabel || 'Comissão de Luz';
     const labels: Record<Exclude<TeamCommissionField, 'electricityCommission'>, string> = {
       electricityPowerCommissions: 'Comissões específicas por potência',
+      solarCommission: 'Comissão solar',
       gasCommission: 'Comissão de Gás', directDebitCommission: 'Débito Direto',
       electronicInvoiceCommission: 'Fatura Eletrónica', SVACommission: 'SVA',
       PELCommission: 'PEL', PELPlusCommission: 'PEL Plus', PGICommission: 'PGI', MGICommission: 'MGI',
@@ -946,10 +991,10 @@ export class TeamDetail implements OnInit {
 
   private onCommissionCompanyChanged(): void {
     if (this.editingCommission) return;
-    this.showAdvancedSegments = false;
     this.showAdditionalCommissionFields = this.isBulkCommission && this.bulkOverwriteExisting;
     for (const field of MONETARY_FIELDS) this.commissionForm.controls[field].reset(0, { emitEvent: false });
     this.powerCommissions.clear();
+    this.resetSolarForm(null, this.solarEditorActive);
     const segment = this.commissionForm.controls.segment;
     if (segment.value && !this.selectableCommissionSegments.includes(segment.value)) segment.setValue(null);
     this.commissionFormError = '';
@@ -1027,7 +1072,7 @@ export class TeamDetail implements OnInit {
     const profile = this.getCommissionProfile(companyId);
     return this.canManageCommissions && this.commissionsLoaded && !this.isLoadingCommissions &&
       !this.isSavingCommission && !this.deletingCommissionId && !this.showCommissionModal && !!profile?.companyExists &&
-      profile.commissionSource !== 'contract-fixed' && profile.availableSegments.includes(segment) &&
+      profile.commissionSource !== 'contract-fixed' && this.creationCommissionSegments(profile).includes(segment) &&
       !this.teamCommissions.some(commission => commission.companyId === companyId && commission.segment === segment);
   }
 
@@ -1035,8 +1080,7 @@ export class TeamDetail implements OnInit {
     if (!this.canCreateCoverageCommission(companyId, segment)) return;
     this.openCreateCommissionModal();
     if (!this.showCommissionModal || this.editingCommission) return;
-    this.commissionForm.controls.companyId.setValue(companyId, { emitEvent: false });
-    this.showAdvancedSegments = this.isOutOfProfileSegment(segment);
+    this.commissionForm.controls.companyId.setValue(companyId);
     this.commissionForm.controls.segment.setValue(segment);
   }
 
@@ -1066,6 +1110,11 @@ export class TeamDetail implements OnInit {
           this.coverageError = error?.error?.message || 'Não foi possível consultar esta configuração.';
         },
       });
+  }
+
+  get solarUnconfiguredCoverageCount(): number {
+    return this.commissionCoverage?.entries.reduce((count, entry) =>
+      count + entry.segments.filter(segment => segment.solarConfigured === false).length, 0) ?? 0;
   }
 
   coverageStatusLabel(status: 'active' | 'inactive' | 'missing'): string {
@@ -1195,8 +1244,11 @@ export class TeamDetail implements OnInit {
       return;
     }
     const overwriteExisting = this.bulkOverwriteExisting;
+    const replacementNotice = this.selectedSupportsSolar
+      ? `${payload.solarCommission === null ? 'A configuração solar existente será removida.' : 'Os escalões e a comissão adicional com bateria serão substituídos integralmente.'} Os campos numéricos tradicionais serão enviados a zero, as potências como lista vazia e o estado ativo/inativo será substituído.`
+      : 'Todos os valores, incluindo zeros, potências e o estado ativo/inativo, serão substituídos.';
     if (overwriteExisting && !window.confirm(
-      `Substituir as configurações existentes de ${this.getCompanyName(payload.companyId)} - ${this.getSegmentLabel(payload.segment)} em ${teamIds.length} equipa(s)? Todos os valores, incluindo zeros, potências e o estado ativo/inativo, serão substituídos.`
+      `Substituir as configurações existentes de ${this.getCompanyName(payload.companyId)} - ${this.getSegmentLabel(payload.segment)} em ${teamIds.length} equipa(s)? ${replacementNotice}`
     )) return;
     const { teamId: _teamId, ...configuration } = payload;
     const request: BulkTeamCommissionRequest = { ...configuration, teamIds, overwriteExisting, active };
@@ -1240,7 +1292,6 @@ export class TeamDetail implements OnInit {
     this.editingCommission = commission;
     this.commissionForm.controls.companyId.disable({ emitEvent: false });
     this.commissionForm.controls.segment.disable({ emitEvent: false });
-    this.showAdvancedSegments = true;
     this.showAdditionalCommissionFields = false;
 
     this.commissionFormError = '';
@@ -1287,6 +1338,7 @@ export class TeamDetail implements OnInit {
       );
     });
 
+    this.resetSolarForm(commission.solarCommission);
     this.commissionForm.markAsPristine();
     this.commissionForm.markAsUntouched();
 
@@ -1331,7 +1383,14 @@ export class TeamDetail implements OnInit {
 
     this.commissionFormError = '';
 
-    if (this.commissionForm.invalid) {
+    const solarMode = this.solarEditorActive;
+    const solar = this.solarValidation;
+    if (solarMode && !solar.valid) {
+      this.solarForm.markAllAsTouched();
+      this.commissionFormError = solar.error;
+      return;
+    }
+    if (this.commissionSaveBlocked) {
       this.commissionForm.markAllAsTouched();
 
       this.commissionFormError = 'Preenche corretamente todos os campos obrigatórios.';
@@ -1352,17 +1411,17 @@ export class TeamDetail implements OnInit {
     const rawValue = this.commissionForm.getRawValue();
     const rawPower = rawValue.electricityPowerCommissions as PowerCommissionFormValue[];
     const validMoney = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-    if (MONETARY_FIELDS.some(field => !validMoney(rawValue[field])) ||
-        rawPower.some(item => !validMoney(item.commission) || !validMoney(item.powerKva) || item.powerKva < 0.01)) {
+    if (!solarMode && (MONETARY_FIELDS.some(field => !validMoney(rawValue[field])) ||
+        rawPower.some(item => !validMoney(item.commission) || !validMoney(item.powerKva) || item.powerKva < 0.01))) {
       this.commissionFormError = 'Introduz valores monetários válidos e potências iguais ou superiores a 0,01 kVA.';
       return;
     }
-    const powerChanged = !this.editingCommission || !this.samePowerCommissions(rawPower, this.editingCommission.electricityPowerCommissions ?? []);
+    const powerChanged = !solarMode && (!this.editingCommission || !this.samePowerCommissions(rawPower, this.editingCommission.electricityPowerCommissions ?? []));
     if (powerChanged && this.hasDuplicatePowerCommissions()) {
       this.commissionFormError = 'Já existe uma comissão definida para esta potência (duas casas decimais).';
       return;
     }
-    const powerCommissions = rawPower.map(item => ({
+    const powerCommissions = solarMode ? [] : rawPower.map(item => ({
       powerKva: this.normalizeCommissionPower(item.powerKva!),
       commission: item.commission!,
     }));
@@ -1386,8 +1445,12 @@ export class TeamDetail implements OnInit {
     if (this.editingCommission) {
       this.isSavingCommission = true;
       const payload: UpdateTeamCommissionRequest = {};
-      for (const field of MONETARY_FIELDS) {
-        if (rawValue[field] !== (this.editingCommission[field] ?? 0)) payload[field] = rawValue[field];
+      if (!solarMode) {
+        for (const field of MONETARY_FIELDS) {
+          if (rawValue[field] !== (this.editingCommission[field] ?? 0)) payload[field] = rawValue[field];
+        }
+      } else if (solar.valid && !sameSolarCommission(solar.config, this.editingCommission.solarCommission)) {
+        payload.solarCommission = solar.config;
       }
       if (powerChanged) payload.electricityPowerCommissions = powerCommissions;
       if (rawValue.active !== this.editingCommission.active) payload.active = rawValue.active;
@@ -1437,26 +1500,28 @@ export class TeamDetail implements OnInit {
 
       segment: rawValue.segment!,
 
-      electricityCommission: Number(rawValue.electricityCommission),
+      electricityCommission: solarMode ? 0 : Number(rawValue.electricityCommission),
 
       electricityPowerCommissions: powerCommissions,
 
-      gasCommission: Number(rawValue.gasCommission),
+      gasCommission: solarMode ? 0 : Number(rawValue.gasCommission),
 
-      directDebitCommission: Number(rawValue.directDebitCommission),
+      directDebitCommission: solarMode ? 0 : Number(rawValue.directDebitCommission),
 
-      electronicInvoiceCommission: Number(rawValue.electronicInvoiceCommission),
+      electronicInvoiceCommission: solarMode ? 0 : Number(rawValue.electronicInvoiceCommission),
 
-      SVACommission: Number(rawValue.SVACommission),
+      SVACommission: solarMode ? 0 : Number(rawValue.SVACommission),
 
-      PELCommission: Number(rawValue.PELCommission),
+      PELCommission: solarMode ? 0 : Number(rawValue.PELCommission),
 
-      PGICommission: Number(rawValue.PGICommission),
+      PGICommission: solarMode ? 0 : Number(rawValue.PGICommission),
 
-      MGICommission: Number(rawValue.MGICommission),
+      MGICommission: solarMode ? 0 : Number(rawValue.MGICommission),
 
-      PELPlusCommission: Number(rawValue.PELPlusCommission),
+      PELPlusCommission: solarMode ? 0 : Number(rawValue.PELPlusCommission),
     };
+
+    if (solarMode && solar.valid) payload.solarCommission = solar.config;
 
     if (this.isBulkCommission) {
       this.saveBulkCommission(payload, rawValue.active);
@@ -1645,10 +1710,10 @@ export class TeamDetail implements OnInit {
   }
 
   private resetCommissionForm(): void {
+    this.resetSolarForm();
     this.commissionForm.controls.companyId.enable({ emitEvent: false });
     this.commissionForm.controls.segment.enable({ emitEvent: false });
     this.powerCommissions.clear();
-    this.showAdvancedSegments = false;
     this.showAdditionalCommissionFields = false;
 
     this.commissionForm.reset(

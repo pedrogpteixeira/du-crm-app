@@ -15,6 +15,7 @@ import {
   AutoItem,
   AutoMovementType,
   AutoProvider,
+  solarCalculationStatusLabel,
 } from '../../../core/services/auto';
 import {
   AutoItemFilters,
@@ -295,7 +296,7 @@ export class AutoItemsFilters implements OnChanges {
       this.items.map((item) => item.calculationStatus),
       this.appliedFilters.calculationStatuses,
     );
-    this.calculationStatusOptions = this.calculationStatusOptions.map(option => option.value === 'missing-contract-commission' ? { ...option, label: 'Comissão Comercial não definida no contrato Vodafone.' } : option);
+    this.calculationStatusOptions = this.calculationStatusOptions.map(option => ({ ...option, label: solarCalculationStatusLabel(option.value) ?? (option.value === 'missing-contract-commission' ? 'Comissão Comercial não definida no contrato Vodafone.' : option.label) }));
     this.powerOptions = this.buildStringOptions(
       this.items.map((item) => String(item.power ?? '').trim()),
       this.appliedFilters.powerValues,

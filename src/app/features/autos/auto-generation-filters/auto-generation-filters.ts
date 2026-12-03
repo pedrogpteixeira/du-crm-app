@@ -22,6 +22,8 @@ import {
   AUTO_COLUMNS_BY_PROVIDER,
   AutoMovementType,
   ActiveAutoProvider,
+  SOLAR_CALCULATION_STATUS_LABELS,
+  isSolarAutoProvider,
 } from '../../../core/services/auto';
 import { CampaignService } from '../../../core/services/campaign';
 import { GALP_POWER_GAS_STATUSES } from '../../../core/services/galp-power-gas-contract';
@@ -109,6 +111,7 @@ const PROVIDER_PRODUCTS: Readonly<Record<ActiveAutoProvider, readonly string[]>>
 };
 
 const CALCULATION_STATUS_LABELS: Readonly<Record<string, string>> = {
+  ...SOLAR_CALCULATION_STATUS_LABELS,
   'missing-contract-commission': 'Comissão Comercial não definida no contrato Vodafone.',
   ok: 'OK',
   'not-trigger-state': 'Estado sem movimento',
@@ -374,6 +377,7 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
     const calculationStatuses = Array.from(
       new Set([
         ...KNOWN_CALCULATION_STATUSES,
+        ...(isSolarAutoProvider(this.provider) ? Object.keys(SOLAR_CALCULATION_STATUS_LABELS) : []),
         ...(this.provider === 'vodafone' ? ['missing-contract-commission'] : []),
         ...this.appliedFilters.calculationStatuses,
       ]),

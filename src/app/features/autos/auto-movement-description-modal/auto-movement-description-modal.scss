@@ -225,3 +225,19 @@
   color: var(--app-text-muted); font-size: 9px; font-weight: 850;
 }
 .chargeback-modal-badge .material-symbols-rounded { font-size: 13px; }
+
+.solar-summary {
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-surface-muted);
+  color: var(--app-text);
+  font-size: 11px;
+  .solar-summary-heading { display: flex; align-items: center; gap: 6px; color: var(--app-text-strong); }
+  .material-symbols-rounded { font-size: 17px; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 8px 12px; margin: 8px 0 0; }
+  dt { color: var(--app-text-muted); }
+  dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .solar-total dd { font-size: 13px; color: var(--app-text-strong); }
+  p { margin: 8px 0 0; color: var(--app-text-muted); line-height: 1.4; }
+}

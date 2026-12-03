@@ -14,7 +14,8 @@ import {
 import type { ChargebackItemInformation } from '../../../core/models/chargeback.model';
 import { AutoChargebackSummary } from '../auto-chargeback-summary/auto-chargeback-summary';
 
-import { AutoMovementType } from '../../../core/services/auto';
+import { solarTierLabel, solarMoneyLabel, solarBatteryLabel } from '../auto-solar-info';
+import { AutoMovementType, SolarCommissionBreakdown } from '../../../core/services/auto';
 
 @Component({
   selector: 'app-auto-movement-description-modal',
@@ -30,6 +31,11 @@ export class AutoMovementDescriptionModal implements AfterViewInit {
   @Input() refundOutsideChargeback = false;
   @Input() chargebackInfo: ChargebackItemInformation | null = null;
   @Input() diagnostic: string | null = null;
+  @Input() solarInfo: SolarCommissionBreakdown | null = null;
+  @Input() solarHasBattery: boolean | null = null;
+  readonly solarBatteryLabel = solarBatteryLabel;
+  readonly solarTierLabel = solarTierLabel;
+  readonly solarMoneyLabel = solarMoneyLabel;
 
   @Output() closed = new EventEmitter<void>();
 
