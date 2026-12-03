@@ -46,7 +46,6 @@ import { resolveContractRegistrationFromUser } from '../../../core/utils/contrac
 import { appendObservationHistory } from '../../../core/utils/observation-history';
 import {
   canMutateContractByBusinessRule,
-  isContractEditExceptionUserId,
   isRequiredContractTeamMember,
 } from '../../../core/utils/contract-mutation-access';
 
@@ -589,7 +588,6 @@ export class IberdrolaContractDetail implements OnInit {
 
   get canEditContract(): boolean {
     return (
-      isContractEditExceptionUserId(this.currentUserId) ||
       (this.isSuperAdmin && this.canMutateContract)
     );
   }

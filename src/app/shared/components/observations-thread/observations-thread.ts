@@ -84,6 +84,7 @@ export class ObservationsThread implements OnChanges, OnDestroy {
   isLoadingMessages = false;
   messagesError = '';
   operationError = '';
+  private internalReadDenied = false;
   private apiSubmitting = false;
   private apiEditingMessageId: string | null = null;
   private apiDeletingMessageId: string | null = null;
@@ -123,10 +124,12 @@ export class ObservationsThread implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['value']) {
-      this.legacyEntries = parseObservationHistory(this.value);
+      this.legacyEntries = this.internal && this.internalReadDenied ? [] : parseObservationHistory(this.value);
     }
 
     if (changes['provider'] || changes['contractId'] || changes['internal']) {
+      this.internalReadDenied = false;
+      this.legacyEntries = parseObservationHistory(this.value);
       this.loadApiMessages();
     }
 
@@ -202,6 +205,7 @@ export class ObservationsThread implements OnChanges, OnDestroy {
     const content = normalizeObservationDraft(this.draft);
     return (
       this.canSubmit &&
+      !(this.internal && this.internalReadDenied) &&
       !this.effectiveSubmitting &&
       !this.isLoadingMessages &&
       Boolean(content) &&
@@ -243,7 +247,7 @@ export class ObservationsThread implements OnChanges, OnDestroy {
   }
 
   canManageMessage(message: ObservationThreadMessage): boolean {
-    if (!this.isOwnMessage(message) || message.deleted) {
+    if ((this.internal && this.internalReadDenied) || !this.isOwnMessage(message) || message.deleted) {
       return false;
     }
 
@@ -497,6 +501,10 @@ export class ObservationsThread implements OnChanges, OnDestroy {
             return;
           }
 
+          if (this.internal && this.internalReadDenied) {
+            this.internalReadDenied = false;
+            this.legacyEntries = parseObservationHistory(this.value);
+          }
           const validMessages = Array.isArray(messages) ? messages : [];
           this.apiMessages = validMessages.map((message) => this.mapApiMessage(message));
           this.resolveAuthorNames(validMessages.map((message) => message.authorId));
@@ -509,6 +517,9 @@ export class ObservationsThread implements OnChanges, OnDestroy {
             return;
           }
 
+          if (error?.status === 403 && this.internal) {
+            this.denyInternalRead();
+          }
           this.messagesError = this.resolveApiError(
             error,
             this.internal
@@ -571,6 +582,10 @@ export class ObservationsThread implements OnChanges, OnDestroy {
             return;
           }
 
+          if (this.internal && this.internalReadDenied) {
+            this.internalReadDenied = false;
+            this.legacyEntries = parseObservationHistory(this.value);
+          }
           const validMessages = Array.isArray(messages) ? messages : [];
           this.apiMessages = validMessages.map((message) => this.mapApiMessage(message));
           this.resolveAuthorNames(validMessages.map((message) => message.authorId));
@@ -580,12 +595,25 @@ export class ObservationsThread implements OnChanges, OnDestroy {
           this.cdr.markForCheck();
         },
         error: (error) => {
-          if (error?.status === 403 && this.internal) {
-            this.apiMessages = [];
+          if (provider !== this.provider || contractId !== this.contractId || type !== this.observationType) {
+            return;
           }
-          // Uma falha numa sincronização em tempo real não apaga o estado já confirmado por HTTP.
+          if (error?.status === 403 && this.internal) {
+            this.denyInternalRead();
+            this.messagesError = this.resolveApiError(error, 'Não foi possível carregar as observações internas.');
+          }
+          // Outros erros transitórios mantêm o estado já confirmado por HTTP.
         },
       });
+  }
+
+  private denyInternalRead(): void {
+    this.internalReadDenied = true;
+    this.apiMessages = [];
+    this.legacyEntries = [];
+    this.cancelEdit();
+    this.cancelDelete();
+    this.clearExpiryTimer();
   }
 
   private clearRealtimeSyncTimer(): void {

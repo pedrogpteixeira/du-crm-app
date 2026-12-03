@@ -138,7 +138,6 @@ interface WallboxContractApiShape extends WallboxContractDetailModel {
 import { appendObservationHistory } from '../../../core/utils/observation-history';
 import {
   canMutateContractByBusinessRule,
-  isContractEditExceptionUserId,
   isRequiredContractTeamMember,
 } from '../../../core/utils/contract-mutation-access';
 import { ContractActivityPanel } from '../../../shared/components/contract-activity-panel/contract-activity-panel';
@@ -446,7 +445,6 @@ export class WallboxContractDetail implements OnInit {
 
   get canEditContract(): boolean {
     return (
-      isContractEditExceptionUserId(this.currentUserId) ||
       (this.isSuperAdmin && this.canMutateContract)
     );
   }

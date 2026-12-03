@@ -119,7 +119,7 @@ interface AuthenticatedUserLike {
 import { appendObservationHistory } from '../../../core/utils/observation-history';
 import {
   canMutateContractByBusinessRule,
-  isContractEditExceptionUserId,
+  hasScopedContractManagementAccess,
   isRequiredContractTeamMember,
 } from '../../../core/utils/contract-mutation-access';
 import { ContractActivityPanel } from '../../../shared/components/contract-activity-panel/contract-activity-panel';
@@ -384,22 +384,31 @@ export class EdpSolarContractDetail implements OnInit {
   }
 
   get canDeleteContract(): boolean {
-    return hasSuperAdminContractDeleteAccess(this.auth.getCurrentUser());
+    return hasSuperAdminContractDeleteAccess(this.auth.getCurrentUser()) || this.hasScopedManagementAccess;
   }
 
   get canDuplicateContract(): boolean {
     return !!this.contract && isContractDuplicateAllowed(this.contract.estado);
   }
 
+  private get hasScopedManagementAccess(): boolean {
+    return !!this.contract && this.contract.id === this.contractId &&
+      !!this.contract.companyId && this.hasContractAccess(this.contract) &&
+      hasScopedContractManagementAccess(this.auth.getCurrentUser()?.id, {
+        companyId: this.contract.companyId,
+        provider: 'edp-solar',
+      });
+  }
+
   get canEditContract(): boolean {
     return (
-      isContractEditExceptionUserId(this.currentUserId) ||
+      this.hasScopedManagementAccess ||
       (this.isSuperAdmin && this.canMutateContract)
     );
   }
 
   get canAccessInternalObservations(): boolean {
-    return hasInternalObservationsAccess(this.auth.getCurrentUser());
+    return hasInternalObservationsAccess(this.auth.getCurrentUser()) || this.hasScopedManagementAccess;
   }
 
   ngOnInit(): void {
@@ -672,7 +681,7 @@ export class EdpSolarContractDetail implements OnInit {
           this.router.navigate(['/home/contracts', 'edp-solar']);
         },
         error: (error) => this.showError(
-          error?.error?.message || 'Não foi possível eliminar o contrato.',
+          error?.error?.message || (error?.status === 403 ? 'Não tem permissão para eliminar este contrato.' : 'Não foi possível eliminar o contrato.'),
         ),
       });
   }
@@ -889,6 +898,11 @@ export class EdpSolarContractDetail implements OnInit {
         error: (error) => {
           this.clearOwnSocketSuppression();
 
+          if (error?.status === 403) {
+            this.showError('Não tem permissão para alterar este contrato.');
+            return;
+          }
+
           if (isDataAtivacaoRequiredError(error)) {
             this.dataAtivacaoBackendInvalid = true;
             this.showError(
@@ -1022,7 +1036,9 @@ export class EdpSolarContractDetail implements OnInit {
 
           this.showError(
             error?.error?.message ||
-              `Não foi possível remover o ficheiro "${document.originalName}".`,
+              (error?.status === 403
+                ? 'Não tem permissão para remover anexos deste contrato.'
+                : `Não foi possível remover o ficheiro "${document.originalName}".`),
           );
         },
       });

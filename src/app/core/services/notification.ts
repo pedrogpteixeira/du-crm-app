@@ -375,13 +375,18 @@ export class NotificationService {
 
   private canDisplayNotification(
     notification: Notification,
-    currentUser: { role?: string | null },
+    currentUser: { id?: string | null; role?: string | null },
   ): boolean {
     if (notification.title !== 'Observação interna atualizada') {
       return true;
     }
 
-    return canAccessInternalObservations(currentUser);
+    const resource = notification.resource;
+    const provider = resource?.startsWith('contracts/') && notification.resourceId
+      ? resource.slice('contracts/'.length)
+      : undefined;
+    // The API is responsible for restricting notifications to accessible contracts.
+    return canAccessInternalObservations(currentUser, { provider });
   }
 
   private sortNotifications(notifications: Notification[]): Notification[] {

@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 import { canAccessB2BContracts, isRestrictedB2BCompany } from '../config/portulogos-b2b-access';
 import { canAccessEdp, isEdpCompany } from '../config/edp-access';
 import { Auth } from './auth';
+import { canAccessInternalObservations } from '../utils/internal-observations-access';
 import { withoutVodafoneCommission } from '../utils/vodafone-commercial-commission';
 
 export type ClientContractProvider =
@@ -104,7 +105,14 @@ export class ClientService {
               }
 
               return true;
-            }).map(contract => contract.provider === 'vodafone' ? withoutVodafoneCommission(contract) : contract),
+            }).map(contract => {
+              const visible = contract.provider === 'vodafone' ? withoutVodafoneCommission(contract) : contract;
+              if (canAccessInternalObservations(user, { companyId: contract.companyId, provider: contract.provider })) {
+                return visible;
+              }
+              const { observacoesInternas: _internal, ...publicContract } = visible;
+              return publicContract as ClientContract;
+            }),
           };
         }),
       );

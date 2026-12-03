@@ -70,7 +70,7 @@
       </div>
     </header>
 
-    <p class="socket-message" *ngIf="!canMutateContract">
+    <p class="socket-message" *ngIf="!canMutateContract && !canEditContract">
       Este contrato está em modo de consulta devido ao estado {{ contract.estado }}.
     </p>
 

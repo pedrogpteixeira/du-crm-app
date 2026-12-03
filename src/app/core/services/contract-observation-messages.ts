@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
+import { Auth } from './auth';
+import { canAccessInternalObservations } from '../utils/internal-observations-access';
 
 import { environment } from '../../../environments/environment';
 
@@ -36,6 +38,7 @@ export interface DeleteObservationMessageResponse {
 @Injectable({ providedIn: 'root' })
 export class ContractObservationMessagesService {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(Auth);
   private readonly baseUrl = `${environment.apiUrl}/api/contracts/observation-messages`;
 
   getMessages(
@@ -43,6 +46,7 @@ export class ContractObservationMessagesService {
     contractId: string,
     type: ObservationType,
   ): Observable<ObservationMessagesResponse> {
+    if (!this.canAccess(provider, type)) return this.accessDenied();
     return this.http.get<ObservationMessagesResponse>(this.collectionUrl(provider, contractId, type));
   }
 
@@ -52,6 +56,7 @@ export class ContractObservationMessagesService {
     type: ObservationType,
     content: string,
   ): Observable<ObservationMessageResponse> {
+    if (!this.canAccess(provider, type)) return this.accessDenied();
     return this.http.post<ObservationMessageResponse>(this.collectionUrl(provider, contractId, type), {
       content,
     });
@@ -64,6 +69,7 @@ export class ContractObservationMessagesService {
     messageId: string,
     content: string,
   ): Observable<ObservationMessageResponse> {
+    if (!this.canAccess(provider, type)) return this.accessDenied();
     return this.http.patch<ObservationMessageResponse>(
       this.messageUrl(provider, contractId, type, messageId),
       { content },
@@ -76,9 +82,18 @@ export class ContractObservationMessagesService {
     type: ObservationType,
     messageId: string,
   ): Observable<DeleteObservationMessageResponse> {
+    if (!this.canAccess(provider, type)) return this.accessDenied();
     return this.http.delete<DeleteObservationMessageResponse>(
       this.messageUrl(provider, contractId, type, messageId),
     );
+  }
+
+  private canAccess(provider: string, type: ObservationType): boolean {
+    return type !== 'internal' || canAccessInternalObservations(this.auth.getCurrentUser(), { provider });
+  }
+
+  private accessDenied(): Observable<never> {
+    return throwError(() => ({ status: 403, error: { message: 'Não tem permissão para aceder a estas observações internas.' } }));
   }
 
   private collectionUrl(provider: string, contractId: string, type: ObservationType): string {

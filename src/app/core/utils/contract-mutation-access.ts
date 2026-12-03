@@ -9,9 +9,24 @@ export interface ContractAccessUserLike {
   defaultTeam?: ContractTeamMembershipLike | null;
 }
 
-const CONTRACT_EDIT_EXCEPTION_USER_IDS = new Set([
-  'usr_JtUHUWXBwF',
-]);
+const SCOPED_CONTRACT_MANAGER_ID = 'usr_JtUHUWXBwF';
+
+// Deliberately independent of sidebar grouping, display names and user role.
+const SCOPED_COMPANIES: Readonly<Record<string, string>> = Object.freeze({
+  'portulogos-b2b': 'cmp_8rkornAQ4H',
+  edp: 'cmp_ijGIgzDUrA',
+  'edp-solar': 'cmp_yH50RBtMbI',
+  'ezu-b2b': 'cmp_cYTHohh7uo',
+  'nossa-energia-b2b': 'cmp_s4mjPGw-gJ',
+  'audax-b2b': 'cmp_r26ycsfqpu',
+  'plenitude-b2b': 'cmp_KXGnjPcbx-',
+  'endesa-b2b': 'cmp_4xFQ0RiwtJ',
+});
+
+export interface ContractManagementScope {
+  companyId?: string | null;
+  provider?: string | null;
+}
 
 const LOCKED_CONTRACT_STATUSES = new Set([
   'ativo',
@@ -32,10 +47,18 @@ function normalizeStatus(value: string | null | undefined): string {
     .replace(/\s+/g, ' ');
 }
 
-export function isContractEditExceptionUserId(
+/** Operation exception only; never use to grant contract visibility or ticket/bulk access. */
+export function hasScopedContractManagementAccess(
   userId: string | null | undefined,
+  scope: ContractManagementScope | null | undefined,
 ): boolean {
-  return Boolean(userId && CONTRACT_EDIT_EXCEPTION_USER_IDS.has(userId));
+  if (userId !== SCOPED_CONTRACT_MANAGER_ID || !scope) return false;
+  const { provider, companyId } = scope;
+  if (provider) {
+    if (!Object.prototype.hasOwnProperty.call(SCOPED_COMPANIES, provider)) return false;
+    return companyId == null || SCOPED_COMPANIES[provider] === companyId;
+  }
+  return Boolean(companyId && Object.values(SCOPED_COMPANIES).includes(companyId));
 }
 
 export function getRequiredContractTeamIds(): string[] {
