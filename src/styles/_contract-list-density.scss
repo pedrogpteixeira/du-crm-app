@@ -31,6 +31,8 @@
 
   .header-actions {
     gap: 8px;
+    --contract-list-action-width: 152px;
+    --contract-list-action-height: 36px;
   }
 
   .view-toggle {
@@ -38,19 +40,74 @@
     border-radius: 10px;
 
     button {
-      min-height: 32px;
+      min-height: 30px;
+      height: 30px;
       padding: 6px 10px;
       border-radius: 7px;
       font-size: 12px;
+      line-height: 1.2;
     }
+  }
+
+  /* Keep the active state and keyboard focus, but no hover highlight on
+     the view selector, including the global dark-theme hover rule. */
+  .contracts-page .header-actions .view-toggle button:not(.active):hover {
+    background: transparent !important;
+    color: var(--app-text-muted, #64748b) !important;
+  }
+
+  /* Equal slots prevent the header controls jumping when switching views. */
+  .header-actions > .filters-toggle-button,
+  .header-actions > .create-btn,
+  .header-actions > app-contract-table-settings {
+    box-sizing: border-box;
+    flex: 0 0 var(--contract-list-action-width);
+    width: var(--contract-list-action-width);
+    height: var(--contract-list-action-height);
+    min-height: var(--contract-list-action-height) !important;
   }
 
   .filters-toggle-button,
   .create-btn {
-    min-height: 36px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 9px !important;
-    padding: 7px 12px !important;
+    padding: 7px 8px !important;
     font-size: 12.5px !important;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .filters-toggle-button {
+    gap: 4px;
+  }
+
+  .filter-count {
+    min-width: 19px;
+    height: 19px;
+    padding-inline: 5px;
+    font-size: 10px;
+  }
+
+  @media (max-width: 720px) {
+    .header-actions {
+      --contract-list-action-height: 44px;
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .header-actions > .filters-toggle-button,
+    .header-actions > .create-btn,
+    .header-actions > app-contract-table-settings {
+      flex: 0 0 auto;
+      width: 100%;
+    }
+
+    .view-toggle {
+      width: 100%;
+      button { flex: 1; }
+    }
   }
 
   .contracts-total-summary {

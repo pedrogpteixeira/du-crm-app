@@ -1,3 +1,4 @@
+import { REPSOL_SVA_TYPES, REPSOL_SVA_REQUIRED_MESSAGE, type RepsolSvaType, normalizeRepsolSvaType, repsolSvaValidationError, isInvalidRepsolSvaTypeError } from '../../../core/utils/repsol-sva';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
 
@@ -277,6 +278,7 @@ export class RepsolContractCreate implements OnInit {
 
     faturaEletronica: false,
     sva: false,
+    tipoSVA: null as RepsolSvaType | null,
     debitoDireto: false,
     iban: '',
 
@@ -314,6 +316,7 @@ export class RepsolContractCreate implements OnInit {
       return;
     }
 
+    this.contractForm.tipoSVA = normalizeRepsolSvaType(this.contractForm.sva, this.contractForm.tipoSVA);
     this.nif = duplicate.nif;
     this.clientName = duplicate.clientName;
     this.client = duplicate.client;
@@ -861,6 +864,13 @@ export class RepsolContractCreate implements OnInit {
     return `${(size / (1024 * 1024)).toFixed(1)} MB`;
   }
 
+  readonly svaTypeOptions = REPSOL_SVA_TYPES;
+
+  onSvaChange(value: boolean): void {
+    this.contractForm.sva = value;
+    if (!value) this.contractForm.tipoSVA = null;
+  }
+
   createContract(): void {
     if (this.isPreflightLoading || this.isCreatingContract) {
       return;
@@ -943,6 +953,12 @@ export class RepsolContractCreate implements OnInit {
 
     if (fieldValidationError) {
       this.errorMessage = fieldValidationError;
+      return;
+    }
+
+    const svaError = repsolSvaValidationError(this.contractForm);
+    if (svaError) {
+      this.errorMessage = svaError;
       return;
     }
 
@@ -1103,6 +1119,10 @@ export class RepsolContractCreate implements OnInit {
         },
 
         error: (error) => {
+          if (isInvalidRepsolSvaTypeError(error)) {
+            this.errorMessage = REPSOL_SVA_REQUIRED_MESSAGE;
+            return;
+          }
           this.errorMessage =
             error?.error?.details?.join(' ') ||
             error?.error?.message ||
@@ -1215,6 +1235,7 @@ export class RepsolContractCreate implements OnInit {
     this.addBoolean(payload, 'faturaEletronica', this.contractForm.faturaEletronica);
 
     this.addBoolean(payload, 'sva', this.contractForm.sva);
+    payload.tipoSVA = normalizeRepsolSvaType(this.contractForm.sva, this.contractForm.tipoSVA);
 
     this.addBoolean(payload, 'debitoDireto', this.contractForm.debitoDireto);
 

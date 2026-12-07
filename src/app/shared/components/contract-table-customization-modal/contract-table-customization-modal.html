@@ -1,0 +1,88 @@
+<div class="backdrop" (click)="backdrop($event)">
+  <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="table-customization-title" tabindex="-1">
+    <header class="header">
+      <div>
+        <span class="eyebrow">{{ supplierLabel }}</span>
+        <h2 id="table-customization-title">Personalizar tabela</h2>
+        <p>Escolhe os campos e a ordem das colunas que pretendes visualizar.</p>
+      </div>
+      <button class="icon-button" type="button" aria-label="Fechar personalização" (click)="closeModal()">
+        <span class="material-symbols-rounded" aria-hidden="true">close</span>
+      </button>
+    </header>
+    @if (store.state$ | async; as state) {
+      <div class="body">
+        @if (state.status === 'ready' && state.provider === provider) {
+          <div class="toolbar">
+            <span class="muted">{{ state.preference.customized ? 'Configuração personalizada' : 'Configuração original' }}</span>
+            <button type="button" class="secondary" (click)="store.restore()" [disabled]="!state.preference.customized && state.persistence === 'saved'">
+              <span class="material-symbols-rounded" aria-hidden="true">restart_alt</span> Restaurar original
+            </button>
+          </div>
+          @if (state.notice) { <p class="notice" role="status">{{ state.notice }}</p> }
+          <div class="panels">
+            <section class="panel" aria-label="Campos disponíveis">
+              <div class="panel-header">
+                <h3>Campos disponíveis</h3>
+                <button class="text-button" type="button" [disabled]="state.columns.length === state.catalogue.fields.length" (click)="selectAll(state)">Selecionar todos</button>
+              </div>
+              <label class="search">
+                <span class="material-symbols-rounded" aria-hidden="true">search</span>
+                <input type="search" [(ngModel)]="search" aria-label="Pesquisar campos" placeholder="Pesquisar campos..." autocomplete="off" />
+              </label>
+              <div class="scroll-area">
+                @for (group of groups(state); track group.label) {
+                  <section class="field-group">
+                    <div class="group-heading">
+                      <h4>{{ group.label }}</h4>
+                      <button type="button" class="text-button" (click)="toggleGroup(state, group.label)" [disabled]="groupSelected(state, group.label) && state.columns.length <= 1">{{ groupSelected(state, group.label) ? 'Remover grupo' : 'Selecionar grupo' }}</button>
+                    </div>
+                    @for (field of group.fields; track field.key) {
+                      <label class="field-option" [class.selected]="state.columns.includes(field.key)">
+                        <input type="checkbox" [checked]="state.columns.includes(field.key)" [disabled]="state.columns.length === 1 && state.columns.includes(field.key)" (change)="toggle(state, field.key)" />
+                        <span>{{ field.label }}</span>
+                      </label>
+                    }
+                  </section>
+                } @empty { <p class="muted">Nenhum campo encontrado.</p> }
+              </div>
+            </section>
+            <section class="panel" aria-label="Colunas selecionadas">
+              <div class="panel-header"><h3>Colunas selecionadas</h3><span class="count">{{ state.columns.length }}/{{ state.catalogue.fields.length }}</span></div>
+              <p class="muted hint">Arrasta os campos ou usa as setas para mudar a ordem.</p>
+              <div class="scroll-area selected-list">
+                @for (key of state.columns; track key; let i = $index) {
+                  <div class="column-row" [class.dragging]="draggedKey === key" [class.drop-target]="dropTarget === key && draggedKey !== key" (dragover)="dragOver($event, key)" (drop)="drop($event, state, key)">
+                    <span class="material-symbols-rounded drag-handle" draggable="true" title="Arrastar para reordenar" aria-hidden="true" (dragstart)="dragStart($event, key)" (dragend)="dragEnd()">drag_indicator</span>
+                    <span class="column-label">{{ label(state, key) }}</span>
+                    <button class="icon-button small" type="button" [disabled]="i === 0" [attr.aria-label]="'Subir ' + label(state, key)" (click)="move(state, key, state.columns[i - 1])"><span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_up</span></button>
+                    <button class="icon-button small" type="button" [disabled]="i === state.columns.length - 1" [attr.aria-label]="'Descer ' + label(state, key)" (click)="move(state, key, state.columns[i + 1])"><span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_down</span></button>
+                    <button class="icon-button small" type="button" [disabled]="state.columns.length <= 1" [attr.aria-label]="'Remover ' + label(state, key)" (click)="remove(state, key)"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
+                  </div>
+                } @empty { <p class="muted">Seleciona pelo menos uma coluna autorizada.</p> }
+              </div>
+              <p class="muted hint">É necessário manter pelo menos uma coluna de dados.</p>
+            </section>
+          </div>
+        } @else if (state.status === 'error') {
+          <div class="message" role="alert"><span>Não foi possível carregar a configuração da tabela.</span><button class="secondary" type="button" (click)="store.load(provider)">Tentar novamente</button></div>
+        } @else {
+          <div class="message" role="status">A carregar campos e preferências...</div>
+        }
+      </div>
+      <footer class="footer">
+        <div class="save-status" aria-live="polite">
+          @if (state.status === 'ready') {
+            @switch (state.persistence) {
+              @case ('pending') { <span>A aguardar gravação...</span> }
+              @case ('saving') { <span>A guardar preferências...</span> }
+              @case ('error') { <span role="alert">Não foi possível guardar as alterações.</span><button class="text-button" type="button" (click)="store.retry()">Tentar novamente</button> }
+              @default { <span class="material-symbols-rounded" aria-hidden="true">check_circle</span><span>Preferências guardadas automaticamente</span> }
+            }
+          }
+        </div>
+        <button class="primary" type="button" (click)="closeModal()">Fechar</button>
+      </footer>
+    }
+  </section>
+</div>

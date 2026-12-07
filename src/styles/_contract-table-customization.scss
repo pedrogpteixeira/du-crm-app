@@ -1,0 +1,64 @@
+@mixin styles {
+  /* Keep the same selection toolbar in both table layouts, independently
+     of the width of the data grid. Wrap actions when the card is narrow. */
+  .contracts-page .card .contract-table-toolbar {
+    min-width: 0;
+    width: 100%;
+    flex-wrap: wrap;
+    position: sticky;
+    // The scroll container already supplies its horizontal padding.
+    // Do not add a sticky offset on top of it: that shifts the toolbar
+    // towards the vertical scrollbar and consumes its right-hand inset.
+    inset-inline-start: 0;
+    z-index: 3;
+
+    .contract-export-selection-summary {
+      flex: 1 1 260px;
+    }
+
+    .contract-export-toolbar-actions {
+      min-width: 0;
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+
+    .select-filtered-action {
+      max-width: 100%;
+      white-space: normal;
+      text-align: center;
+    }
+  }
+
+  /* Do not change the original grid or its scrolling. */
+  .card.customized-table-card {
+    max-height: 72dvh;
+    overflow: auto;
+    /* The sticky inset starts after the scroll container padding.
+       Remove the top gap so scrolling rows cannot appear above the header. */
+    padding-block-start: 0;
+
+    /* Restore the original card inset for the selection toolbar only.
+       This margin scrolls away; the sticky header still reaches the top. */
+    .contract-table-toolbar {
+      margin-block-start: 8px;
+    }
+
+    .table-header {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--app-surface, #fff);
+    }
+  }
+  @media (max-width: 900px) {
+    .contracts-page .card .contract-table-toolbar .contract-export-selection-summary {
+      flex: 0 1 auto;
+    }
+  }
+
+  @media (max-width: 620px) {
+    .card.customized-table-card .contract-table-toolbar {
+      margin-block-start: 7px;
+    }
+  }
+}

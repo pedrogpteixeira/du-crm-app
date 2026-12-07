@@ -1,13 +1,20 @@
+import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
+import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
+import { ContractTableHost } from '../../../core/utils/contract-table-host';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, skip } from 'rxjs';
+import { ContractTableService } from '../../../core/services/contract-table';
+import type { ContractTableState } from '../../../core/services/contract-table-state';
+import { isRepsolSvaType } from '../../../core/utils/repsol-sva';
+import { ContractTableStateService } from '../../../core/services/contract-table-state';
+import { ContractTableCustomizationModal } from '../../../shared/components/contract-table-customization-modal/contract-table-customization-modal';
 
-import { Auth } from '../../../core/services/auth';
 import { PreferencesService } from '../../../core/services/preferences';
-import { SocketService } from '../../../core/services/socket';
+import { CONTRACT_COMPANY_IDS } from '../../../core/config/contract-company';
 import {
   REPSOL_CONTRACT_STATUSES,
   RepsolContractList,
@@ -16,7 +23,6 @@ import {
 } from '../../../core/services/repsol-contract';
 import {
   ContractFilterFieldDefinition,
-  EnergyContractFilters,
   buildContractApiFiltersFromDefinitions,
   cloneContractFilters,
   countActiveContractFilters,
@@ -35,7 +41,6 @@ import {
   mergeContractsById,
   prependContractById,
 } from '../../../core/utils/contract-kanban';
-import { ContractTableResponse } from '../../../core/utils/contract-table';
 import {
   buildContractExportFilters,
   ContractExportSelection,
@@ -47,50 +52,40 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 @Component({
   selector: 'app-repsol-contracts',
   imports: [
+    ContractTableCell,
     CommonModule,
     RouterLink,
     FormsModule,
     ContractListFiltersComponent,
     ContractExportModalComponent,
     ContractBulkUpdateModalComponent,
+    ContractTableCustomizationModal, ContractTableSettings,
   ],
+  providers: [ContractTableStateService],
   templateUrl: './repsol-contracts.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './repsol-contracts.scss',
 })
-export class RepsolContracts implements OnInit {
+export class RepsolContracts extends ContractTableHost<RepsolContractList> implements OnInit {
+  readonly tableProvider = 'repsol' as const;
+  readonly tableSupplierLabel = 'Repsol';
+  protected override get tableLegacyService() { return this.repsolContractService; }
+  protected override get tableSelection() { return this.exportSelection; }
   private readonly repsolContractService = inject(RepsolContractService);
-  private readonly socketService = inject(SocketService);
   private readonly preferencesService = inject(PreferencesService);
-  private readonly auth = inject(Auth);
-  private readonly destroyRef = inject(DestroyRef);
-  private loadRequestId = 0;
-
+  private readonly tableApiSession = inject(ContractTableService);
   readonly exportSelection = new ContractExportSelection();
   bulkUpdateModalOpen = false;
   bulkUpdateNeedsRefresh = false;
 
-  contracts: RepsolContractList[] = [];
-  filteredContracts: RepsolContractList[] = [];
-  contractsByStatus: Record<string, RepsolContractList[]> = {};
-  paginationByStatus: Record<string, ContractKanbanColumnState> = {};
 
-  filters: EnergyContractFilters = createEnergyContractFilters();
-  appliedFilters: EnergyContractFilters = cloneContractFilters(this.filters);
+  filters = { ...createEnergyContractFilters(), tipoSVA: '' };
+  appliedFilters = cloneContractFilters(this.filters);
 
   filterFields: ContractFilterFieldDefinition[] = [];
 
-  totalContracts = 0;
-  tableOffset = 0;
-  tableLimit = 0;
-  tableHasMore = false;
-  tableNextOffset: number | null = null;
 
   showFilters = false;
-  isLoadingTable = false;
-  isLoadingKanban = false;
-  isLoadingMore = false;
-  errorMessage = '';
 
   get isLoading(): boolean {
     return this.viewMode === 'table' ? this.isLoadingTable : this.isLoadingKanban;
@@ -103,6 +98,10 @@ export class RepsolContracts implements OnInit {
 
   ngOnInit(): void {
     this.refreshFilterFields();
+    // Register before the host, so the first table query uses the fresh authorized filter definition.
+    this.tableStore.state$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(state => this.refreshSvaFilter(state));
+    this.tableApiSession.session$.pipe(skip(1), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.clearSvaFilter());
+    this.initializeTable();
     this.loadContracts();
 
     this.socketService
@@ -114,124 +113,11 @@ export class RepsolContracts implements OnInit {
       .listenRepsolContractUpdated()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleSocketContract(event, false));
+
+
   }
 
-  loadContracts(showLoading = true): void {
-    if (this.viewMode === 'table') {
-      this.isLoadingKanban = false;
-      this.loadTableContracts(showLoading);
-      return;
-    }
-
-    this.isLoadingTable = false;
-    this.isLoadingMore = false;
-    this.loadKanbanContracts(showLoading);
-  }
-
-  private loadTableContracts(showLoading = true): void {
-    const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
-    const userId = currentUser?.id ?? currentUser?._id;
-
-    if (!userId) {
-      this.resetLoadedContracts();
-      this.errorMessage = 'Não foi possível identificar o utilizador autenticado.';
-      return;
-    }
-
-    const requestId = ++this.loadRequestId;
-    this.resetLoadedContracts();
-
-    if (showLoading) {
-      this.isLoadingTable = true;
-    }
-
-    this.errorMessage = '';
-
-    this.repsolContractService
-      .getTableContracts(userId, {
-        offset: 0,
-        estado: this.appliedFilters.status,
-        filters: this.buildApiFilters(),
-      })
-      .pipe(
-        finalize(() => {
-          if (showLoading && requestId === this.loadRequestId) {
-            this.isLoadingTable = false;
-          }
-        }),
-      )
-      .subscribe({
-        next: (response) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.replaceWithTableResponse(response);
-
-        },
-        error: (error) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.resetLoadedContracts();
-          this.errorMessage =
-            error?.error?.message || 'Não foi possível carregar os contratos Repsol.';
-        },
-      });
-  }
-
-  loadMoreTable(): void {
-    const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
-    const userId = currentUser?.id ?? currentUser?._id;
-    const nextOffset = this.tableNextOffset;
-    const requestId = this.loadRequestId;
-
-    if (
-      !userId ||
-      !this.tableHasMore ||
-      nextOffset === null ||
-      this.isLoadingMore ||
-      this.viewMode !== 'table'
-    ) {
-      return;
-    }
-
-    this.isLoadingMore = true;
-    this.errorMessage = '';
-
-    this.repsolContractService
-      .getTableContracts(userId, {
-        offset: nextOffset,
-        estado: this.appliedFilters.status,
-        filters: this.buildApiFilters(),
-      })
-      .pipe(
-        finalize(() => {
-          if (requestId === this.loadRequestId) {
-            this.isLoadingMore = false;
-          }
-        }),
-      )
-      .subscribe({
-        next: (response) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.replaceWithTableResponse(response, true);
-        },
-        error: (error) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
-        },
-      });
-  }
-
-  private loadKanbanContracts(showLoading = true): void {
+  protected override loadKanbanContracts(showLoading = true): void {
     const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
     const userId = currentUser?.id ?? currentUser?._id;
 
@@ -386,15 +272,6 @@ export class RepsolContracts implements OnInit {
     return classes[status];
   }
 
-  setViewMode(mode: 'table' | 'kanban'): void {
-    if (this.viewMode === mode) {
-      return;
-    }
-
-    this.viewMode = mode;
-    this.loadContracts();
-  }
-
   applyFilters(): void {
     this.appliedFilters = cloneContractFilters(this.filters);
     this.exportSelection.clear();
@@ -402,7 +279,7 @@ export class RepsolContracts implements OnInit {
   }
 
   clearFilters(): void {
-    this.filters = createEnergyContractFilters();
+    this.filters = { ...createEnergyContractFilters(), tipoSVA: '' };
     this.appliedFilters = cloneContractFilters(this.filters);
     this.exportSelection.clear();
     this.loadContracts();
@@ -468,32 +345,16 @@ export class RepsolContracts implements OnInit {
 
     this.bulkUpdateNeedsRefresh = false;
     this.exportSelection.clear();
-    this.loadContracts();
+    if (this.viewMode === 'table' && this.tableReady) this.scheduleTableSync('', true);
+    else this.loadContracts();
   }
 
   getExportFilters(): ContractApiFilters {
     return buildContractExportFilters(this.buildApiFilters(), this.appliedFilters.status);
   }
 
-  private buildApiFilters(): ContractApiFilters {
+  protected override buildApiFilters(): ContractApiFilters {
     return buildContractApiFiltersFromDefinitions(this.appliedFilters, this.filterFields);
-  }
-
-  private replaceWithTableResponse(
-    response: ContractTableResponse<RepsolContractList>,
-    append = false,
-  ): void {
-    this.totalContracts = Number.isFinite(response.total) ? Math.max(0, response.total) : 0;
-    this.tableOffset = Number.isFinite(response.offset) ? Math.max(0, response.offset) : 0;
-    this.tableLimit = Number.isFinite(response.limit) ? Math.max(0, response.limit) : 0;
-    this.tableHasMore = response.hasMore === true;
-    this.tableNextOffset = response.nextOffset ?? null;
-
-    const incomingContracts = response.contracts ?? [];
-    this.contracts = append
-      ? mergeContractsById(this.contracts, incomingContracts)
-      : [...incomingContracts];
-    this.filteredContracts = this.contracts;
   }
 
   private replaceWithResponse(response: ContractKanbanResponse<RepsolContractList>): void {
@@ -532,17 +393,36 @@ export class RepsolContracts implements OnInit {
     this.filteredContracts = this.contracts;
   }
 
-  private resetLoadedContracts(): void {
-    this.totalContracts = 0;
-    this.contracts = [];
-    this.filteredContracts = [];
-    this.contractsByStatus = {};
-    this.paginationByStatus = {};
-    this.tableOffset = 0;
-    this.tableLimit = 0;
-    this.tableHasMore = false;
-    this.tableNextOffset = null;
-    this.isLoadingMore = false;
+  override setViewMode(mode: 'table' | 'kanban'): void {
+    if (mode === 'kanban' && this.viewMode !== mode) this.clearSvaFilter();
+    super.setViewMode(mode);
+  }
+
+  private clearSvaFilter(): void {
+    // Dropping an applied filter changes the scope of any filtered selection.
+    if (this.appliedFilters.tipoSVA) this.exportSelection.clear();
+    this.filters = { ...this.filters, tipoSVA: '' };
+    this.appliedFilters = { ...this.appliedFilters, tipoSVA: '' };
+  }
+
+  private refreshSvaFilter(state: ContractTableState): void {
+    this.refreshFilterFields();
+    if (this.viewMode !== 'table' || state.status !== 'ready' || state.provider !== 'repsol') return;
+    const field = state.catalogue.fields.find(item => item.key === 'tipoSVA' && item.filterable && item.type === 'enum');
+    const options = (field?.options ?? []).filter(isRepsolSvaType);
+    if (!field || !options.length) {
+      this.clearSvaFilter();
+      return;
+    }
+    this.filterFields = [...this.filterFields, {
+      key: field.key, label: field.label, group: field.group, type: 'select',
+      apiKey: field.filterKey || field.key, options: options.map(value => ({ value, label: value })),
+    }];
+    if (!options.some(value => value === this.filters.tipoSVA)) this.filters = { ...this.filters, tipoSVA: '' };
+    if (this.appliedFilters.tipoSVA && !options.some(value => value === this.appliedFilters.tipoSVA)) {
+      this.exportSelection.clear();
+      this.appliedFilters = { ...this.appliedFilters, tipoSVA: '' };
+    }
   }
 
   private refreshFilterFields(): void {
@@ -565,36 +445,9 @@ export class RepsolContracts implements OnInit {
       return;
     }
 
+    if (this.handleLegacyTableSocket(event)) return;
     if (this.hasActiveFilters()) {
-      if (this.viewMode === 'table') {
-        this.loadTableContracts(false);
-      } else {
-        this.loadKanbanContracts(false);
-      }
-
-      return;
-    }
-
-    if (this.viewMode === 'table') {
-      const existing = this.contracts.find((contract) => contract.id === contractId);
-      const nextStatus = String(event.estado ?? existing?.estado ?? '') as RepsolContractStatus;
-
-      if (!nextStatus || !this.statuses.includes(nextStatus)) {
-        return;
-      }
-
-      const updatedContract: RepsolContractList = mergeContractListSocketPayload(
-        existing,
-        event,
-        nextStatus,
-      );
-
-      if (isCreated && !existing) {
-        this.totalContracts += 1;
-      }
-
-      this.contracts = prependContractById(this.contracts, updatedContract);
-      this.filteredContracts = this.contracts;
+      this.loadKanbanContracts(false);
       return;
     }
 

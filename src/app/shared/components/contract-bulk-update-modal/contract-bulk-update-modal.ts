@@ -1,3 +1,4 @@
+import { isRepsolSvaType, isInvalidRepsolSvaTypeError, REPSOL_SVA_REQUIRED_MESSAGE } from '../../../core/utils/repsol-sva';
 import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -83,6 +84,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
   executionResult: ContractBulkUpdateExecuteResponse | null = null;
   idempotencyKey = '';
   private cancellationReasonAutoEnabled = false;
+  private svaTypeAutoEnabled = false;
 
   ngOnInit(): void {
     this.mode = this.resolveInitialMode();
@@ -143,6 +145,54 @@ export class ContractBulkUpdateModalComponent implements OnInit {
     return '';
   }
 
+  get repsolSvaState(): BulkFieldState | undefined {
+    return this.provider === 'repsol' ? this.fieldStates.find(state => state.field.key === 'sva') : undefined;
+  }
+
+  get repsolSvaTypeState(): BulkFieldState | undefined {
+    return this.provider === 'repsol' ? this.fieldStates.find(state => state.field.key === 'tipoSVA') : undefined;
+  }
+
+  get requiresRepsolSvaType(): boolean {
+    return this.repsolSvaState?.enabled === true && this.repsolSvaState.value === true;
+  }
+
+  get disablesRepsolSvaType(): boolean {
+    return this.repsolSvaState?.enabled === true && this.repsolSvaState.value === false;
+  }
+
+  isSvaTypeToggleLocked(state: BulkFieldState): boolean {
+    return state === this.repsolSvaTypeState && (this.requiresRepsolSvaType || this.disablesRepsolSvaType);
+  }
+
+  get svaContextError(): string {
+    if (this.provider !== 'repsol') return '';
+    const state = this.repsolSvaTypeState;
+    if (this.requiresRepsolSvaType && (!state || !state.field.operations.includes('set') || !this.fieldOptions(state).length)) {
+      return 'O catálogo da Repsol não disponibiliza o Tipo de SVA para esta operação.';
+    }
+    if (this.disablesRepsolSvaType && state?.enabled) return 'Não selecione um Tipo de SVA ao desativar o SVA.';
+    if (this.requiresRepsolSvaType || state?.enabled) {
+      if (!state?.enabled || state.operation !== 'set' || !isRepsolSvaType(state.value) || !this.fieldOptions(state).includes(state.value)) {
+        return REPSOL_SVA_REQUIRED_MESSAGE;
+      }
+    }
+    return '';
+  }
+
+  private syncRepsolSvaContext(): void {
+    const state = this.repsolSvaTypeState;
+    if (!state) return;
+    if (this.requiresRepsolSvaType) {
+      if (!state.enabled) { state.enabled = true; this.svaTypeAutoEnabled = true; }
+      state.operation = 'set';
+    } else if (this.disablesRepsolSvaType || this.svaTypeAutoEnabled) {
+      state.enabled = false;
+      state.value = null;
+      this.svaTypeAutoEnabled = false;
+    }
+  }
+
   get canPreview(): boolean {
     return (
       !this.isLoadingFields &&
@@ -152,6 +202,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
       !this.scopeExceedsLimit &&
       this.enabledStates.length > 0 &&
       !this.cancellationContextError &&
+      !this.svaContextError &&
       this.enabledStates.every((state) => this.isStateValid(state))
     );
   }
@@ -195,6 +246,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
             teamIds: [],
           }));
           this.cancellationReasonAutoEnabled = false;
+          this.svaTypeAutoEnabled = false;
 
           if (!this.fieldStates.length) {
             this.fieldsError = 'Não existem campos disponíveis para atualização em massa.';
@@ -225,7 +277,9 @@ export class ContractBulkUpdateModalComponent implements OnInit {
   toggleField(state: BulkFieldState, event: Event): void {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
+    if (this.isSvaTypeToggleLocked(state)) return;
     state.enabled = target.checked;
+    if (state === this.repsolSvaState) this.syncRepsolSvaContext();
 
     if (state.field.key === 'motivoAnulacao') {
       this.cancellationReasonAutoEnabled = false;
@@ -243,6 +297,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
   }
 
   setOperation(state: BulkFieldState, operation: string): void {
+    if (state === this.repsolSvaTypeState && operation !== 'set') return;
     if (!state.field.operations.includes(operation as ContractBulkUpdateOperation)) return;
     state.operation = operation as ContractBulkUpdateOperation;
     this.invalidateReview();
@@ -262,6 +317,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
     if (state.field.key === 'motivoAnulacao') {
       return this.cancellationReasonOptions;
     }
+    if (state === this.repsolSvaTypeState) return (state.field.options ?? []).filter(isRepsolSvaType);
     return state.field.options ?? [];
   }
 
@@ -279,6 +335,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
     const target = event.target;
     if (!(target instanceof HTMLSelectElement)) return;
     state.value = target.value === 'true';
+    if (state === this.repsolSvaState) this.syncRepsolSvaContext();
     this.invalidateReview();
   }
 
@@ -331,7 +388,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
   }
 
   execute(): void {
-    if (this.isExecuting || this.phase !== 'review' || !this.idempotencyKey) return;
+    if (this.isExecuting || this.phase !== 'review' || !this.idempotencyKey || this.svaContextError) return;
 
     const payload: ContractBulkUpdateExecuteRequest = {
       ...this.buildPreviewRequest(),
@@ -537,6 +594,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
   }
 
   private getApiErrorMessage(error: HttpErrorResponse, fallback: string): string {
+    if (this.provider === 'repsol' && isInvalidRepsolSvaTypeError(error)) return REPSOL_SVA_REQUIRED_MESSAGE;
     const body = error.error as { message?: string } | string | null;
     if (typeof body === 'string' && body.trim()) return body;
     if (body && typeof body === 'object' && typeof body.message === 'string' && body.message.trim()) {

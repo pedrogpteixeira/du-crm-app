@@ -8,6 +8,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { io, Socket } from 'socket.io-client';
 
 import { environment } from '../../../environments/environment';
+import type { ContractTableInvalidatedEvent } from '../models/contract-table.model';
 import type { ContractActivitySocketPayload } from '../models/contract-activity';
 import type { ContractListSocketPayload } from '../utils/contract-kanban';
 import type { PasswordPolicy } from '../models/password-policy';
@@ -452,6 +453,16 @@ export class SocketService {
     return this.createEventObservable<void>('connect');
   }
 
+
+  listenContractTableInvalidated(): Observable<ContractTableInvalidatedEvent> {
+    return this.createEventObservable<ContractTableInvalidatedEvent>('contracts:table-invalidated');
+  }
+
+  // The backend specification does not define the visibility event's payload.
+  // Consumers must fail closed for an unscoped event, rather than assume access.
+  listenContractVisibilityInvalidated(): Observable<unknown> {
+    return this.createEventObservable<unknown>('contracts:visibility-invalidated');
+  }
 
   listenContractObservationMessage(): Observable<ContractObservationMessageEvent> {
     return this.createEventObservable<ContractObservationMessageEvent>(

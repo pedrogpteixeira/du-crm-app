@@ -76,7 +76,7 @@
           <div class="bulk-fields" *ngIf="!isLoadingFields && !fieldsError">
             <article class="bulk-field" *ngFor="let state of visibleFieldStates" [class.is-enabled]="state.enabled">
               <label class="field-toggle">
-                <input type="checkbox" [checked]="state.enabled" [disabled]="isPreviewing || isExecuting || (state.field.key === 'motivoAnulacao' && requiresCancellationReasonContext)" (change)="toggleField(state, $event)" />
+                <input type="checkbox" [checked]="state.enabled" [disabled]="isPreviewing || isExecuting || (state.field.key === 'motivoAnulacao' && requiresCancellationReasonContext) || isSvaTypeToggleLocked(state)" (change)="toggleField(state, $event)" />
                 <span><strong>{{ state.field.label }}</strong><small>{{ state.field.type === 'teams' ? 'Equipas' : state.field.type === 'user' ? 'Utilizador' : 'Novo valor' }}</small></span>
               </label>
 
@@ -97,7 +97,7 @@
                   </select>
                 </label>
 
-                <label *ngIf="state.field.type === 'string' && fieldOptions(state).length">
+                <label *ngIf="(state.field.type === 'string' || (state.field.type === 'enum' && state === repsolSvaTypeState)) && fieldOptions(state).length">
                   <span>{{ state.field.key === 'motivoAnulacao' ? 'Motivo' : 'Novo valor' }}</span>
                   <select [ngModel]="state.value" [disabled]="isPreviewing || isExecuting" (ngModelChange)="setValue(state, $event)">
                     <option [ngValue]="null">Selecionar...</option>
@@ -154,6 +154,10 @@
             </article>
           </div>
 
+          <div class="cancellation-context-error" *ngIf="svaContextError">
+            <span class="material-symbols-rounded" aria-hidden="true">warning</span>
+            <span>{{ svaContextError }}</span>
+          </div>
           <div class="cancellation-context-error" *ngIf="cancellationContextError">
             <span class="material-symbols-rounded" aria-hidden="true">warning</span>
             <span>{{ cancellationContextError }}</span>

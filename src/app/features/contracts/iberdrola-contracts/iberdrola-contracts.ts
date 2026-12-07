@@ -1,13 +1,16 @@
+import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
+import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
+import { ContractTableHost } from '../../../core/utils/contract-table-host';
+import { ContractTableStateService } from '../../../core/services/contract-table-state';
+import { ContractTableCustomizationModal } from '../../../shared/components/contract-table-customization-modal/contract-table-customization-modal';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 
-import { Auth } from '../../../core/services/auth';
 import { PreferencesService } from '../../../core/services/preferences';
-import { SocketService } from '../../../core/services/socket';
 import {
   IBERDROLA_CONTRACT_STATUSES,
   IberdrolaContractList,
@@ -35,7 +38,6 @@ import {
   mergeContractsById,
   prependContractById,
 } from '../../../core/utils/contract-kanban';
-import { ContractTableResponse } from '../../../core/utils/contract-table';
 import {
   buildContractExportFilters,
   ContractExportSelection,
@@ -46,7 +48,8 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 
 @Component({
   selector: 'app-iberdrola-contracts',
-  imports: [
+  providers: [ContractTableStateService],
+  imports: [ContractTableCell, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,
@@ -58,22 +61,18 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './iberdrola-contracts.scss',
 })
-export class IberdrolaContracts implements OnInit {
+export class IberdrolaContracts extends ContractTableHost<IberdrolaContractList> implements OnInit {
+  readonly tableProvider = 'iberdrola' as const;
+  readonly tableSupplierLabel = 'Iberdrola';
+  protected override get tableLegacyService() { return this.iberdrolaContractService; }
+  protected override get tableSelection() { return this.exportSelection; }
   private readonly iberdrolaContractService = inject(IberdrolaContractService);
-  private readonly socketService = inject(SocketService);
   private readonly preferencesService = inject(PreferencesService);
-  private readonly auth = inject(Auth);
-  private readonly destroyRef = inject(DestroyRef);
-  private loadRequestId = 0;
 
   readonly exportSelection = new ContractExportSelection();
   bulkUpdateModalOpen = false;
   bulkUpdateNeedsRefresh = false;
 
-  contracts: IberdrolaContractList[] = [];
-  filteredContracts: IberdrolaContractList[] = [];
-  contractsByStatus: Record<string, IberdrolaContractList[]> = {};
-  paginationByStatus: Record<string, ContractKanbanColumnState> = {};
 
   filters: EnergyContractFilters & { idVenda: string } = {
     ...createEnergyContractFilters(),
@@ -83,17 +82,8 @@ export class IberdrolaContracts implements OnInit {
 
   filterFields: ContractFilterFieldDefinition[] = [];
 
-  totalContracts = 0;
-  tableOffset = 0;
-  tableLimit = 0;
-  tableHasMore = false;
-  tableNextOffset: number | null = null;
 
   showFilters = false;
-  isLoadingTable = false;
-  isLoadingKanban = false;
-  isLoadingMore = false;
-  errorMessage = '';
 
   get isLoading(): boolean {
     return this.viewMode === 'table' ? this.isLoadingTable : this.isLoadingKanban;
@@ -106,6 +96,7 @@ export class IberdrolaContracts implements OnInit {
 
   ngOnInit(): void {
     this.refreshFilterFields();
+    this.initializeTable();
     this.loadContracts();
 
     this.socketService
@@ -119,122 +110,7 @@ export class IberdrolaContracts implements OnInit {
       .subscribe((event) => this.handleSocketContract(event, false));
   }
 
-  loadContracts(showLoading = true): void {
-    if (this.viewMode === 'table') {
-      this.isLoadingKanban = false;
-      this.loadTableContracts(showLoading);
-      return;
-    }
-
-    this.isLoadingTable = false;
-    this.isLoadingMore = false;
-    this.loadKanbanContracts(showLoading);
-  }
-
-  private loadTableContracts(showLoading = true): void {
-    const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
-    const userId = currentUser?.id ?? currentUser?._id;
-
-    if (!userId) {
-      this.resetLoadedContracts();
-      this.errorMessage = 'Não foi possível identificar o utilizador autenticado.';
-      return;
-    }
-
-    const requestId = ++this.loadRequestId;
-    this.resetLoadedContracts();
-
-    if (showLoading) {
-      this.isLoadingTable = true;
-    }
-
-    this.errorMessage = '';
-
-    this.iberdrolaContractService
-      .getTableContracts(userId, {
-        offset: 0,
-        estado: this.appliedFilters.status,
-        filters: this.buildApiFilters(),
-      })
-      .pipe(
-        finalize(() => {
-          if (showLoading && requestId === this.loadRequestId) {
-            this.isLoadingTable = false;
-          }
-        }),
-      )
-      .subscribe({
-        next: (response) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.replaceWithTableResponse(response);
-
-        },
-        error: (error) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.resetLoadedContracts();
-          this.errorMessage =
-            error?.error?.message || 'Não foi possível carregar os contratos Iberdrola.';
-        },
-      });
-  }
-
-  loadMoreTable(): void {
-    const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
-    const userId = currentUser?.id ?? currentUser?._id;
-    const nextOffset = this.tableNextOffset;
-    const requestId = this.loadRequestId;
-
-    if (
-      !userId ||
-      !this.tableHasMore ||
-      nextOffset === null ||
-      this.isLoadingMore ||
-      this.viewMode !== 'table'
-    ) {
-      return;
-    }
-
-    this.isLoadingMore = true;
-    this.errorMessage = '';
-
-    this.iberdrolaContractService
-      .getTableContracts(userId, {
-        offset: nextOffset,
-        estado: this.appliedFilters.status,
-        filters: this.buildApiFilters(),
-      })
-      .pipe(
-        finalize(() => {
-          if (requestId === this.loadRequestId) {
-            this.isLoadingMore = false;
-          }
-        }),
-      )
-      .subscribe({
-        next: (response) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.replaceWithTableResponse(response, true);
-        },
-        error: (error) => {
-          if (requestId !== this.loadRequestId || this.viewMode !== 'table') {
-            return;
-          }
-
-          this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
-        },
-      });
-  }
-
-  private loadKanbanContracts(showLoading = true): void {
+  protected override loadKanbanContracts(showLoading = true): void {
     const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
     const userId = currentUser?.id ?? currentUser?._id;
 
@@ -390,15 +266,6 @@ export class IberdrolaContracts implements OnInit {
     return classes[status];
   }
 
-  setViewMode(mode: 'table' | 'kanban'): void {
-    if (this.viewMode === mode) {
-      return;
-    }
-
-    this.viewMode = mode;
-    this.loadContracts();
-  }
-
   applyFilters(): void {
     this.appliedFilters = cloneContractFilters(this.filters);
     this.exportSelection.clear();
@@ -472,32 +339,16 @@ export class IberdrolaContracts implements OnInit {
 
     this.bulkUpdateNeedsRefresh = false;
     this.exportSelection.clear();
-    this.loadContracts();
+    if (this.viewMode === 'table' && this.tableReady) this.scheduleTableSync('', true);
+    else this.loadContracts();
   }
 
   getExportFilters(): ContractApiFilters {
     return buildContractExportFilters(this.buildApiFilters(), this.appliedFilters.status);
   }
 
-  private buildApiFilters(): ContractApiFilters {
+  protected override buildApiFilters(): ContractApiFilters {
     return buildContractApiFiltersFromDefinitions(this.appliedFilters, this.filterFields);
-  }
-
-  private replaceWithTableResponse(
-    response: ContractTableResponse<IberdrolaContractList>,
-    append = false,
-  ): void {
-    this.totalContracts = Number.isFinite(response.total) ? Math.max(0, response.total) : 0;
-    this.tableOffset = Number.isFinite(response.offset) ? Math.max(0, response.offset) : 0;
-    this.tableLimit = Number.isFinite(response.limit) ? Math.max(0, response.limit) : 0;
-    this.tableHasMore = response.hasMore === true;
-    this.tableNextOffset = response.nextOffset ?? null;
-
-    const incomingContracts = response.contracts ?? [];
-    this.contracts = append
-      ? mergeContractsById(this.contracts, incomingContracts)
-      : [...incomingContracts];
-    this.filteredContracts = this.contracts;
   }
 
   private replaceWithResponse(response: ContractKanbanResponse<IberdrolaContractList>): void {
@@ -536,19 +387,6 @@ export class IberdrolaContracts implements OnInit {
     this.filteredContracts = this.contracts;
   }
 
-  private resetLoadedContracts(): void {
-    this.totalContracts = 0;
-    this.contracts = [];
-    this.filteredContracts = [];
-    this.contractsByStatus = {};
-    this.paginationByStatus = {};
-    this.tableOffset = 0;
-    this.tableLimit = 0;
-    this.tableHasMore = false;
-    this.tableNextOffset = null;
-    this.isLoadingMore = false;
-  }
-
   private refreshFilterFields(): void {
     const context = {
       segments: [],
@@ -581,36 +419,11 @@ export class IberdrolaContracts implements OnInit {
       return;
     }
 
+    if (this.handleLegacyTableSocket(event)) return;
+
+
     if (this.hasActiveFilters()) {
-      if (this.viewMode === 'table') {
-        this.loadTableContracts(false);
-      } else {
-        this.loadKanbanContracts(false);
-      }
-
-      return;
-    }
-
-    if (this.viewMode === 'table') {
-      const existing = this.contracts.find((contract) => contract.id === contractId);
-      const nextStatus = String(event.estado ?? existing?.estado ?? '') as IberdrolaContractStatus;
-
-      if (!nextStatus || !this.statuses.includes(nextStatus)) {
-        return;
-      }
-
-      const updatedContract: IberdrolaContractList = mergeContractListSocketPayload(
-        existing,
-        event,
-        nextStatus,
-      );
-
-      if (isCreated && !existing) {
-        this.totalContracts += 1;
-      }
-
-      this.contracts = prependContractById(this.contracts, updatedContract);
-      this.filteredContracts = this.contracts;
+      this.loadKanbanContracts(false);
       return;
     }
 

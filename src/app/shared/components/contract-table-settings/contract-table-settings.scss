@@ -1,0 +1,99 @@
+:host {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.settings-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--contract-list-action-height, 36px);
+  min-height: var(--contract-list-action-height, 36px);
+  padding: 7px 8px;
+  border: 1px solid var(--app-border-strong, #cbd5e1);
+  border-radius: 9px;
+  background: var(--app-surface-raised, #fff);
+  color: var(--app-text, #243646);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease, border-color .2s ease;
+
+  &:hover { background: var(--app-surface-hover, #f8fafc); }
+  &.is-active {
+    border-color: var(--app-accent, #008db1);
+    background: var(--app-surface-hover, #eef6fa);
+    color: var(--app-accent, #008db1);
+  }
+  .material-symbols-rounded { font-size: 17px; line-height: 1; }
+  .settings-chevron { font-size: 16px; transition: transform .15s ease; }
+  &[aria-expanded='true'] .settings-chevron { transform: rotate(180deg); }
+}
+
+.settings-panel {
+  visibility: hidden;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 184px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 5px;
+  border: 1px solid var(--app-border, #e2e8f0);
+  border-radius: 11px;
+  background: var(--app-surface-raised, #fff);
+  color: var(--app-text, #243646);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .16);
+}
+
+.settings-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: var(--app-surface-hover, #eef6fa); }
+  &.is-active { color: var(--app-accent, #008db1); }
+  &:disabled { opacity: .48; cursor: not-allowed; }
+  .material-symbols-rounded { font-size: 18px; line-height: 1; }
+}
+
+.settings-option-label { flex: 1; }
+.settings-count {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 19px;
+  height: 19px;
+  padding-inline: 5px;
+  border-radius: 99px;
+  background: #008db1;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+}
+.settings-trigger:focus-visible, .settings-option:focus-visible {
+  outline: 2px solid var(--app-accent, #008db1);
+  outline-offset: -2px;
+}
+@media (max-width: 620px) {
+  :host { width: 100%; }
+  .settings-trigger { width: 100%; min-height: var(--contract-list-action-height, 44px); }
+}

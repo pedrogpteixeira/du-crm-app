@@ -21,20 +21,29 @@
         </button>
       </div>
 
-      <button
-        type="button"
-        class="filters-toggle-button"
-        [class.is-active]="showFilters || hasActiveFilters()"
-        (click)="toggleFilters()"
-      >
-        <span class="material-symbols-rounded">filter_alt</span>
-        Filtros
+      @if (viewMode === 'table') {
+        <app-contract-table-settings
+          [filtersOpen]="showFilters"
+          [activeFilterCount]="activeFilterCount"
+          [canCustomize]="canCustomizeTable"
+          (filtersRequested)="toggleFilters()"
+          (columnsRequested)="customizationOpen = true"
+        ></app-contract-table-settings>
+      } @else {
+        <button
+          type="button"
+          class="filters-toggle-button"
+          [class.is-active]="showFilters || hasActiveFilters()"
+          (click)="toggleFilters()"
+        >
+          <span class="material-symbols-rounded">filter_alt</span>
+          Filtros
 
-        <span class="filter-count" *ngIf="hasActiveFilters()">
-          {{ activeFilterCount }}
-        </span>
-      </button>
-
+          <span class="filter-count" *ngIf="hasActiveFilters()">
+            {{ activeFilterCount }}
+          </span>
+        </button>
+      }
       <button type="button" class="create-btn" routerLink="/home/contracts/nossa-energia-b2b/create">
         + Novo contrato
       </button>
@@ -46,7 +55,7 @@
       [statuses]="statuses"
       [(value)]="filters"
       [appliedValue]="appliedFilters"
-      [loadedCount]="contracts.length"
+      [loadedCount]="tableRowCount"
       [hasMore]="hasMoreInAnyState"
       [isLoading]="isLoading"
       (applyFilters)="applyFilters()"
@@ -63,9 +72,15 @@
     </span>
   </div>
 
-  <div class="card" *ngIf="viewMode === 'table'">
-    <div class="table-header contract-table-grid">
-      <div class="contract-table-data-grid">
+  <div class="card" *ngIf="viewMode === 'table'" [class.customized-table-card]="customizedTable">
+    <div class="table-header contract-table-grid" *ngIf="tableReady"
+      [style.min-width.px]="customizedTable ? dynamicGrid.minWidth : null">
+      <div class="contract-table-data-grid" [style.grid-template-columns]="customizedTable ? dynamicGrid.columns : null">
+        @if (customizedTable) {
+          @for (field of dynamicFields; track field.key) {
+            <span [title]="field.label">{{ field.label }}</span>
+          }
+        } @else {
         <span>ID Contrato</span>
         <span>Cliente / Empresa</span>
         <span>NIF</span>
@@ -74,6 +89,7 @@
         <span>Registo</span>
         <span>Agendamento</span>
         <span>Estado</span>
+              }
       </div>
     </div>
 
@@ -81,8 +97,24 @@
 
     <p class="error-message" *ngIf="errorMessage">
       {{ errorMessage }}
+      <button type="button" class="table-load-more" (click)="retryTable()">Tentar novamente</button>
     </p>
 
+    @if (tableReady) {
+      @if (customizedTable) {
+    <div class="contract-row contract-table-grid" [style.min-width.px]="dynamicGrid.minWidth" *ngFor="let contract of projectedTableRows; trackBy: trackTableRow">
+      <a
+        class="contract-row-link contract-table-data-grid" [style.grid-template-columns]="dynamicGrid.columns"
+        [routerLink]="['/home/contracts/nossa-energia-b2b', contract.id]"
+      >
+        @for (field of dynamicFields; track field.key) {
+          <span appContractTableCell [field]="field" [row]="contract"
+            [statusClass]="field.key === 'estado' ? getProjectedStatusClass(contract.estado) : ''"
+            [showHistoricalAssignment]="showHistoricalAssignment(field, $first)"></span>
+        }
+      </a>
+    </div>
+      } @else {
     <div class="contract-row contract-table-grid" *ngFor="let contract of filteredContracts">
       <a
         class="contract-row-link contract-table-data-grid"
@@ -107,17 +139,19 @@
         </span>
       </a>
     </div>
+      }
+    }
 
-    <div class="table-pagination" *ngIf="!isLoadingTable && contracts.length">
+    <div class="table-pagination" *ngIf="!isLoadingTable && tableRows.length">
       <span class="table-loaded-count">
-        {{ contracts.length }} de {{ totalContracts }} contratos
+        {{ tableRows.length }} de {{ totalContracts }} contratos
       </span>
 
       <button
         type="button"
         class="table-load-more"
         *ngIf="tableHasMore"
-        [disabled]="isLoadingMore"
+        [disabled]="isLoadingMore || tableSyncBusy"
         (click)="loadMoreTable()"
       >
         {{ isLoadingMore ? 'A carregar...' : 'Ver mais' }}
@@ -126,7 +160,7 @@
 
     <div
       class="filtered-empty-state"
-      *ngIf="!isLoading && !errorMessage && !contracts.length && hasActiveFilters()"
+      *ngIf="tableReady && !isLoading && !errorMessage && !tableRows.length && hasActiveFilters()"
     >
       <strong>Nenhum contrato encontrado</strong>
       <span>Não existem contratos que correspondam aos filtros selecionados.</span>
@@ -135,7 +169,7 @@
 
     <p
       class="empty-state"
-      *ngIf="!isLoading && !errorMessage && !contracts.length && !hasActiveFilters()"
+      *ngIf="tableReady && !isLoading && !errorMessage && !tableRows.length && !hasActiveFilters()"
     >
       Ainda não existem contratos Nossa Energia B2B.
     </p>
@@ -211,4 +245,9 @@
       </section>
     </div>
   </div>
+  @if (customizationOpen && viewMode === 'table') {
+    <app-contract-table-customization-modal [provider]="tableProvider" [supplierLabel]="tableSupplierLabel"
+      (close)="customizationOpen = false" />
+  }
+
 </section>

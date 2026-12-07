@@ -1,0 +1,22 @@
+<button #trigger type="button" class="settings-trigger" [class.is-active]="active || expanded"
+  [attr.aria-expanded]="expanded" [attr.aria-controls]="panelId" [attr.popovertarget]="panelId">
+  <span class="material-symbols-rounded" aria-hidden="true">settings</span>
+  Definições
+  @if (activeFilterCount > 0) {
+    <span class="settings-count" [attr.aria-label]="activeFilterCount + ' filtros ativos'">{{ activeFilterCount }}</span>
+  }
+  <span class="material-symbols-rounded settings-chevron" aria-hidden="true">expand_more</span>
+</button>
+<div #panel [id]="panelId" popover="auto" class="settings-panel" role="group" aria-label="Definições da tabela" (toggle)="onToggle()">
+  <button type="button" class="settings-option" [class.is-active]="filtersOpen || activeFilterCount > 0" (click)="requestFilters()">
+    <span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>
+    <span class="settings-option-label">Filtros</span>
+    @if (activeFilterCount > 0) {
+      <span class="settings-count" [attr.aria-label]="activeFilterCount + ' filtros ativos'">{{ activeFilterCount }}</span>
+    }
+  </button>
+  <button type="button" class="settings-option" [disabled]="!canCustomize" (click)="requestColumns()">
+    <span class="material-symbols-rounded" aria-hidden="true">view_column</span>
+    <span class="settings-option-label">Colunas</span>
+  </button>
+</div>

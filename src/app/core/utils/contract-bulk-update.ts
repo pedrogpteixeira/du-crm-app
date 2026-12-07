@@ -3,7 +3,7 @@ import { ContractApiFilters } from './contract-kanban';
 
 export type ContractBulkUpdateProvider = ContractExportProvider;
 export type ContractBulkUpdateMode = ContractExportMode;
-export type ContractBulkUpdateFieldType = 'string' | 'boolean' | 'number' | 'teams' | 'user';
+export type ContractBulkUpdateFieldType = 'string' | 'enum' | 'boolean' | 'number' | 'teams' | 'user';
 export type ContractBulkUpdateOperation = 'set' | 'add' | 'remove' | 'replace';
 export type ContractBulkUpdateOperationStatus =
   | 'processing'

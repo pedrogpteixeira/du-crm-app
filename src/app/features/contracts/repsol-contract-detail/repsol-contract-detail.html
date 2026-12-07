@@ -779,7 +779,7 @@
               <label>
                 SVA
 
-                <select *ngIf="isEditing; else svaView" [(ngModel)]="editForm.sva">
+                <select *ngIf="isEditing; else svaView" [ngModel]="editForm.sva" (ngModelChange)="onSvaChange($event)">
                   <option [ngValue]="false">Não</option>
 
                   <option [ngValue]="true">Sim</option>
@@ -789,6 +789,18 @@
                   <strong>
                     {{ formatBoolean(contract.sva) }}
                   </strong>
+                </ng-template>
+              </label>
+
+              <label *ngIf="isEditing ? editForm.sva : contract.sva">
+                Tipo de SVA
+
+                <select *ngIf="isEditing; else svaTypeView" [(ngModel)]="editForm.tipoSVA" [required]="svaTypeRequired">
+                  <option [ngValue]="null" [disabled]="svaTypeRequired">Selecionar...</option>
+                  <option *ngFor="let type of svaTypeOptions" [ngValue]="type">{{ type }}</option>
+                </select>
+                <ng-template #svaTypeView>
+                  <strong>{{ contract.tipoSVA || '-' }}</strong>
                 </ng-template>
               </label>
 

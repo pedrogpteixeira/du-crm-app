@@ -467,10 +467,19 @@
         <label>
           SVA
 
-          <select [(ngModel)]="contractForm.sva">
+          <select [ngModel]="contractForm.sva" (ngModelChange)="onSvaChange($event)">
             <option [ngValue]="false">Não</option>
 
             <option [ngValue]="true">Sim</option>
+          </select>
+        </label>
+
+        <label *ngIf="contractForm.sva">
+          Tipo de SVA
+
+          <select [(ngModel)]="contractForm.tipoSVA" required>
+            <option [ngValue]="null" disabled>Selecionar...</option>
+            <option *ngFor="let type of svaTypeOptions" [ngValue]="type">{{ type }}</option>
           </select>
         </label>
 

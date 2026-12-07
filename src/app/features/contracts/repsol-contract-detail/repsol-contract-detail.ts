@@ -1,3 +1,4 @@
+import { REPSOL_SVA_TYPES, REPSOL_SVA_REQUIRED_MESSAGE, type RepsolSvaType, normalizeRepsolSvaType, repsolSvaValidationError, requiresRepsolSvaType, buildRepsolSvaPatch, isInvalidRepsolSvaTypeError } from '../../../core/utils/repsol-sva';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
 import {
   isContractDuplicateAllowed,
@@ -117,6 +118,7 @@ interface EditableContractForm {
 
   faturaEletronica: boolean;
   sva: boolean;
+  tipoSVA: RepsolSvaType | null;
   debitoDireto: boolean;
   iban: string;
 
@@ -926,6 +928,19 @@ export class RepsolContractDetail implements OnInit {
     this.editForm.telefone = digits ? Number(digits) : null;
   }
 
+  readonly svaTypeOptions = REPSOL_SVA_TYPES;
+  private svaReactivated = false;
+
+  get svaTypeRequired(): boolean {
+    return requiresRepsolSvaType(this.originalEditForm, this.svaReactivated);
+  }
+
+  onSvaChange(value: boolean): void {
+    if (value && !this.editForm.sva) this.svaReactivated = true;
+    this.editForm.sva = value;
+    if (!value) this.editForm.tipoSVA = null;
+  }
+
   saveChanges(): void {
     if (!this.canEditContract || !this.contract || !this.contractId) {
       return;
@@ -989,6 +1004,12 @@ export class RepsolContractDetail implements OnInit {
 
     if (fieldValidationError) {
       this.showError(fieldValidationError);
+      return;
+    }
+
+    const svaError = repsolSvaValidationError(this.editForm, this.originalEditForm, this.svaReactivated);
+    if (svaError) {
+      this.showError(svaError);
       return;
     }
 
@@ -1077,6 +1098,11 @@ export class RepsolContractDetail implements OnInit {
         },
         error: (error) => {
           this.clearOwnSocketSuppression();
+
+          if (isInvalidRepsolSvaTypeError(error)) {
+            this.showError(REPSOL_SVA_REQUIRED_MESSAGE);
+            return;
+          }
 
           if (isDataAtivacaoRequiredError(error)) {
             this.dataAtivacaoBackendInvalid = true;
@@ -1455,6 +1481,8 @@ export class RepsolContractDetail implements OnInit {
       nextOriginalForm.customCampaign = latestState.form.customCampaign;
     }
 
+    // Do not let an external update restore a type while the local SVA is disabled.
+    nextEditForm.tipoSVA = normalizeRepsolSvaType(nextEditForm.sva, nextEditForm.tipoSVA);
     this.editForm = nextEditForm;
     this.originalEditForm = nextOriginalForm;
 
@@ -1563,6 +1591,7 @@ export class RepsolContractDetail implements OnInit {
 
     this.editForm = structuredClone(state.form);
     this.originalEditForm = structuredClone(state.form);
+    this.svaReactivated = false;
     this.campaignSelectionMode = state.campaignMode;
     this.originalCampaignSelectionMode = state.campaignMode;
   }
@@ -1612,6 +1641,7 @@ export class RepsolContractDetail implements OnInit {
 
         faturaEletronica: Boolean(contract.faturaEletronica),
         sva: Boolean(contract.sva),
+        tipoSVA: normalizeRepsolSvaType(Boolean(contract.sva), contract.tipoSVA),
         debitoDireto: Boolean(contract.debitoDireto),
         iban: contract.iban ?? '',
 
@@ -1844,7 +1874,7 @@ export class RepsolContractDetail implements OnInit {
       this.editForm.faturaEletronica,
       this.originalEditForm.faturaEletronica,
     );
-    this.assignChangedValue(payload, 'sva', this.editForm.sva, this.originalEditForm.sva);
+    Object.assign(payload, buildRepsolSvaPatch(this.editForm, this.originalEditForm));
     this.assignChangedValue(
       payload,
       'debitoDireto',
@@ -1991,6 +2021,7 @@ export class RepsolContractDetail implements OnInit {
 
       faturaEletronica: false,
       sva: false,
+      tipoSVA: null,
       debitoDireto: false,
       iban: '',
 

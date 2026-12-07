@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import type { Campaign } from './campaign';
+import type { RepsolSvaType } from '../utils/repsol-sva';
 
 import { ContractCreationResponse } from './contract-preflight';
 
@@ -65,6 +66,8 @@ export interface RepsolContractListUser {
 
 export interface RepsolContract {
   indexed?: boolean;
+  sva?: boolean;
+  tipoSVA?: RepsolSvaType | null;
   id: string;
 
   nomeClienteEmpresa: string;
@@ -168,6 +171,7 @@ export interface RepsolContractDetail {
 
   faturaEletronica: boolean;
   sva: boolean;
+  tipoSVA?: RepsolSvaType | null;
   debitoDireto: boolean;
   iban: string;
 
@@ -239,6 +243,7 @@ export interface CreateRepsolContractRequest {
 
   faturaEletronica?: boolean;
   sva?: boolean;
+  tipoSVA?: RepsolSvaType | null;
   debitoDireto?: boolean;
   iban?: string;
 
@@ -299,7 +304,7 @@ export type UpdateRepsolContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type RepsolContractList = ContractListItemBase<RepsolContractStatus> & { indexed?: boolean };
+export type RepsolContractList = ContractListItemBase<RepsolContractStatus> & { indexed?: boolean; sva?: boolean; tipoSVA?: RepsolSvaType | null };
 
 @Injectable({
   providedIn: 'root',

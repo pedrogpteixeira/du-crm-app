@@ -21,20 +21,29 @@
         </button>
       </div>
 
-      <button
-        type="button"
-        class="filters-toggle-button"
-        [class.is-active]="showFilters || hasActiveFilters()"
-        (click)="toggleFilters()"
-      >
-        <span class="material-symbols-rounded">filter_alt</span>
-        Filtros
+      @if (viewMode === 'table') {
+        <app-contract-table-settings
+          [filtersOpen]="showFilters"
+          [activeFilterCount]="activeFilterCount"
+          [canCustomize]="canCustomizeTable"
+          (filtersRequested)="toggleFilters()"
+          (columnsRequested)="customizationOpen = true"
+        ></app-contract-table-settings>
+      } @else {
+        <button
+          type="button"
+          class="filters-toggle-button"
+          [class.is-active]="showFilters || hasActiveFilters()"
+          (click)="toggleFilters()"
+        >
+          <span class="material-symbols-rounded">filter_alt</span>
+          Filtros
 
-        <span class="filter-count" *ngIf="hasActiveFilters()">
-          {{ activeFilterCount }}
-        </span>
-      </button>
-
+          <span class="filter-count" *ngIf="hasActiveFilters()">
+            {{ activeFilterCount }}
+          </span>
+        </button>
+      }
       <button type="button" class="create-btn" routerLink="/home/contracts/portulogos/create">
         + Novo contrato
       </button>
@@ -46,7 +55,7 @@
       [statuses]="statuses"
       [(value)]="filters"
       [appliedValue]="appliedFilters"
-      [loadedCount]="contracts.length"
+      [loadedCount]="tableRowCount"
       [hasMore]="hasMoreInAnyState"
       [isLoading]="isLoading"
       (applyFilters)="applyFilters()"
@@ -63,7 +72,7 @@
     </span>
   </div>
 
-  <div class="card" *ngIf="viewMode === 'table'">
+  <div class="card" *ngIf="viewMode === 'table'" [class.customized-table-card]="customizedTable">
     <div class="contract-table-toolbar" *ngIf="!isLoadingTable && !errorMessage && totalContracts > 0 && (exportSelection.manualCount > 0 || exportSelection.mode === 'filtered')">
       <div class="contract-export-selection-summary">
         <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
@@ -90,8 +99,8 @@
           class="select-filtered-action"
           *ngIf="
             exportSelection.mode === 'selected' &&
-            exportSelection.areAllVisibleSelected(filteredContracts) &&
-            totalContracts > filteredContracts.length
+            exportSelection.areAllVisibleSelected(tableRows) &&
+            totalContracts > tableRows.length
           "
           (click)="exportSelection.activateFiltered()"
         >
@@ -140,19 +149,25 @@
       </div>
     </div>
 
-    <div class="table-header contract-table-grid">
+    <div class="table-header contract-table-grid" *ngIf="tableReady"
+      [style.min-width.px]="customizedTable ? dynamicGrid.minWidth : null">
       <label class="contract-selection-cell" title="Selecionar contratos apresentados">
         <input
           type="checkbox"
           aria-label="Selecionar contratos apresentados"
-          [checked]="exportSelection.mode === 'filtered' || exportSelection.areAllVisibleSelected(filteredContracts)"
-          [indeterminate]="exportSelection.mode !== 'filtered' && exportSelection.isVisibleSelectionIndeterminate(filteredContracts)"
-          [disabled]="!filteredContracts.length || exportSelection.mode === 'filtered'"
-          (change)="exportSelection.toggleVisibleFromEvent(filteredContracts, $event)"
+          [checked]="exportSelection.mode === 'filtered' || exportSelection.areAllVisibleSelected(tableRows)"
+          [indeterminate]="exportSelection.mode !== 'filtered' && exportSelection.isVisibleSelectionIndeterminate(tableRows)"
+          [disabled]="!tableRows.length || exportSelection.mode === 'filtered'"
+          (change)="exportSelection.toggleVisibleFromEvent(tableRows, $event)"
         />
       </label>
 
-      <div class="contract-table-data-grid">
+      <div class="contract-table-data-grid" [style.grid-template-columns]="customizedTable ? dynamicGrid.columns : null">
+        @if (customizedTable) {
+          @for (field of dynamicFields; track field.key) {
+            <span [title]="field.label">{{ field.label }}</span>
+          }
+        } @else {
         <span>ID Contrato</span>
       <span>Cliente / Empresa</span>
       <span>NIF</span>
@@ -161,6 +176,7 @@
       <span>Registo</span>
       <span>Agendamento</span>
       <span>Estado</span>
+              }
       </div>
     </div>
 
@@ -168,8 +184,43 @@
 
     <p class="error-message" *ngIf="errorMessage">
       {{ errorMessage }}
+      <button type="button" class="table-load-more" (click)="retryTable()">Tentar novamente</button>
     </p>
 
+    @if (tableReady) {
+      @if (customizedTable) {
+    <div
+      class="contract-row contract-table-grid" [style.min-width.px]="dynamicGrid.minWidth"
+      [class.is-filtered-selection]="exportSelection.mode === 'filtered'"
+      *ngFor="let contract of projectedTableRows; trackBy: trackTableRow"
+    >
+      <label
+        class="contract-selection-cell"
+        [title]="exportSelection.isSelected(contract.id) ? 'Remover da seleção' : 'Selecionar contrato'"
+        (click)="$event.stopPropagation()"
+      >
+        <input
+          type="checkbox"
+          [checked]="exportSelection.mode === 'filtered' || exportSelection.isSelected(contract.id)"
+          [disabled]="exportSelection.mode === 'filtered'"
+          [attr.aria-label]="'Selecionar contrato ' + contract.id"
+          (click)="$event.stopPropagation()"
+          (change)="exportSelection.toggleFromEvent(contract.id, $event)"
+        />
+      </label>
+
+      <a
+        class="contract-row-link contract-table-data-grid" [style.grid-template-columns]="dynamicGrid.columns"
+        [routerLink]="['/home/contracts/portulogos', contract.id]"
+      >
+        @for (field of dynamicFields; track field.key) {
+          <span appContractTableCell [field]="field" [row]="contract"
+            [statusClass]="field.key === 'estado' ? getProjectedStatusClass(contract.estado) : ''"
+            [showHistoricalAssignment]="showHistoricalAssignment(field, $first)"></span>
+        }
+      </a>
+    </div>
+      } @else {
     <div
       class="contract-row contract-table-grid"
       [class.is-filtered-selection]="exportSelection.mode === 'filtered'"
@@ -213,17 +264,19 @@
       </span>
       </a>
     </div>
+      }
+    }
 
-    <div class="table-pagination" *ngIf="!isLoadingTable && contracts.length">
+    <div class="table-pagination" *ngIf="!isLoadingTable && tableRows.length">
       <span class="table-loaded-count">
-        {{ contracts.length }} de {{ totalContracts }} contratos
+        {{ tableRows.length }} de {{ totalContracts }} contratos
       </span>
 
       <button
         type="button"
         class="table-load-more"
         *ngIf="tableHasMore"
-        [disabled]="isLoadingMore"
+        [disabled]="isLoadingMore || tableSyncBusy"
         (click)="loadMoreTable()"
       >
         {{ isLoadingMore ? 'A carregar...' : 'Ver mais' }}
@@ -232,7 +285,7 @@
 
     <div
       class="filtered-empty-state"
-      *ngIf="!isLoading && !errorMessage && !contracts.length && hasActiveFilters()"
+      *ngIf="tableReady && !isLoading && !errorMessage && !tableRows.length && hasActiveFilters()"
     >
       <strong>Nenhum contrato encontrado</strong>
       <span>Não existem contratos que correspondam aos filtros selecionados.</span>
@@ -241,7 +294,7 @@
 
     <p
       class="empty-state"
-      *ngIf="!isLoading && !errorMessage && !contracts.length && !hasActiveFilters()"
+      *ngIf="tableReady && !isLoading && !errorMessage && !tableRows.length && !hasActiveFilters()"
     >
       Ainda não existem contratos Portulogos.
     </p>
@@ -315,6 +368,11 @@
       </section>
     </div>
   </div>
+
+  @if (customizationOpen && viewMode === 'table') {
+    <app-contract-table-customization-modal [provider]="tableProvider" [supplierLabel]="tableSupplierLabel"
+      (close)="customizationOpen = false" />
+  }
 
   <app-contract-export-modal
     *ngIf="exportSelection.modalOpen"

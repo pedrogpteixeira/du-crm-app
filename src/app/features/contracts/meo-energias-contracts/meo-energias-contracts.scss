@@ -1,3 +1,4 @@
+@use '../../../../styles/contract-table-customization' as contractTableCustomization;
 @use '../../../../styles/contract-list-filters' as contractListFilters;
 @use '../../../../styles/contract-list-density' as contractListDensity;
 @use '../../../../styles/contract-kanban' as contractKanban;
@@ -433,3 +434,5 @@
   cursor: help;
   vertical-align: baseline;
 }
+
+@include contractTableCustomization.styles;
