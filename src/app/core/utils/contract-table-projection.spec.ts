@@ -4,7 +4,7 @@ import { contractTableGrid, formatContractTableCell, loadContractTableWindow } f
 import type { ContractTableResponse } from './contract-table';
 
 const field = (key: string, type: ContractTableField['type'], format?: ContractTableField['format']): ContractTableField => ({
-  key, type, format, label: key, group: 'Dados', defaultVisible: false, filterable: false, source: 'stored',
+  key, type, format, label: key, group: 'Dados', defaultVisible: false, filterable: false, sortable: false, source: 'stored',
 });
 const row = { id: 'rep_1', estado: 'Ativo', nif: '001234567', indexed: false, numeroDocumentos: 0, temObservacoes: false };
 const page = (offset: number, ids: string[], nextOffset: number | null): ContractTableResponse<{ id: string }> => ({

@@ -14,6 +14,7 @@ export interface ContractTableField {
   type: 'string' | 'number' | 'boolean' | 'date' | 'enum';
   defaultVisible: boolean;
   filterable: boolean;
+  sortable: boolean;
   filterKey?: string;
   options?: string[];
   format?: 'identifier' | 'currency' | 'tariff-mode';
@@ -43,7 +44,7 @@ export interface ContractTableRow {
 }
 
 export type ProjectedContractTableResponse = ContractTableResponse<ContractTableRow>;
-export type ContractTableRowsQuery = Pick<ContractTableQuery, 'estado' | 'filters'>;
+export type ContractTableRowsQuery = Pick<ContractTableQuery, 'estado' | 'filters' | 'orderBy' | 'order'>;
 
 export interface ContractTableRowsResponse {
   provider: string;

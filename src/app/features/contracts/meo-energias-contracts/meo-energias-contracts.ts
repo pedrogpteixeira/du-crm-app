@@ -1,3 +1,4 @@
+import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
 import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
 import { ContractTableHost } from '../../../core/utils/contract-table-host';
@@ -50,7 +51,7 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 @Component({
   selector: 'app-meo-energias-contracts',
   providers: [ContractTableStateService],
-  imports: [ContractTableCell, ContractTableCustomizationModal, ContractTableSettings,
+  imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,

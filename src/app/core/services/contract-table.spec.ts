@@ -14,7 +14,7 @@ const catalogue: ContractTableCatalogue = {
   provider: 'repsol', version: 3, defaultColumns: ['nomeClienteEmpresa', 'estado'],
   fields: ['nomeClienteEmpresa', 'estado', 'indexed', 'numeroDocumentos'].map(key => ({
     key, label: key, group: 'Dados', type: key === 'indexed' ? 'boolean' : 'string',
-    defaultVisible: key === 'nomeClienteEmpresa' || key === 'estado', filterable: true, source: 'stored',
+    defaultVisible: key === 'nomeClienteEmpresa' || key === 'estado', filterable: true, sortable: false, source: 'stored',
   })),
 };
 const preference: ContractTablePreference = {
@@ -71,11 +71,13 @@ describe('Contract table infrastructure', () => {
       const result = { total: 1, offset: 55, limit: 55, hasMore: false, nextOffset: null, orderBy: 'updatedAt', order: 'desc', contracts: [row] };
       s.respond(() => of(result));
       s.service.getProjectedTable('repsol', catalogue, ['indexed', 'numeroDocumentos'], {
-        offset: 55, estado: ['Ativo', 'Baixa'], filters: { search: 'Cliente + Teste', indexed: false, fields: 'observacoesInternas' },
+        offset: 55, orderBy: 'dataContrato', order: 'asc', estado: ['Ativo', 'Baixa'], filters: { search: 'Cliente + Teste', indexed: false, fields: 'observacoesInternas' },
       }).subscribe(value => expect(value.contracts[0]).toBe(row));
       expect(s.calls[0].url).toBe(`${environment.apiUrl}/api/contracts/repsol/followers/usr%2Ftest/table`);
       const params = s.calls[0].params!;
       expect(params.get('offset')).toBe('55');
+      expect(params.get('orderBy')).toBe('dataContrato');
+      expect(params.get('order')).toBe('asc');
       expect(params.getAll('estado')).toEqual(['Ativo', 'Baixa']);
       expect(params.get('search')).toBe('Cliente + Teste');
       expect(params.get('indexed')).toBe('false');
@@ -88,7 +90,7 @@ describe('Contract table infrastructure', () => {
     try {
       const result = { provider: 'repsol', contracts: [], missingIds: ['rep_1'] };
       s.respond(() => of(result));
-      s.service.getRows('repsol', catalogue, ['estado'], ['rep_1', 'rep_1', 'rep_2'], { estado: 'Ativo', filters: { search: 'X' } }).subscribe(value => expect(value).toBe(result));
+      s.service.getRows('repsol', catalogue, ['estado'], ['rep_1', 'rep_1', 'rep_2'], { estado: 'Ativo', filters: { search: 'X' }, orderBy: 'dataContrato', order: 'desc' }).subscribe(value => expect(value).toBe(result));
       expect(s.calls[0].url).toBe(`${environment.apiUrl}/api/contracts/repsol/table/rows`);
       const params = s.calls[0].params!;
       expect(params.get('ids')).toBe('rep_1,rep_2');
@@ -96,6 +98,8 @@ describe('Contract table infrastructure', () => {
       expect(params.get('estado')).toBe('Ativo');
       expect(params.get('search')).toBe('X');
       expect(params.has('offset')).toBeFalse();
+      expect(params.get('orderBy')).toBe('dataContrato');
+      expect(params.get('order')).toBe('desc');
     } finally { s.destroy(); }
   });
 

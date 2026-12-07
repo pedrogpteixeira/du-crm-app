@@ -167,20 +167,10 @@
       </label>
 
       <div class="contract-table-data-grid" [style.grid-template-columns]="customizedTable ? dynamicGrid.columns : null">
-        @if (customizedTable) {
-          @for (field of dynamicFields; track field.key) {
-            <span [title]="field.label">{{ field.label }}</span>
-          }
-        } @else {
-        <span>ID Contrato</span>
-      <span>Cliente / Empresa</span>
-      <span>NIF</span>
-      <span>Nome Registo C.E.</span>
-      <span>Data Assinatura</span>
-      <span>Registo</span>
-      <span>Agendamento</span>
-      <span>Estado</span>
-              }
+        @for (field of tableHeaders; track field.key) {
+          <span appContractTableHeader [label]="field.label" [sortable]="field.sortable"
+            [direction]="getTableSortDirection(field.key)" (sortRequested)="toggleTableSort(field.key)"></span>
+        }
       </div>
     </div>
 

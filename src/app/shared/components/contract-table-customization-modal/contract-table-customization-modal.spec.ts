@@ -1,6 +1,6 @@
 import { filterTableFields, moveTableColumn } from './contract-table-customization-modal';
 import type { ContractTableField } from '../../../core/models/contract-table.model';
-const fields: ContractTableField[] = ['Potência Contratada', 'Fatura Eletrónica', 'Nome do cliente'].map(label => ({ key: label, label, group: 'Dados', type: 'string', defaultVisible: true, filterable: true, source: 'stored' }));
+const fields: ContractTableField[] = ['Potência Contratada', 'Fatura Eletrónica', 'Nome do cliente'].map(label => ({ key: label, label, group: 'Dados', type: 'string', defaultVisible: true, filterable: true, sortable: false, source: 'stored' }));
 describe('Contract table customization editor', () => {
   it('searches by label ignoring accents, case and whitespace', () => {
     expect(filterTableFields(fields, ' POTENCIA contratada ')).toEqual([fields[0]]);

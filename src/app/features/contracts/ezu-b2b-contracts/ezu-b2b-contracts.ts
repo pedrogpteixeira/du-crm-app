@@ -1,3 +1,4 @@
+import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
 import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
 import { ContractTableHost } from '../../../core/utils/contract-table-host';
@@ -43,7 +44,7 @@ import { ContractListFiltersComponent } from '../../../shared/components/contrac
 @Component({
   selector: 'app-ezu-b2b-contracts',
   providers: [ContractTableStateService],
-  imports: [ContractTableCell, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent],
+  imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent],
   templateUrl: './ezu-b2b-contracts.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ezu-b2b-contracts.scss',

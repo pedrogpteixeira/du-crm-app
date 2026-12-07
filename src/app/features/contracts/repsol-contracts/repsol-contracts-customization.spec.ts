@@ -18,13 +18,13 @@ const defaults = ['id','nomeClienteEmpresa','nif','nomeRegistoCE','dataContrato'
 const catalogue: ContractTableCatalogue = {
   provider: 'repsol', version: 1, defaultColumns: defaults,
   fields: [...defaults,'indexed','cpe','numeroDocumentos','updatedAt','temObservacoes'].map(key => ({ key, label: key, group: 'Dados', type: 'string',
-    defaultVisible: defaults.includes(key), filterable: true, source: 'stored' })),
+    defaultVisible: defaults.includes(key), filterable: true, sortable: key.startsWith('data'), source: 'stored' })),
 };
 function ready(columns = defaults, customized = false): ContractTableState {
   return { status: 'ready', provider: 'repsol', catalogue, columns, preference: { provider: 'repsol', catalogueVersion: 1, customized, columns }, persistence: 'saved' };
 }
-function page(offset: number, contracts: ContractTableRow[], nextOffset: number | null): ProjectedContractTableResponse {
-  return { total: 3, offset, limit: 2, hasMore: nextOffset !== null, nextOffset, orderBy: 'updatedAt', order: 'desc', contracts };
+function page(offset: number, contracts: ContractTableRow[], nextOffset: number | null, query: ContractTableQuery = {}): ProjectedContractTableResponse {
+  return { total: 3, offset, limit: 2, hasMore: nextOffset !== null, nextOffset, orderBy: query.orderBy ?? 'updatedAt', order: query.order ?? 'desc', contracts };
 }
 const rows: ContractTableRow[] = [
   { id: 'rep_1', estado: 'Ativo', indexed: false, cpe: 'PT001', numeroDocumentos: 0 },
@@ -49,11 +49,11 @@ function setup(initial = ready(), initialMode: 'table' | 'kanban' = 'table') {
     discardPendingWrites: jasmine.createSpy(),
   };
   let projected = (_columns: readonly string[], query: ContractTableQuery): Observable<ProjectedContractTableResponse> =>
-    of(query.offset === 0 ? page(0,rows.slice(0,2),2) : page(2,rows.slice(2),null));
+    of(query.offset === 0 ? page(0,rows.slice(0,2),2,query) : page(2,rows.slice(2),null,query));
   let selective = (ids: readonly string[]): Observable<ContractTableRowsResponse> => of({provider: 'repsol', contracts: rows.filter(row => ids.includes(row.id)), missingIds: []});
-  const api = { session$, getRows: jasmine.createSpy().and.callFake((_provider, _cat, _columns, ids: readonly string[]) => selective(ids)), getProjectedTable: jasmine.createSpy().and.callFake((_provider, _cat, columns: readonly string[], query: ContractTableQuery) => projected(columns,query)) };
+  const api = { session$, getRows: jasmine.createSpy().and.callFake((_provider, _cat, _columns, ids: readonly string[], _query?: ContractTableQuery) => selective(ids)), getProjectedTable: jasmine.createSpy().and.callFake((_provider, _cat, columns: readonly string[], query: ContractTableQuery) => projected(columns,query)) };
   const legacy = {
-    getTableContracts: jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(query.offset === 0 ? page(0, rows.slice(0,2), 2) : page(2, rows.slice(2), null))),
+    getTableContracts: jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(query.offset === 0 ? page(0, rows.slice(0,2), 2, query) : page(2, rows.slice(2), null, query))),
     getRepsolContracts: jasmine.createSpy().and.returnValue(of({ total: 0, states: [] })),
   };
   const injector = Injector.create({ providers: [RepsolContracts,
@@ -416,7 +416,7 @@ describe('Contract table final authorization and synchronization audit', () => {
 
 describe('Repsol SVA — catalogue, filters and projections', () => {
   const field = { key: 'tipoSVA', label: 'Tipo de SVA', group: 'Condições adicionais', type: 'enum' as const,
-    defaultVisible: false, filterable: true, filterKey: 'tipoSVA', options: [...REPSOL_SVA_TYPES], source: 'stored' as const };
+    defaultVisible: false, filterable: true, sortable: false, filterKey: 'tipoSVA', options: [...REPSOL_SVA_TYPES], source: 'stored' as const };
   function svaReady(columns = defaults, customized = false): ContractTableState {
     const base = ready(columns, customized);
     if (base.status !== 'ready') throw new Error('Expected ready');
@@ -476,5 +476,114 @@ describe('Repsol SVA — catalogue, filters and projections', () => {
       expect(s.api.getRows.calls.mostRecent().args[2]).toEqual(['tipoSVA','updatedAt']);
       expect(s.component.projectedTableRows[0]['tipoSVA']).toBe('Apoio Total');
     } finally { s.destroy(); jasmine.clock().uninstall(); }
+  });
+});
+
+
+describe('Contract table date sorting', () => {
+  it('resets the offset, preserves filters/columns/selection, and sends the sort on subsequent pages', () => {
+    const s = setup(ready(['dataContrato','cpe'], true)); try {
+      s.start(); s.component.loadMoreTable();
+      s.component.filters.status = ['Ativo']; s.component.applyFilters();
+      s.component.exportSelection.selectedIds.add('rep_1');
+      s.component.toggleTableSort('dataContrato');
+      expect(s.component.tableRows.length).toBe(2);
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:0,estado:['Ativo'],orderBy:'dataContrato',order:'desc'}));
+      s.component.loadMoreTable();
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:2,estado:['Ativo'],orderBy:'dataContrato',order:'desc'}));
+      expect(s.api.getProjectedTable.calls.mostRecent().args[2]).toEqual(['dataContrato','cpe']);
+      expect(s.component.exportSelection.isSelected('rep_1')).toBeTrue();
+      s.setLayout(ready(['cpe','dataContrato'], true));
+      expect(s.component.getTableSortDirection('dataContrato')).toBe('desc');
+      s.component.toggleTableSort('dataContrato');
+      expect(s.component.tableRows.length).toBe(2);
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:0,order:'asc'}));
+    } finally { s.destroy(); }
+  });
+  it('cancels stale sort requests and rejects out-of-order append metadata', () => {
+    const s = setup(ready(['dataContrato'], true)); const pending = new Subject<ProjectedContractTableResponse>(); try {
+      s.start(); s.setResponse((_columns,query) => query.order==='desc' ? pending : of(page(0,rows.slice(0,2),2,query)));
+      s.component.toggleTableSort('dataContrato'); expect(pending.observed).toBeTrue();
+      s.component.toggleTableSort('dataContrato'); expect(pending.observed).toBeFalse();
+      pending.next(page(0,[rows[2]],null,{orderBy:'dataContrato',order:'desc'}));
+      expect(s.component.tableRows.map(r=>r.id)).toEqual(['rep_1','rep_2']);
+      s.setResponse(() => of(page(2,rows.slice(2),null))); // wrong server ordering
+      s.component.loadMoreTable(); expect(s.component.errorMessage).toBeTruthy();
+      expect(s.component.tableRows.map(r=>r.id)).not.toContain('rep_3');
+    } finally { s.destroy(); }
+  });
+  it('recovers once from INVALID_CONTRACT_TABLE_SORT and does not change preferences', () => {
+    const s = setup(ready(['dataContrato','cpe'],true)); try {
+      s.start(); s.setResponse((_columns,query)=>query.orderBy ? throwError(()=>new HttpErrorResponse({status:400,error:{code:'INVALID_CONTRACT_TABLE_SORT'}})) : of(page(0,rows.slice(0,2),2)));
+      s.component.toggleTableSort('dataContrato');
+      expect(s.store.load).toHaveBeenCalledTimes(2);
+      expect(s.component.getTableSortDirection('dataContrato')).toBeNull();
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3].orderBy).toBeUndefined();
+      expect(s.api.getProjectedTable.calls.mostRecent().args[2]).toEqual(['dataContrato','cpe']);
+      expect(s.component.tableRows.length).toBe(2);
+      s.setResponse(()=>throwError(()=>new HttpErrorResponse({status:400,error:{code:'INVALID_CONTRACT_TABLE_SORT'}})));
+      s.component.toggleTableSort('dataContrato');
+      expect(s.store.load).toHaveBeenCalledTimes(3); expect(s.component.errorMessage).toBeTruthy();
+    } finally {s.destroy();}
+  });
+  it('restores original order when the sorted column is hidden or loses sort permission', () => {
+    const s=setup(ready(['dataContrato','cpe'],true)); try {
+      s.start(); s.component.toggleTableSort('dataContrato');
+      s.setLayout(ready(['cpe'],true));
+      expect(s.component.getTableSortDirection('dataContrato')).toBeNull();
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3].orderBy).toBeUndefined();
+      s.setLayout(ready(['dataContrato','cpe'],true)); s.component.toggleTableSort('dataContrato');
+      const next=ready(['dataContrato','cpe'],true);
+      if(next.status!=='ready') throw new Error('Expected ready');
+      s.setLayout({...next,catalogue:{...catalogue,fields:catalogue.fields.map(f=>({...f,sortable:false}))}});
+      expect(s.component.getTableSortDirection('dataContrato')).toBeNull();
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3].orderBy).toBeUndefined();
+      expect(s.component.tableHeaders.find(f=>f.key==='dataContrato')?.sortable).toBeFalse();
+    } finally {s.destroy();}
+  });
+  it('coalesces sorted socket updates, without prepending or selectively updating a multi-row page', () => {
+    jasmine.clock().install(); const s=setup(ready(['dataContrato','updatedAt'],true)); try {
+      s.start(); s.component.toggleTableSort('dataContrato');
+      for(let i=0;i<200;i++) { s.invalidated$.next({provider:'repsol',contractId:'rep_1',operation:'refresh'}); s.updated$.next({contractId:'rep_2',estado:'Ativo'}); }
+      jasmine.clock().tick(120);
+      expect(s.api.getRows).not.toHaveBeenCalled(); expect(s.api.getProjectedTable).toHaveBeenCalledTimes(3);
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:0,orderBy:'dataContrato',order:'desc'}));
+    } finally {s.destroy(); jasmine.clock().uninstall();}
+  });
+  it('accepts a newly catalogued date without any provider-specific sort whitelist', () => {
+    const state=ready(['dataAtivacaoCPE','cpe'],true);
+    if(state.status!=='ready') throw new Error('Expected ready');
+    const extra={key:'dataAtivacaoCPE',label:'Data de ativação CPE',group:'Datas',type:'date' as const,defaultVisible:false,filterable:false,sortable:true,source:'stored' as const};
+    const s=setup({...state,catalogue:{...catalogue,fields:[...catalogue.fields,extra]}}); try {
+      s.start(); expect(s.component.tableHeaders[0]).toEqual(extra);
+      s.component.toggleTableSort(extra.key);
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({orderBy:extra.key,order:'desc'}));
+      s.component.toggleTableSort('updatedAt'); // not authorized as sortable or visible
+      expect(s.component.getTableSortDirection(extra.key)).toBe('desc');
+    } finally {s.destroy();}
+  });
+  it('does not prepend a legacy row under an active date order and revalidates using the same parameters', () => {
+    jasmine.clock().install(); const s=setup(); try {
+      s.start(); s.component.toggleTableSort('dataContrato');
+      s.updated$.next({contractId:'rep_2',estado:'Ativo'});
+      expect(s.component.tableRows.map(r=>r.id)).toEqual(['rep_1','rep_2']);
+      jasmine.clock().tick(120);
+      expect(s.legacy.getTableContracts).toHaveBeenCalledTimes(3);
+      expect(s.legacy.getTableContracts.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({orderBy:'dataContrato',order:'desc'}));
+      s.connected$.next(); jasmine.clock().tick(120);
+      expect(s.legacy.getTableContracts.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({orderBy:'dataContrato',order:'desc'}));
+    } finally {s.destroy(); jasmine.clock().uninstall();}
+  });
+  it('omits sort parameters by default even if filter data contains reserved sort keys', () => {
+    const params=buildContractTableParams({filters:{search:'X',orderBy:'untrusted',order:'asc'}});
+    expect(params.has('orderBy')).toBeFalse(); expect(params.has('order')).toBeFalse();
+    expect(params.get('search')).toBe('X');
+  });
+  it('passes active order to selective reads when there is exactly one total row', () => {
+    jasmine.clock().install(); const s=setup(ready(['dataContrato'],true)); try {
+      s.setResponse((_columns,query)=>of({...page(0,[rows[0]],null,query),total:1})); s.start(); s.component.toggleTableSort('dataContrato');
+      s.invalidated$.next({provider:'repsol',contractId:'rep_1',operation:'refresh'}); jasmine.clock().tick(120);
+      expect(s.api.getRows).toHaveBeenCalledOnceWith('repsol',catalogue,['dataContrato'],['rep_1'],jasmine.objectContaining({orderBy:'dataContrato',order:'desc'}));
+    } finally {s.destroy(); jasmine.clock().uninstall();}
   });
 });

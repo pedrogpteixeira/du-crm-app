@@ -1,3 +1,4 @@
+import type { ContractTableQuery } from '../../core/utils/contract-table';
 import { Injector, type Type } from '@angular/core';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import type { ContractTableCatalogue, ContractTableInvalidatedEvent, ContractTableRow } from '../../core/models/contract-table.model';
@@ -82,7 +83,7 @@ function setup(entry: ProviderCase, customized = false) {
   const defaults = ['id','nomeClienteEmpresa','nif','nomeRegistoCE',date,'dataRegisto','dataAgendamento','estado'];
   const fields = [...defaults,'numeroDocumentos','temObservacoes'];
   const catalogue: ContractTableCatalogue = { provider: entry.provider, version: 1, defaultColumns: defaults,
-    fields: fields.map(key => ({ key, label: key, group: 'Dados', type: key === 'numeroDocumentos' ? 'number' : key === 'temObservacoes' ? 'boolean' : 'string', defaultVisible: defaults.includes(key), filterable: true, source: 'stored' })) };
+    fields: fields.map(key => ({ key, label: key, group: 'Dados', type: key === 'numeroDocumentos' ? 'number' : key === 'temObservacoes' ? 'boolean' : 'string', defaultVisible: defaults.includes(key), filterable: true, sortable: key.startsWith('data'), source: 'stored' })) };
   const ready = (columns = defaults, isCustomized = customized): ContractTableState => ({ status: 'ready', provider: entry.provider,
     catalogue, preference: { provider: entry.provider, catalogueVersion: 1, customized: isCustomized, columns }, columns, persistence: 'saved' });
   const state$ = new BehaviorSubject<ContractTableState>({status: 'idle'});
@@ -97,11 +98,11 @@ function setup(entry: ProviderCase, customized = false) {
     ...(entry.provider === 'meo-energias' ? { unassignedHistoricalUser: true, historicalAssigneeName: 'Histórico' } : {})}];
   const projectedRows: ContractTableRow[] = [{ id:'contract_1', estado:'Ativo', numeroDocumentos:0, temObservacoes:false,
     ...(entry.provider === 'meo-energias' ? { unassignedHistoricalUser: true } : {}) }];
-  const page = (contracts: Array<{id:string; estado:string}>) => ({ total: contracts.length, offset:0, limit:55, hasMore:false, nextOffset:null, orderBy:'updatedAt',order:'desc',contracts });
+  const page = (contracts: Array<{id:string; estado:string}>, query: ContractTableQuery = {}) => ({ total: contracts.length, offset:0, limit:55, hasMore:false, nextOffset:null, orderBy:query.orderBy ?? 'updatedAt',order:query.order ?? 'desc',contracts });
   const store = { state$, get snapshot(){return state$.value;}, load:jasmine.createSpy().and.callFake(() => { state$.next({status:'loading',provider:entry.provider}); state$.next(ready(customized ? ['numeroDocumentos','temObservacoes'] : defaults)); }),
     clear:jasmine.createSpy().and.callFake(()=>state$.next({status:'idle'})), invalidatePermissions:jasmine.createSpy().and.callFake(()=>state$.next({status:'idle'})),discardPendingWrites:jasmine.createSpy() };
-  const api = { session$, getProjectedTable:jasmine.createSpy().and.returnValue(of(page(projectedRows))), getRows:jasmine.createSpy().and.returnValue(of({provider:entry.provider,contracts:projectedRows,missingIds:[]})) };
-  const legacy = { getTableContracts:jasmine.createSpy().and.returnValue(of(page(legacyRows))), [entry.kanban]:jasmine.createSpy().and.returnValue(of({total:0,states:[]})) };
+  const api = { session$, getProjectedTable:jasmine.createSpy().and.callFake((_p, _c, _f, query: ContractTableQuery) => of(page(projectedRows, query))), getRows:jasmine.createSpy().and.returnValue(of({provider:entry.provider,contracts:projectedRows,missingIds:[]})) };
+  const legacy = { getTableContracts:jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(page(legacyRows, query))), [entry.kanban]:jasmine.createSpy().and.returnValue(of({total:0,states:[]})) };
   const socket = { [entry.created]:()=>created$, [entry.updated]:()=>updated$,listenContractTableInvalidated:()=>invalidated$,listenContractVisibilityInvalidated:()=>visibility$,listenContractObservationMessage:()=>observations$,listenConnected:()=>connected$,isConnected:()=>true };
   const injector = Injector.create({providers:[entry.component,{provide:entry.service,useValue:legacy},{provide:Auth,useValue:{getCurrentUser:()=>({id:'usr_test'}),roleIncludes:()=>true}},{provide:PreferencesService,useValue:{getContractsDefaultView:()=> 'table'}},{provide:SocketService,useValue:socket},{provide:ContractTableStateService,useValue:store},{provide:ContractTableService,useValue:api}]});
   const component = injector.get(entry.component);
@@ -111,6 +112,31 @@ function setup(entry: ProviderCase, customized = false) {
 
 describe('Contract table generalization', () => {
   for (const entry of cases) {
+    it(`${entry.provider}: cycles original and custom headers using only the catalogue and server ordering`, () => {
+      const s=setup(entry); try {
+        s.start();
+        expect(s.component.tableHeaders.find(f=>f.key===s.date)?.sortable).toBeTrue();
+        expect(s.component.tableHeaders.find(f=>f.key==='estado')?.sortable).toBeFalse();
+        s.component.toggleTableSort('estado');
+        expect(s.legacy.getTableContracts).toHaveBeenCalledTimes(1);
+        s.component.toggleTableSort(s.date);
+        expect(s.component.getTableSortDirection(s.date)).toBe('desc');
+        expect(s.legacy.getTableContracts.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({offset:0,orderBy:s.date,order:'desc'}));
+        s.component.toggleTableSort(s.date);
+        expect(s.component.getTableSortDirection(s.date)).toBe('asc');
+        expect(s.legacy.getTableContracts.calls.mostRecent().args[1].order).toBe('asc');
+        s.component.toggleTableSort(s.date);
+        expect(s.component.getTableSortDirection(s.date)).toBeNull();
+        expect(s.legacy.getTableContracts.calls.mostRecent().args[1].orderBy).toBeUndefined();
+        s.setLayout([s.date,'numeroDocumentos']);
+        s.component.toggleTableSort(s.date);
+        expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:0,orderBy:s.date,order:'desc'}));
+        s.component.setViewMode('kanban');
+        s.component.toggleTableSort(s.date);
+        expect(s.legacy[entry.kanban]).toHaveBeenCalledTimes(1);
+        expect(s.api.getProjectedTable).toHaveBeenCalledTimes(2);
+      } finally {s.destroy();}
+    });
     it(`${entry.provider}: preserves original request and selection capabilities; promotes loaded fields without HTTP`, () => {
       const s=setup(entry); try {
         s.start(); expect(s.component.tableProvider).toBe(entry.provider);
@@ -150,7 +176,7 @@ describe('Contract table generalization', () => {
   }
   it('formats the shared cell without dropping false, zero or leading zeros', () => {
     const cell = new ContractTableCell();
-    const field = {key:'nif',label:'NIF',group:'Dados',type:'string' as const,source:'stored' as const,defaultVisible:true,filterable:true,format:'identifier' as const};
+    const field = {key:'nif',label:'NIF',group:'Dados',type:'string' as const,source:'stored' as const,defaultVisible:true,filterable:true,sortable:false,format:'identifier' as const};
     cell.row={id:'a',estado:'Ativo',nif:'000001234',numeroDocumentos:0,temObservacoes:false};
     cell.field=field; expect(cell.value).toBe('000001234');
     cell.field={...field,key:'numeroDocumentos',type:'number',format:undefined}; expect(cell.value).toBe('0');

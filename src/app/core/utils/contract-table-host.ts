@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Directive, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { finalize, skip, Subscription, type Observable } from 'rxjs';
+import { finalize, map, skip, Subscription, type Observable } from 'rxjs';
 import type { ContractTableField, ContractTableInvalidatedEvent, ContractTableRow, ProjectedContractTableResponse } from '../models/contract-table.model';
 import { Auth } from '../services/auth';
 import { SocketService, type ContractObservationMessageEvent } from '../services/socket';
@@ -13,7 +13,7 @@ import { contractTableNeedsProjection } from './contract-table-preferences';
 import { contractTableGrid, contractTableLoadedFields, formatContractTableCell, loadContractTableWindow, projectLegacyTableRow } from './contract-table-projection';
 import { canReadContractTableRows, contractTableRowsNeedRevalidation, ContractTableSyncQueue, readContractTableRows, type ContractTableSyncBatch } from './contract-table-sync';
 import { mergeContractsById, mergeContractListSocketPayload, prependContractById, type ContractApiFilters, type ContractListItemBase, type ContractListSocketPayload, type ContractKanbanColumnState } from './contract-kanban';
-import type { ContractTableQuery, ContractTableResponse } from './contract-table';
+import { assertContractTableOrder, type ContractTableQuery, type ContractTableResponse, type ContractTableSort, type ContractTableOrder } from './contract-table';
 import type { ContractExportSelection } from './contract-export';
 
 /** Page-scoped table integration. The provider pages retain their filters, Kanban,
@@ -65,12 +65,37 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   private projectedRows: ContractTableRow[] = [];
   private tableWindowSize = 0;
   private recoveringColumns = false;
+  private recoveringSort = false;
+  private tableSort: ContractTableSort | null = null;
   private failedAppend = false;
   private tableResponseLoaded = false;
   customizationOpen = false;
   dynamicFields: ContractTableField[] = [];
   dynamicGrid = contractTableGrid([]);
   readonly formatTableCell = formatContractTableCell;
+
+  /** Original labels remain unchanged. Sortability always comes from the API. */
+  get tableHeaders(): readonly { key: string; label: string; sortable: boolean }[] {
+    if (!this.tableLayout) return [];
+    if (this.customizedTable) return this.dynamicFields;
+    const labels = ['ID Contrato', 'Cliente / Empresa', 'NIF', 'Nome Registo C.E.',
+      this.tableProvider === 'vodafone' ? 'Data Assinatura' : 'Contrato', 'Registo', 'Agendamento', 'Estado'];
+    const authorized = new Map(this.tableLayout.catalogue.fields.map(field => [field.key, field]));
+    return this.legacyTableFields.map((key, index) => ({ key, label: labels[index], sortable: authorized.get(key)?.sortable === true }));
+  }
+  getTableSortDirection(key: string): ContractTableOrder | null {
+    return this.tableSort?.orderBy === key ? this.tableSort.order : null;
+  }
+  toggleTableSort(key: string): void {
+    if (this.viewMode !== 'table' || !this.tableHeaders.some(field => field.key === key && field.sortable === true)) return;
+    const direction = this.getTableSortDirection(key);
+    this.tableSort = direction === 'asc' ? null : { orderBy: key, order: direction === 'desc' ? 'asc' : 'desc' };
+    this.recoveringSort = false;
+    this.loadTableContracts(true);
+  }
+  private tableQuery(): ContractTableQuery {
+    return { estado: this.appliedFilters.status, filters: this.buildApiFilters(), ...(this.tableSort ?? {}) };
+  }
 
   private usesProjection(layout: ContractTableReadyState): boolean {
     // The original template is safe only while its data columns remain authorized.
@@ -94,6 +119,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   trackTableRow(_index: number, row: ContractTableRow): string { return row.id; }
   retryTable(): void {
     this.recoveringColumns = false;
+    this.recoveringSort = false;
     if (this.failedAppend) this.loadMoreTable();
     else if (this.tableReady) this.loadTableContracts(true, this.tableWindowSize);
     else this.loadContracts();
@@ -103,6 +129,8 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   protected initializeTable(): void {
     this.tableStore.state$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(state => this.handleTableLayout(state));
     this.tableApi.session$.pipe(skip(1), takeUntilDestroyed(this.destroyRef)).subscribe(session => {
+      this.tableSort = null;
+      this.recoveringSort = false;
       if (this.viewMode === 'table' && session) this.tableStore.load(this.tableProvider);
     });
     this.destroyRef.onDestroy(() => this.cancelTableRequest());
@@ -157,16 +185,23 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
       return;
     }
     const previous = this.tableLayout;
-    const targetCount = Math.max(this.tableWindowSize, this.tableRows.length);
+    let targetCount = Math.max(this.tableWindowSize, this.tableRows.length);
     this.tableLayout = state;
     const byKey = new Map(state.catalogue.fields.map(field => [field.key, field]));
     this.dynamicFields = this.usesProjection(state) ? state.columns.flatMap(key => {
       const field = byKey.get(key); return field ? [field] : [];
     }) : [];
     this.dynamicGrid = contractTableGrid(this.dynamicFields);
+    // Do not keep an invisible sort that the user cannot reset from the header.
+    const sortRevoked = this.tableSort !== null && !this.tableHeaders.some(field =>
+      field.key === this.tableSort?.orderBy && field.sortable === true);
+    if (sortRevoked) {
+      this.tableSort = null;
+      targetCount = 0;
+    }
     const catalogueChanged = previous && (previous.catalogue.version !== state.catalogue.version ||
       previous.catalogue.fields.some(field => !byKey.has(field.key)));
-    if (previous && !catalogueChanged && !this.usesProjection(previous) && this.usesProjection(state) && this.tableResponseLoaded && !this.tableSyncBusy) {
+    if (previous && !sortRevoked && !catalogueChanged && !this.usesProjection(previous) && this.usesProjection(state) && this.tableResponseLoaded && !this.tableSyncBusy) {
       const available = this.legacyTableFields.filter(key => byKey.has(key));
       const loaded = contractTableLoadedFields(available);
       if (!contractTableNeedsProjection(loaded, state.columns)) {
@@ -181,7 +216,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
         return;
       }
     }
-    if (!previous || catalogueChanged || this.usesProjection(previous) !== this.usesProjection(state) ||
+    if (!previous || sortRevoked || catalogueChanged || this.usesProjection(previous) !== this.usesProjection(state) ||
         (this.usesProjection(state) && contractTableNeedsProjection(this.projectionFields, state.columns))) {
       this.loadTableContracts(true, targetCount);
     }
@@ -209,7 +244,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.tableRequestInFlight = true;
     this.failedAppend = false;
     this.errorMessage = '';
-    const query = { estado: this.appliedFilters.status, filters: this.buildApiFilters() };
+    const query = this.tableQuery();
     const columns = [...layout.columns];
     // Record the in-flight projection as well: reorder/removal should not restart it.
     this.projectionFields = this.usesProjection(layout) ? contractTableLoadedFields(columns) : [];
@@ -219,19 +254,31 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     const request = new Subscription();
     this.tableRequest = request;
     if (this.usesProjection(layout)) {
-      request.add(loadContractTableWindow(offset => this.tableApi.getProjectedTable(this.tableProvider, layout.catalogue, columns, { ...query, offset }), minimumCount)
+      request.add(loadContractTableWindow(offset => this.tableApi.getProjectedTable(this.tableProvider, layout.catalogue, columns, { ...query, offset }).pipe(map(response => assertContractTableOrder(response, query))), minimumCount)
         .pipe(finalize(finish), takeUntilDestroyed(this.destroyRef)).subscribe({
-          next: response => { if (valid()) { this.replaceProjectedTable(response); this.recoveringColumns = false; } }, error: fail,
+          next: response => { if (valid()) { this.replaceProjectedTable(response); this.recoveringColumns = false; this.recoveringSort = false; } }, error: fail,
         }));
     } else {
-      request.add(loadContractTableWindow(offset => this.tableLegacyService.getTableContracts(userId, { ...query, offset }), minimumCount)
+      request.add(loadContractTableWindow(offset => this.tableLegacyService.getTableContracts(userId, { ...query, offset }).pipe(map(response => assertContractTableOrder(response, query))), minimumCount)
         .pipe(finalize(finish), takeUntilDestroyed(this.destroyRef)).subscribe({
-          next: response => { if (valid()) { this.replaceWithTableResponse(response); this.tableWindowSize = this.filteredContracts.length; this.recoveringColumns = false; } }, error: fail,
+          next: response => { if (valid()) { this.replaceWithTableResponse(response); this.tableWindowSize = this.filteredContracts.length; this.recoveringColumns = false; this.recoveringSort = false; } }, error: fail,
         }));
     }
   }
 
   private handleTableError(error: unknown, append = false): void {
+    if (error instanceof HttpErrorResponse && error.status === 400 &&
+        (error.error?.code === 'INVALID_CONTRACT_TABLE_SORT' || error.error?.error === 'INVALID_CONTRACT_TABLE_SORT') &&
+        this.tableSort && !this.recoveringSort) {
+      // Reset before reloading the catalogue; do not retry an invalid field or write preferences.
+      this.recoveringSort = true;
+      this.tableSort = null;
+      this.tableWindowSize = 0;
+      this.cancelTableRequest();
+      this.resetLoadedContracts();
+      this.tableStore.load(this.tableProvider, 'A ordenação anterior deixou de estar disponível. Foi reposta a ordenação original.');
+      return;
+    }
     if (error instanceof HttpErrorResponse && error.status === 400 &&
         (error.error?.code === 'INVALID_CONTRACT_TABLE_COLUMNS' || error.error?.error === 'INVALID_CONTRACT_TABLE_COLUMNS') && !this.recoveringColumns) {
       this.recoveringColumns = true;
@@ -259,7 +306,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     const offset = this.tableNextOffset;
     if (!layout || !userId || !this.tableHasMore || offset === null || this.isLoadingMore || this.isLoadingTable || this.tableSyncBusy || this.viewMode !== 'table') return;
     const requestId = this.loadRequestId;
-    const query = { offset, estado: this.appliedFilters.status, filters: this.buildApiFilters() };
+    const query = { ...this.tableQuery(), offset };
     this.isLoadingMore = true;
     this.tableRequestInFlight = true;
     this.failedAppend = false;
@@ -274,12 +321,12 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
       // All loaded rows must contain a requested field before it can be reused.
       this.projectionFields = this.projectionFields.filter(key => contractTableLoadedFields(columns).includes(key));
       request.add(this.tableApi.getProjectedTable(this.tableProvider, layout.catalogue, columns, query)
-        .pipe(finalize(finish), takeUntilDestroyed(this.destroyRef)).subscribe({
-          next: response => { if (valid()) { this.replaceProjectedTable(response, true); this.recoveringColumns = false; } }, error: fail,
+        .pipe(map(response => assertContractTableOrder(response, query)), finalize(finish), takeUntilDestroyed(this.destroyRef)).subscribe({
+          next: response => { if (valid()) { this.replaceProjectedTable(response, true); this.recoveringColumns = false; this.recoveringSort = false; } }, error: fail,
         }));
     } else {
       request.add(this.tableLegacyService.getTableContracts(userId, query)
-        .pipe(finalize(finish), takeUntilDestroyed(this.destroyRef)).subscribe({
+        .pipe(map(response => assertContractTableOrder(response, query)), finalize(finish), takeUntilDestroyed(this.destroyRef)).subscribe({
           next: response => { if (valid()) { this.replaceWithTableResponse(response, true); this.tableWindowSize = this.filteredContracts.length; } }, error: fail,
         }));
     }
@@ -303,6 +350,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.projectionFields = [];
     this.tableWindowSize = 0;
     this.recoveringColumns = false;
+    this.recoveringSort = false;
     this.failedAppend = false;
     this.viewMode = mode;
     this.resetLoadedContracts();
@@ -418,7 +466,9 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     const layout = this.tableLayout;
     if (!layout) return;
     const minimumCount = Math.max(this.tableWindowSize, this.tableRows.length);
-    if (batch.revalidate || !this.usesProjection(layout) || !this.tableResponseLoaded ||
+    // A refresh does not specify which date changed, nor the tie-break order.
+    // With an explicit sort, a selective read is safe only when there is one total row.
+    if (batch.revalidate || (this.tableSort !== null && this.totalContracts !== 1) || !this.usesProjection(layout) || !this.tableResponseLoaded ||
         !canReadContractTableRows(this.projectedRows, batch.ids, this.totalContracts, this.hasActiveFilters(), layout.columns)) {
       this.loadTableContracts(false, minimumCount, true);
       return;
@@ -430,7 +480,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.cancelTableRequest();
     const requestId = this.loadRequestId;
     const columns = [...layout.columns];
-    const query = { estado: this.appliedFilters.status, filters: this.buildApiFilters() };
+    const query = this.tableQuery();
     const valid = () => requestId === this.loadRequestId && this.viewMode === 'table';
     // Newly replaced rows only contain the requested fields. A future selection
     // of an old hidden field must reload it rather than reuse stale values.
@@ -472,7 +522,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     const id = event.contractId?.trim();
     if (!id || !this.tableReady) return true;
     // MEO historical assignment is authoritative in HTTP responses; do not merge an incomplete event.
-    if (this.tableProvider !== 'meo-energias' && !this.customizedTable && !this.tableSyncBusy && !this.hasActiveFilters()) {
+    if (!this.tableSort && this.tableProvider !== 'meo-energias' && !this.customizedTable && !this.tableSyncBusy && !this.hasActiveFilters()) {
       const existing = this.contracts.find(contract => contract.id === id);
       const nextStatus = String(event.estado ?? existing?.estado ?? '') as T['estado'];
       if (existing && this.statuses.includes(nextStatus)) {
