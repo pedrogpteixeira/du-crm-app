@@ -1,3 +1,5 @@
+import { contractFilterPayload } from '../../../core/utils/contract-filter-transport';
+import { isInvalidContractFilter } from '../../../core/services/contract-filter-state';
 import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -39,6 +41,7 @@ export class ContractExportModalComponent implements OnInit {
 
   @Output() readonly close = new EventEmitter<void>();
   @Output() readonly exported = new EventEmitter<void>();
+  @Output() readonly invalidFilters = new EventEmitter<unknown>();
 
   private readonly exportService = inject(ContractExportService);
   private readonly toast = inject(ToastService);
@@ -203,7 +206,7 @@ export class ContractExportModalComponent implements OnInit {
           }
         : {
             mode: 'filtered',
-            filters: { ...this.filters },
+            filters: contractFilterPayload(this.filters),
             fields,
           };
 
@@ -229,9 +232,7 @@ export class ContractExportModalComponent implements OnInit {
           this.exported.emit();
         },
         error: (error: HttpErrorResponse) => {
-          void this.resolveExportError(error).then((message) => {
-            this.exportError = message;
-          });
+          void this.handleExportError(error);
         },
       });
   }
@@ -354,6 +355,19 @@ export class ContractExportModalComponent implements OnInit {
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+  }
+
+  private async handleExportError(error: HttpErrorResponse): Promise<void> {
+    let body = error.error;
+    if (body instanceof Blob) {
+      try { body = JSON.parse(await body.text()); } catch { /* retain original error */ }
+    }
+    if (isInvalidContractFilter({ status: error.status, error: body })) {
+      this.exportError = 'A API rejeitou os filtros. Reveja a configuração e volte a aplicar.';
+      this.invalidFilters.emit({ status: error.status, error: body });
+      return;
+    }
+    this.exportError = await this.resolveExportError(error);
   }
 
   private async resolveExportError(error: HttpErrorResponse): Promise<string> {

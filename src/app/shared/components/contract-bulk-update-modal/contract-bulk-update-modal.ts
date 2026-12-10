@@ -1,11 +1,14 @@
+import { contractFilterPayload } from '../../../core/utils/contract-filter-transport';
+import { isInvalidContractFilter } from '../../../core/services/contract-filter-state';
 import { isRepsolSvaType, isInvalidRepsolSvaTypeError, REPSOL_SVA_REQUIRED_MESSAGE } from '../../../core/utils/repsol-sva';
 import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import {
   cancellationReasonsFor,
@@ -56,6 +59,11 @@ export class ContractBulkUpdateModalComponent implements OnInit {
 
   @Output() readonly close = new EventEmitter<void>();
   @Output() readonly completed = new EventEmitter<ContractBulkUpdateExecuteResponse>();
+  @Output() readonly invalidFilters = new EventEmitter<unknown>();
+  private readonly destroyRef = inject(DestroyRef);
+  private reviewedPayload?: ContractBulkUpdatePreviewRequest;
+  private reviewedProvider?: ContractBulkUpdateProvider;
+  private reviewRevision = 0;
 
   private readonly bulkService = inject(ContractBulkUpdateService);
   private readonly userService = inject(UserService);
@@ -358,19 +366,30 @@ export class ContractBulkUpdateModalComponent implements OnInit {
     if (!this.canPreview) return;
 
     const payload = this.buildPreviewRequest();
+    const revision = ++this.reviewRevision;
+    const provider = this.provider;
+    this.reviewedPayload = undefined;
     this.isPreviewing = true;
     this.actionError = '';
 
     this.bulkService
       .preview(this.provider, payload)
-      .pipe(finalize(() => (this.isPreviewing = false)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => (this.isPreviewing = false)))
       .subscribe({
         next: (response) => {
+          if (revision !== this.reviewRevision || provider !== this.provider || !this.sameReview(payload)) {
+            this.invalidateReview();
+            this.actionError = 'A configuração foi alterada. Gere uma nova pré-visualização.';
+            return;
+          }
+          this.reviewedPayload = structuredClone(payload);
+          this.reviewedProvider = provider;
           this.previewResponse = response;
           this.idempotencyKey = this.createIdempotencyKey();
           this.phase = 'review';
         },
         error: (error: HttpErrorResponse) => {
+          if (this.rejectFilters(error)) return;
           this.actionError = this.getApiErrorMessage(
             error,
             'Não foi possível pré-visualizar a atualização em massa.',
@@ -381,17 +400,19 @@ export class ContractBulkUpdateModalComponent implements OnInit {
 
   backToConfigure(): void {
     if (this.isExecuting) return;
-    this.phase = 'configure';
-    this.previewResponse = null;
-    this.idempotencyKey = '';
-    this.actionError = '';
+    this.invalidateReview();
   }
 
   execute(): void {
     if (this.isExecuting || this.phase !== 'review' || !this.idempotencyKey || this.svaContextError) return;
 
+    if (!this.reviewedPayload || this.reviewedProvider !== this.provider || !this.sameReview(this.reviewedPayload) || this.scopeExceedsLimit) {
+      this.invalidateReview();
+      this.actionError = 'A configuração foi alterada. Gere uma nova pré-visualização.';
+      return;
+    }
     const payload: ContractBulkUpdateExecuteRequest = {
-      ...this.buildPreviewRequest(),
+      ...structuredClone(this.reviewedPayload),
       idempotencyKey: this.idempotencyKey,
     };
 
@@ -418,7 +439,7 @@ export class ContractBulkUpdateModalComponent implements OnInit {
           }
         },
         error: (error: HttpErrorResponse) => {
-          this.actionError = this.getExecuteErrorMessage(error);
+          if (!this.rejectFilters(error)) this.actionError = this.getExecuteErrorMessage(error);
         },
       });
   }
@@ -558,12 +579,27 @@ export class ContractBulkUpdateModalComponent implements OnInit {
 
     return {
       mode: 'filtered',
-      filters: { ...this.filters },
+      filters: contractFilterPayload(this.filters),
       changes,
     };
   }
 
+  private sameReview(payload: ContractBulkUpdatePreviewRequest): boolean {
+    return JSON.stringify(payload) === JSON.stringify(this.buildPreviewRequest());
+  }
+
+  private rejectFilters(error: HttpErrorResponse): boolean {
+    if (!isInvalidContractFilter(error)) return false;
+    this.invalidateReview();
+    this.actionError = 'A API rejeitou os filtros. Reveja a configuração e volte a aplicar.';
+    this.invalidFilters.emit(error);
+    return true;
+  }
+
   private invalidateReview(): void {
+    ++this.reviewRevision;
+    this.reviewedPayload = undefined;
+    this.reviewedProvider = undefined;
     if (this.phase !== 'configure') this.phase = 'configure';
     this.previewResponse = null;
     this.executionResult = null;

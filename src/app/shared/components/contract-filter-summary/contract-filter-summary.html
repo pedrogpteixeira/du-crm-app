@@ -1,0 +1,16 @@
+@if (state.state$ | async; as s) {
+  @if (chips(s); as items) {
+    @if (items.length) {
+      <div class="filter-summary-chips" aria-label="Filtros aplicados">
+        @for (chip of items.slice(0, visibleLimit); track chip.key) {
+          <button type="button" class="filter-summary-chip" [title]="'Editar filtro: ' + chip.label + ': ' + chip.value" [attr.aria-label]="'Editar filtro: ' + chip.label + ': ' + chip.value" (click)="editRequested.emit(chip.key)">
+            <span class="chip-label">{{ chip.label }}:</span><span class="chip-value">{{ chip.value }}</span><span class="material-symbols-rounded" aria-hidden="true">edit</span>
+          </button>
+        }
+        @if (items.length > visibleLimit) {
+          <button type="button" class="filter-summary-chip chip-more" [attr.aria-label]="'Editar todos os ' + items.length + ' filtros aplicados'" (click)="editRequested.emit('')">+{{ items.length - visibleLimit }} {{ items.length - visibleLimit === 1 ? 'filtro' : 'filtros' }}</button>
+        }
+      </div>
+    }
+  }
+}

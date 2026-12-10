@@ -1,4 +1,5 @@
-import { HttpParams } from '@angular/common/http';
+import type { HttpParams } from '@angular/common/http';
+import { buildContractFilterHttpParams } from './contract-filter-transport';
 
 export type ContractFilterPrimitive = string | number | boolean;
 
@@ -131,31 +132,7 @@ export function buildContractFiltersParams(
   offset = 5,
   estado?: string | readonly string[],
 ): HttpParams {
-  let params = new HttpParams().set('offset', String(offset));
-
-  Object.entries(filters).forEach(([key, value]) => {
-    if (shouldIgnoreFilterValue(value)) {
-      return;
-    }
-
-    if (Array.isArray(value)) {
-      params = params.set(key, value.map(String).join(','));
-      return;
-    }
-
-    params = params.set(key, String(value));
-  });
-
-  const states = Array.isArray(estado) ? estado : estado ? [estado] : [];
-
-  states
-    .map((state) => state.trim())
-    .filter(Boolean)
-    .forEach((state) => {
-      params = params.append('estado', state);
-    });
-
-  return params;
+  return buildContractFilterHttpParams(filters, estado).set('offset', String(offset));
 }
 
 export function mergeContractsById<TContract extends { id: string }>(
@@ -188,18 +165,3 @@ export function hasAnyMoreContracts(
   return Object.values(pagination).some((state) => state.hasMore);
 }
 
-function shouldIgnoreFilterValue(value: ContractApiFilters[string]): boolean {
-  if (value === undefined || value === null) {
-    return true;
-  }
-
-  if (typeof value === 'string') {
-    return value.trim() === '';
-  }
-
-  if (Array.isArray(value)) {
-    return value.length === 0;
-  }
-
-  return false;
-}

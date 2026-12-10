@@ -1,3 +1,8 @@
+@if (catalogueState; as dynamicState) {
+  <app-contract-catalogue-filters [state]="dynamicState" [providerLabel]="providerLabel" [focusRequest]="focusRequest" [entityOptions]="entityOptions"
+    [loadedCount]="loadedCount" [hasMore]="hasMore" [isLoading]="isLoading"
+    (closed)="catalogueClosed.emit()" (applied)="catalogueApplied.emit($event)" />
+} @else {
 <section class="advanced-filters">
   <header class="filters-toolbar">
     <div class="filters-toolbar-copy">
@@ -228,3 +233,5 @@
     </div>
   </footer>
 </section>
+
+}

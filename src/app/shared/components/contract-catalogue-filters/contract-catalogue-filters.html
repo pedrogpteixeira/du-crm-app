@@ -1,0 +1,188 @@
+@if (state.state$ | async; as s) {
+  <section #editorRoot class="advanced-filters" aria-label="Filtros de contratos" (keydown.escape)="closePopup($event)">
+    <header class="filters-toolbar">
+      <div class="filters-toolbar-copy">
+        <div class="filters-title-row">
+          <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+          <strong>Filtros</strong>
+          @if (providerLabel) { <span class="catalogue-provider">{{ providerLabel }}</span> }
+        </div>
+        <span>Adiciona apenas os critérios de que precisas.</span>
+      </div>
+      <div class="catalogue-toolbar-actions">
+        @if (hasDraftChanges(s)) { <span class="pending-filter-changes" role="status">Alterações por aplicar</span> }
+        <button type="button" class="catalogue-icon-action catalogue-close-button" aria-label="Fechar filtros" title="Fechar filtros" (click)="close()"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
+      </div>
+    </header>
+    <div class="catalogue-editor-body">
+    @if (s.notice) { <p class="catalogue-filter-notice" role="status">{{ s.notice }}</p> }
+    @if (s.status === 'loading') {
+      <p class="catalogue-filter-notice" role="status">A carregar os filtros autorizados...</p>
+    } @else if (s.status !== 'ready') {
+      <div class="catalogue-filter-notice" role="alert">
+        Não foi possível disponibilizar os filtros autorizados.
+        @if (s.provider) { <button type="button" class="reset-filters-button" (click)="state.refresh()">Tentar novamente</button> }
+      </div>
+    } @else {
+      @if (quickFields(s); as quick) {
+        @if (quick.length) {
+          <section class="catalogue-quick" aria-label="Filtros rápidos">
+            <strong>Filtros rápidos</strong>
+            <div class="catalogue-quick-actions">
+              @for (field of quick; track field.key) {
+                <button type="button" class="catalogue-quick-button" [class.is-selected]="isSelected(field.key)" [disabled]="isSelected(field.key)" (click)="addField(field.key, true)"><span class="material-symbols-rounded" aria-hidden="true">{{ isSelected(field.key) ? 'check' : 'add' }}</span>{{ field.label }}</button>
+              }
+            </div>
+          </section>
+        }
+      }
+      <section class="catalogue-selected" aria-label="Filtros selecionados">
+        <header class="catalogue-section-heading">
+          <div><strong>Filtros selecionados</strong><span class="draft-count">{{ selectedCount(s) }}</span></div>
+          <button type="button" class="status-clear-action" [disabled]="isLoading || !selectedCount(s)" (click)="reset(true)">Limpar tudo</button>
+        </header>
+        @if (!selectedCount(s)) {
+          <div class="catalogue-empty"><span class="material-symbols-rounded" aria-hidden="true">filter_alt</span><div><strong>Nenhum filtro selecionado</strong><p>Adiciona um campo para começar a pesquisa.</p></div></div>
+        }
+        <div class="catalogue-selected-grid">
+          @for (field of selectedFields(s); track field.key) {
+            <div #filterCard tabindex="-1" [attr.data-filter-key]="field.key" class="filter-field catalogue-field-card" [class.status-field]="optionField(field)" [class.catalogue-wide-field]="field.type === 'date' || listMode(s, field)">
+              <div class="catalogue-field-heading">
+                <label [for]="'catalogue-filter-' + field.key">{{ field.label }}</label>
+                <button type="button" class="catalogue-icon-action" (click)="remove(field.key, true)" [attr.aria-label]="'Remover filtro ' + field.label" [title]="'Remover ' + field.label"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
+              </div>
+              @if (field.type === 'boolean') {
+                <select class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [id]="'catalogue-filter-' + field.key" [ngModel]="textValue(s, field)" (ngModelChange)="booleanInput(field, $event)">
+                  <option value="">Todos</option><option value="true">{{ booleanLabel(field, true) }}</option><option value="false">{{ booleanLabel(field, false) }}</option>
+                </select>
+              } @else if (field.type === 'date') {
+                @if (field.operators.includes('gte') && field.operators.includes('lt')) {
+                  <select [attr.aria-label]="'Período: ' + field.label" [ngModel]="dateIsSingle(s, field) ? 'day' : 'range'" (ngModelChange)="changeDateMode(s, field, $event)">
+                    <option value="day">Dia</option><option value="range">Intervalo</option>
+                  </select>
+                }
+                @if (field.operators.includes('gte') && field.operators.includes('lt') && dateIsSingle(s, field)) {
+                  <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="date" [id]="'catalogue-filter-' + field.key" [value]="dateValue(s, field, 'from')" (input)="onDateInput(s, field, 'day', $event)" />
+                } @else {
+                  <div class="catalogue-date-range">
+                    @if (field.operators.includes('gte')) {
+                      <div><label [for]="'catalogue-filter-' + field.key">Desde</label><input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="date" [id]="'catalogue-filter-' + field.key" [value]="dateValue(s, field, 'from')" (input)="onDateInput(s, field, 'from', $event)" /></div>
+                    }
+                    @if (field.operators.includes('lt')) {
+                      <div><label [for]="'catalogue-filter-end-' + field.key">Até (inclusive)</label><input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="date" [id]="'catalogue-filter-end-' + field.key" [value]="dateValue(s, field, 'to')" (input)="onDateInput(s, field, 'to', $event)" /></div>
+                    }
+                    @if (!field.operators.includes('gte') && !field.operators.includes('lt')) { <span class="catalogue-filter-error">O catálogo não permite filtrar dias completos neste campo.</span> }
+                  </div>
+                }
+              } @else if (optionField(field)) {
+                @if (field.operators.includes('in') || isEntity(field)) {
+                  <div class="status-select" (click)="$event.stopPropagation()">
+                    <button type="button" class="status-select-trigger" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [id]="'catalogue-filter-' + field.key" [class.has-selection]="choiceValues(s, field).length" [attr.aria-expanded]="menuKey === field.key" [attr.aria-controls]="menuKey === field.key ? 'catalogue-options-' + field.key : null" (click)="toggleMenu(field.key, $event)">
+                      <span class="status-select-copy"><span>{{ choiceSummary(s, field) }}</span></span><span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+                    </button>
+                    @if (menuKey === field.key) {
+                      <div class="status-select-menu" [id]="'catalogue-options-' + field.key" role="group" [attr.aria-label]="field.label">
+                        <div class="status-select-menu-header"><span>{{ field.label }}</span><button type="button" class="status-clear-action" (click)="state.remove(field.key)">Limpar</button></div>
+                        @if (isEntity(field) || options(field).length > 8) {
+                          <div class="catalogue-option-search"><input type="search" [attr.aria-label]="'Pesquisar ' + field.label" placeholder="Pesquisar opções..." [(ngModel)]="optionSearch" /></div>
+                        }
+                        <div class="status-option-list" role="group" [attr.aria-label]="'Opções: ' + field.label">
+                          @for (option of filteredOptions(field); track option.value) {
+                            <button type="button" class="status-option" [class.selected]="choiceSelected(s, field, option.value)" [attr.aria-pressed]="choiceSelected(s, field, option.value)" (click)="chooseOption(s, field, option.value)">
+                              <span class="status-check material-symbols-rounded" aria-hidden="true">{{ choiceSelected(s, field, option.value) ? 'check_circle' : 'radio_button_unchecked' }}</span>{{ option.label }}
+                            </button>
+                          } @empty { <p class="catalogue-filter-notice catalogue-no-results">Nenhuma opção encontrada.</p> }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <select class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [id]="'catalogue-filter-' + field.key" [ngModel]="textValue(s, field)" (ngModelChange)="setChoice(field, $event)">
+                    <option value="">Todos</option>@for (option of options(field); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                  </select>
+                }
+              } @else {
+                @if (showOperator(field)) {
+                  <select class="catalogue-operator" [attr.aria-label]="'Operador: ' + field.label" [ngModel]="operator(s, field)" (ngModelChange)="setOperator(s, field, $event)">
+                    @if (isNif(field)) { <option value="" [disabled]="choiceValues(s, field).length > 1">Pesquisa exata / parcial</option> }
+                    @for (op of operators(field); track op) { <option [value]="op" [disabled]="op !== 'in' && choiceValues(s, field).length > 1">{{ operatorLabels[op] }}</option> }
+                  </select>
+                }
+                @if (listMode(s, field)) {
+                  <div class="catalogue-list-entry">
+                    @if (field.type === 'number') {
+                      <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="number" step="any" [id]="'catalogue-filter-' + field.key" [value]="entries[field.key] ?? ''" (input)="onEntryInput(field, $event)" (keydown.enter)="addEntry(s, field); $event.preventDefault()" />
+                    } @else {
+                      <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="text" [id]="'catalogue-filter-' + field.key" [attr.inputmode]="field.digitsOnly || isNif(field) ? 'numeric' : 'text'" [attr.maxlength]="isNif(field) ? 9 : null" [value]="entries[field.key] ?? ''" (input)="onEntryInput(field, $event)" (keydown.enter)="addEntry(s, field); $event.preventDefault()" />
+                    }
+                    <button type="button" class="reset-filters-button" (click)="addEntry(s, field)" [disabled]="!entries[field.key]?.trim()" aria-label="Adicionar valor"><span class="material-symbols-rounded" aria-hidden="true">add</span></button>
+                  </div>
+                  <div class="active-filter-chips">
+                    @for (v of choiceValues(s, field); track v) { <button type="button" class="active-filter-chip" (click)="removeEntry(s, field, v)" [attr.aria-label]="'Remover valor ' + v">{{ v }} <span class="material-symbols-rounded" aria-hidden="true">close</span></button> }
+                  </div>
+                  @if (entries[field.key]?.trim()) { <small class="catalogue-filter-notice">Adiciona o valor antes de aplicar.</small> }
+                } @else if (field.type === 'number') {
+                  <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="number" step="any" [id]="'catalogue-filter-' + field.key" [value]="textValue(s, field)" (input)="onScalarInput(s, field, $event)" />
+                } @else {
+                  <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [type]="field.type === 'identifier' ? 'text' : 'search'" [id]="'catalogue-filter-' + field.key" [attr.inputmode]="field.digitsOnly || isNif(field) ? 'numeric' : 'text'" [attr.maxlength]="isNif(field) ? 9 : null" [value]="textValue(s, field)" (input)="onScalarInput(s, field, $event)" />
+                  @if (isNif(field) && !operator(s, field) && textValue(s, field)) { <small class="catalogue-filter-hint">{{ textValue(s, field).length === 9 ? 'Pesquisa exata' : 'Pesquisa parcial' }}</small> }
+                }
+              }
+              @if (issues(s, field.key); as fieldIssues) {
+                @if (fieldIssues.length) { <div [id]="'catalogue-issues-' + field.key" class="catalogue-field-issues" role="alert">@for (issue of fieldIssues; track $index) { <small class="catalogue-filter-error">{{ issue }}</small> }</div> }
+              }
+            </div>
+          }
+          @for (key of unavailableKeys(s); track key) {
+            <div class="filter-field catalogue-field-card catalogue-invalid-field">
+              <div class="catalogue-field-heading"><strong>{{ label(s, key) }}</strong><button type="button" class="catalogue-icon-action" (click)="remove(key, true)" [attr.aria-label]="'Remover filtro ' + label(s, key)"><span class="material-symbols-rounded" aria-hidden="true">close</span></button></div>
+              <small class="catalogue-filter-error">Este campo deixou de estar disponível. Remove-o explicitamente para continuar.</small>
+            </div>
+          }
+        </div>
+      </section>
+      @if (!s.validation.valid) {
+        <div class="catalogue-filter-errors" role="alert">
+          <strong>Corrige os filtros antes de aplicar.</strong>
+          @for (issue of s.validation.issues; track $index) { <span>{{ label(s, issue.key) }}{{ issue.key ? ': ' : '' }}{{ issue.message }}</span> }
+        </div>
+      }
+      <div class="catalogue-picker-area">
+        <button type="button" class="reset-filters-button catalogue-add-button" [disabled]="!availableCount(s)" [attr.aria-expanded]="pickerOpen" [attr.aria-controls]="pickerOpen ? 'catalogue-field-picker' : null" (click)="togglePicker()"><span class="material-symbols-rounded" aria-hidden="true">{{ pickerOpen ? 'remove' : 'add' }}</span>{{ pickerOpen ? 'Fechar seleção de campos' : 'Adicionar filtro' }}</button>
+        @if (!availableCount(s)) { <small class="catalogue-filter-hint">Todos os campos autorizados foram adicionados.</small> }
+        @if (pickerOpen) {
+          <section class="catalogue-picker" id="catalogue-field-picker" aria-label="Adicionar filtro">
+            <div class="filter-field catalogue-search">
+              <label for="catalogue-filter-search">Pesquisar campos</label>
+              <input id="catalogue-filter-search" type="search" placeholder="Pesquisar campo de filtro..." [(ngModel)]="search" />
+            </div>
+            <div class="catalogue-group-list">
+              @for (group of groups(s); track group; let i = $index) {
+                <div class="catalogue-group">
+                  <button type="button" class="catalogue-group-trigger" [attr.aria-expanded]="groupExpanded(group)" [attr.aria-disabled]="search.trim() ? true : null" [attr.aria-controls]="groupExpanded(group) ? 'catalogue-group-' + i : null" (click)="toggleGroup(group)">
+                    <span class="material-symbols-rounded catalogue-chevron" [class.expanded]="groupExpanded(group)" aria-hidden="true">chevron_right</span><strong>{{ group }}</strong><span class="catalogue-group-count">{{ groupFields(s, group).length }}</span>
+                  </button>
+                  @if (groupExpanded(group)) {
+                    <div class="catalogue-group-fields" [id]="'catalogue-group-' + i">
+                      @for (field of groupFields(s, group); track field.key) {
+                        <button type="button" class="catalogue-field-option" (click)="addField(field.key, true)"><span>{{ field.label }}</span><span class="material-symbols-rounded" aria-hidden="true">add</span></button>
+                      }
+                    </div>
+                  }
+                </div>
+              } @empty { <p class="catalogue-filter-notice catalogue-no-results">Nenhum campo disponível encontrado.</p> }
+            </div>
+          </section>
+        }
+      </div>
+    }
+    </div>
+    <footer class="filters-footer">
+      <div class="filters-feedback"><strong>{{ s.applied.length }}</strong> {{ s.applied.length === 1 ? 'filtro aplicado' : 'filtros aplicados' }} <span>· {{ loadedCount }} contratos carregados</span>@if (hasMore) { <span> · existem mais resultados</span> } @if (hasIncompleteFields(s)) { <small class="catalogue-filter-hint catalogue-incomplete">Preenche ou remove os filtros sem valor.</small> }</div>
+      <div class="filters-actions">
+        <button type="button" class="reset-filters-button" [disabled]="isLoading || s.status !== 'ready' || !hasDraftChanges(s)" (click)="cancel(true)">Cancelar</button>
+        <button type="button" class="apply-filters-button" [disabled]="isLoading || s.status !== 'ready' || !s.validation.valid || hasUncommittedEntries(s) || hasIncompleteFields(s) || !pending(s)" (click)="apply()"><span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>{{ isLoading ? 'A aplicar...' : 'Aplicar filtros' }}</button>
+      </div>
+    </footer>
+  </section>
+}

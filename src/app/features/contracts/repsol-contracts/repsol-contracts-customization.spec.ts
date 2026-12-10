@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injector } from '@angular/core';
 import { BehaviorSubject, of, Subject, throwError, type Observable } from 'rxjs';
 import type { ContractTableCatalogue, ContractTableInvalidatedEvent, ContractTableRow, ContractTableRowsResponse, ProjectedContractTableResponse } from '../../../core/models/contract-table.model';
+import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { Auth } from '../../../core/services/auth';
 import { ContractTableService, type ContractTableSession } from '../../../core/services/contract-table';
 import { ContractTableStateService, type ContractTableState } from '../../../core/services/contract-table-state';
@@ -16,7 +17,11 @@ import { RepsolContracts } from './repsol-contracts';
 
 const defaults = ['id','nomeClienteEmpresa','nif','nomeRegistoCE','dataContrato','dataRegisto','dataAgendamento','estado'];
 const catalogue: ContractTableCatalogue = {
-  provider: 'repsol', version: 1, defaultColumns: defaults,
+  provider: 'repsol', version: 1, filterVersion: 2, filters: [
+    { key:'estado', label:'Estado', group:'Dados', filterKey:'estado', type:'enum', operators:['eq','in'], defaultOperator:'eq', options:['Ativo','Baixa'] },
+    { key:'nif', label:'NIF', group:'Dados', filterKey:'nif', type:'identifier', operators:['eq','contains','in'], defaultOperator:'eq', digitsOnly:true },
+    { key:'indexed', label:'Tarifa', group:'Dados', filterKey:'indexed', type:'boolean', operators:['eq'], defaultOperator:'eq' },
+  ], defaultColumns: defaults,
   fields: [...defaults,'indexed','cpe','numeroDocumentos','updatedAt','temObservacoes'].map(key => ({ key, label: key, group: 'Dados', type: 'string',
     defaultVisible: defaults.includes(key), filterable: true, sortable: key.startsWith('data'), source: 'stored' })),
 };
@@ -51,12 +56,12 @@ function setup(initial = ready(), initialMode: 'table' | 'kanban' = 'table') {
   let projected = (_columns: readonly string[], query: ContractTableQuery): Observable<ProjectedContractTableResponse> =>
     of(query.offset === 0 ? page(0,rows.slice(0,2),2,query) : page(2,rows.slice(2),null,query));
   let selective = (ids: readonly string[]): Observable<ContractTableRowsResponse> => of({provider: 'repsol', contracts: rows.filter(row => ids.includes(row.id)), missingIds: []});
-  const api = { session$, getRows: jasmine.createSpy().and.callFake((_provider, _cat, _columns, ids: readonly string[], _query?: ContractTableQuery) => selective(ids)), getProjectedTable: jasmine.createSpy().and.callFake((_provider, _cat, columns: readonly string[], query: ContractTableQuery) => projected(columns,query)) };
+  const api = { session$, getCatalogue: jasmine.createSpy().and.callFake(() => of(preference.status === 'ready' ? preference.catalogue : catalogue)), getRows: jasmine.createSpy().and.callFake((_provider, _cat, _columns, ids: readonly string[], _query?: ContractTableQuery) => selective(ids)), getProjectedTable: jasmine.createSpy().and.callFake((_provider, _cat, columns: readonly string[], query: ContractTableQuery) => projected(columns,query)) };
   const legacy = {
     getTableContracts: jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(query.offset === 0 ? page(0, rows.slice(0,2), 2, query) : page(2, rows.slice(2), null, query))),
     getRepsolContracts: jasmine.createSpy().and.returnValue(of({ total: 0, states: [] })),
   };
-  const injector = Injector.create({ providers: [RepsolContracts,
+  const injector = Injector.create({ providers: [RepsolContracts, ContractFilterStateService,
     { provide: Auth, useValue: { getCurrentUser: () => ({ id: 'usr_test' }), roleIncludes: () => true } },
     { provide: PreferencesService, useValue: { getContractsDefaultView: () => initialMode } },
     { provide: SocketService, useValue: { listenRepsolContractCreated: () => created$, listenRepsolContractUpdated: () => updated$, listenContractTableInvalidated: () => invalidated$, listenContractVisibilityInvalidated: () => visibility$, listenContractObservationMessage: () => observations$, listenConnected: () => connected$, isConnected: () => true } },
@@ -65,7 +70,12 @@ function setup(initial = ready(), initialMode: 'table' | 'kanban' = 'table') {
     { provide: ContractTableService, useValue: api },
   ] });
   const component = injector.get(RepsolContracts);
-  return { component, state$, session$, store, api, legacy, updated$, created$, invalidated$, visibility$, observations$, connected$,
+  const setFilter = (key: string, value: import('../../../core/models/contract-filter.model').ContractFilterValue) => {
+    component.catalogueFilters!.setSelection({key,value});
+    if (!component.catalogueFilters!.apply()) throw new Error('Invalid test filter');
+    component.applyCatalogueFilters();
+  };
+  return { component, setFilter, state$, session$, store, api, legacy, updated$, created$, invalidated$, visibility$, observations$, connected$,
     setRowsResponse: (fn: typeof selective) => { selective = fn; },
     setLayout: (next: ContractTableState) => { preference = next; state$.next(next); },
     setNextPreference: (next: ContractTableState) => { preference = next; },
@@ -104,9 +114,9 @@ describe('Repsol table customization integration', () => {
   });
   it('uses only projected data on first load, preserving selection and filtering independently of hidden state', () => {
     const s = setup(ready(['indexed','cpe'], true)); try {
-      s.component.filters.status = ['Ativo']; s.component.appliedFilters.status = ['Ativo']; s.start();
+      s.start(); s.api.getProjectedTable.calls.reset(); s.setFilter('estado',['Ativo']);
       expect(s.legacy.getTableContracts).not.toHaveBeenCalled();
-      expect(s.api.getProjectedTable).toHaveBeenCalledOnceWith('repsol', catalogue, ['indexed','cpe'], jasmine.objectContaining({ offset: 0, estado: ['Ativo'] }));
+      expect(s.api.getProjectedTable).toHaveBeenCalledOnceWith('repsol', catalogue, ['indexed','cpe'], jasmine.objectContaining({ offset: 0, filters: {'estado__eq':'Ativo'} }));
       expect(s.component.dynamicFields.map(f => f.key)).toEqual(['indexed','cpe']);
       expect(s.component.contracts).toEqual([]); expect(s.component.tableRows[0].estado).toBe('Ativo');
       expect(s.component.canBulkUpdateContracts).toBeTrue();
@@ -154,14 +164,14 @@ describe('Repsol table customization integration', () => {
     const s = setup(ready(['indexed'],true)); const first = new Subject<ProjectedContractTableResponse>();
     try {
       s.setResponse(() => first); s.start();
-      s.setResponse(() => of(page(0,[rows[0]],null))); s.component.filters.status = ['Ativo']; s.component.applyFilters();
-      expect(first.observed).toBeFalse(); expect(s.api.getProjectedTable.calls.mostRecent().args[3].estado).toEqual(['Ativo']);
+      s.setResponse(() => of(page(0,[rows[0]],null))); s.setFilter('estado',['Ativo']);
+      expect(first.observed).toBeFalse(); expect(s.api.getProjectedTable.calls.mostRecent().args[3].filters).toEqual({'estado__eq':'Ativo'});
       expect(s.component.tableRows.length).toBe(1);
     } finally { s.destroy(); }
   });
-  it('does not fetch catalogue or preferences when starting in Kanban mode', () => {
+  it('fetches the authorized filter catalogue but not table preferences when starting in Kanban mode', () => {
     const s = setup(ready(['indexed'],true),'kanban'); try {
-      s.start(); expect(s.store.load).not.toHaveBeenCalled(); expect(s.api.getProjectedTable).not.toHaveBeenCalled();
+      s.start(); expect(s.store.load).not.toHaveBeenCalled(); expect(s.api.getCatalogue).toHaveBeenCalledOnceWith('repsol'); expect(s.api.getProjectedTable).not.toHaveBeenCalled();
       expect(s.legacy.getRepsolContracts).toHaveBeenCalledTimes(1);
       s.component.setViewMode('table'); expect(s.store.load).toHaveBeenCalledTimes(1); expect(s.component.customizedTable).toBeTrue();
     } finally { s.destroy(); }
@@ -291,11 +301,11 @@ describe('Repsol realtime table synchronization', () => {
   it('uses the full filtered query instead of a speculative row read, and ignores irrelevant providers', () => {
     const s = setup(ready(['cpe','updatedAt'],true)); try {
       s.setResponse(() => of(page(0,stamped.slice(0,2),2))); s.start();
-      s.component.filters.status=['Ativo']; s.component.applyFilters();
+      s.setFilter('estado',['Ativo']);
       s.invalidated$.next({...refresh('rep_1'),provider:'edp'}); tick();
       expect(s.api.getProjectedTable).toHaveBeenCalledTimes(2);
       s.invalidated$.next(refresh('rep_1')); tick();
-      expect(s.api.getRows).not.toHaveBeenCalled(); expect(s.api.getProjectedTable.calls.mostRecent().args[3].estado).toEqual(['Ativo']);
+      expect(s.api.getRows).not.toHaveBeenCalled(); expect(s.api.getProjectedTable.calls.mostRecent().args[3].filters).toEqual({'estado__eq':'Ativo'});
       expect(s.api.getProjectedTable).toHaveBeenCalledTimes(3);
     } finally { s.destroy(); }
   });
@@ -375,7 +385,8 @@ describe('Repsol realtime table synchronization', () => {
       s.start(); s.invalidated$.next(refresh('rep_1')); s.component.setViewMode('kanban'); tick();
       s.visibility$.next({}); s.connected$.next(); s.invalidated$.next(remove('rep_1')); tick();
       expect(s.api.getProjectedTable).toHaveBeenCalledTimes(1); expect(s.api.getRows).not.toHaveBeenCalled();
-      expect(s.legacy.getRepsolContracts).toHaveBeenCalledTimes(1);
+      expect(s.legacy.getRepsolContracts).toHaveBeenCalledTimes(2);
+      expect(s.api.getCatalogue).toHaveBeenCalledOnceWith('repsol');
       s.created$.next({contractId:'rep_5',estado:'Ativo'});
       expect(s.component.getContractsByStatus('Ativo').map(row=>row.id)).toEqual(['rep_5']);
     } finally { s.destroy(); }
@@ -403,12 +414,12 @@ describe('Contract table final authorization and synchronization audit', () => {
   it('does not start a duplicate catalogue request when filters change during queued authorization', () => {
     jasmine.clock().install(); const s = setup(ready(['cpe'], true));
     try {
-      s.start(); s.visibility$.next({provider:'repsol'});
-      s.component.filters.status = ['Ativo']; s.component.applyFilters();
+      s.start(); s.setFilter('estado',['Ativo']); s.visibility$.next({provider:'repsol'});
+      expect(s.component.catalogueFilters!.apply()).toBeNull(); s.component.applyCatalogueFilters();
       expect(s.store.load).toHaveBeenCalledTimes(1);
       jasmine.clock().tick(120);
       expect(s.store.load).toHaveBeenCalledTimes(2);
-      expect(s.api.getProjectedTable.calls.mostRecent().args[3].estado).toEqual(['Ativo']);
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3].filters).toEqual({'estado__eq':'Ativo'});
     } finally { s.destroy(); jasmine.clock().uninstall(); }
   });
 });
@@ -420,20 +431,20 @@ describe('Repsol SVA — catalogue, filters and projections', () => {
   function svaReady(columns = defaults, customized = false): ContractTableState {
     const base = ready(columns, customized);
     if (base.status !== 'ready') throw new Error('Expected ready');
-    return { ...base, catalogue: { ...base.catalogue, version: 2, fields: [...base.catalogue.fields, field] } };
+    return { ...base, catalogue: { ...base.catalogue, version: 2, filters: [...(base.catalogue.filters ?? []), {key:field.key,label:field.label,group:field.group,filterKey:field.filterKey,type:'enum',operators:['eq','in'],defaultOperator:'eq',options:field.options}], fields: [...base.catalogue.fields, field] } };
   }
   it('uses the authorized enum for filtering without adding a default visible column', () => {
     const s = setup(svaReady()); try {
       s.start(); expect(s.component.customizedTable).toBeFalse();
-      expect(s.component.filterFields.find(item => item.key === 'tipoSVA')).toEqual(jasmine.objectContaining({
-        label: field.label, group: field.group, apiKey: field.filterKey, type: 'select',
-        options: REPSOL_SVA_TYPES.map(value => ({ value, label: value })),
+      expect(s.component.catalogueFilters!.snapshot.definitions.find(item => item.key === 'tipoSVA')).toEqual(jasmine.objectContaining({
+        label: field.label, group: field.group, filterKey: field.filterKey, type: 'enum',
+        options: [...REPSOL_SVA_TYPES],
       }));
-      s.component.filters.tipoSVA = 'Apoio Luz +'; s.component.applyFilters();
+      s.setFilter('tipoSVA','Apoio Luz +');
       const query = s.legacy.getTableContracts.calls.mostRecent().args[1] as ContractTableQuery;
-      expect(query.filters?.['tipoSVA']).toBe('Apoio Luz +');
-      expect(buildContractTableParams(query).toString()).toContain('tipoSVA=Apoio%20Luz%20%2B');
-      expect(s.component.getExportFilters()['tipoSVA']).toBe('Apoio Luz +');
+      expect(query.filters?.['tipoSVA__eq']).toBe('Apoio Luz +');
+      expect(buildContractTableParams(query).toString()).toContain('tipoSVA__eq=Apoio%20Luz%20%2B');
+      expect(s.component.getExportFilters()['tipoSVA__eq']).toBe('Apoio Luz +');
       expect(s.component.activeFilterCount).toBe(1);
     } finally { s.destroy(); }
   });
@@ -445,25 +456,28 @@ describe('Repsol SVA — catalogue, filters and projections', () => {
       expect(formatContractTableCell(field, s.component.projectedTableRows[0])).toBe('Apoio Total');
       expect(formatContractTableCell(field, { id: 'rep_2', estado: 'Ativo' })).toBe('-');
       expect(formatContractTableCell(field, { id: 'rep_3', estado: 'Ativo', tipoSVA: null })).toBe('-');
-      s.component.filters.tipoSVA = 'Apoio Total'; s.component.applyFilters();
+      s.setFilter('tipoSVA','Apoio Total');
       s.setLayout(svaReady(['estado'], true));
-      expect(s.component.appliedFilters.tipoSVA).toBe('Apoio Total');
-      expect(s.component.getExportFilters()['tipoSVA']).toBe('Apoio Total');
-      expect(s.component.filterFields.some(item => item.key === 'tipoSVA')).toBeTrue();
+      expect(s.component.catalogueFilters!.snapshot.applied.find(item=>item.key==='tipoSVA')?.value).toBe('Apoio Total');
+      expect(s.component.getExportFilters()['tipoSVA__eq']).toBe('Apoio Total');
+      expect(s.component.catalogueFilters!.snapshot.definitions.some(item => item.key === 'tipoSVA')).toBeTrue();
     } finally { s.destroy(); }
   });
-  it('removes the unavailable filter on catalogue reauthorization and clears it on Kanban', () => {
+  it('blocks reads and writes after catalogue revocation, then preserves SVA when switching views', () => {
     const s = setup(svaReady()); try {
-      s.start(); s.component.filters.tipoSVA = 'Apoio Dual'; s.component.applyFilters();
+      s.start(); s.setFilter('tipoSVA','Apoio Dual');
+      const previousReads = s.legacy.getTableContracts.calls.count();
       s.setLayout(ready());
-      expect(s.component.filterFields.some(item => item.key === 'tipoSVA')).toBeFalse();
-      expect(s.component.appliedFilters.tipoSVA).toBe('');
-      expect(s.component.getExportFilters()['tipoSVA']).toBeUndefined();
-      s.setLayout(svaReady()); s.component.filters.tipoSVA = 'Apoio Total'; s.component.applyFilters();
+      expect(s.component.catalogueFilters!.snapshot.definitions.some(item => item.key === 'tipoSVA')).toBeFalse();
+      expect(s.component.catalogueFilters!.snapshot.applied[0].value).toBe('Apoio Dual');
+      expect(s.component.contractFiltersUsable).toBeFalse();
+      expect(s.component.tableRows.length).toBe(0);
+      expect(s.legacy.getTableContracts.calls.count()).toBe(previousReads);
+      expect(() => s.component.getExportFilters()).toThrow();
+      s.setLayout(svaReady()); s.setFilter('tipoSVA','Apoio Total');
       s.component.setViewMode('kanban');
-      expect(s.component.appliedFilters.tipoSVA).toBe('');
-      expect(s.component.filterFields.some(item => item.key === 'tipoSVA')).toBeFalse();
-      expect(s.component.getExportFilters()['tipoSVA']).toBeUndefined();
+      expect(s.legacy.getRepsolContracts.calls.mostRecent().args[1].filters).toEqual({'tipoSVA__eq':'Apoio Total'});
+      expect(s.component.getExportFilters()).toEqual({'tipoSVA__eq':'Apoio Total'});
     } finally { s.destroy(); }
   });
   it('updates the visible SVA type via the existing selective socket flow', () => {
@@ -484,13 +498,13 @@ describe('Contract table date sorting', () => {
   it('resets the offset, preserves filters/columns/selection, and sends the sort on subsequent pages', () => {
     const s = setup(ready(['dataContrato','cpe'], true)); try {
       s.start(); s.component.loadMoreTable();
-      s.component.filters.status = ['Ativo']; s.component.applyFilters();
+      s.setFilter('estado',['Ativo']);
       s.component.exportSelection.selectedIds.add('rep_1');
       s.component.toggleTableSort('dataContrato');
       expect(s.component.tableRows.length).toBe(2);
-      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:0,estado:['Ativo'],orderBy:'dataContrato',order:'desc'}));
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:0,filters:{'estado__eq':'Ativo'},orderBy:'dataContrato',order:'desc'}));
       s.component.loadMoreTable();
-      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:2,estado:['Ativo'],orderBy:'dataContrato',order:'desc'}));
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({offset:2,filters:{'estado__eq':'Ativo'},orderBy:'dataContrato',order:'desc'}));
       expect(s.api.getProjectedTable.calls.mostRecent().args[2]).toEqual(['dataContrato','cpe']);
       expect(s.component.exportSelection.isSelected('rep_1')).toBeTrue();
       s.setLayout(ready(['cpe','dataContrato'], true));
@@ -585,5 +599,76 @@ describe('Contract table date sorting', () => {
       s.invalidated$.next({provider:'repsol',contractId:'rep_1',operation:'refresh'}); jasmine.clock().tick(120);
       expect(s.api.getRows).toHaveBeenCalledOnceWith('repsol',catalogue,['dataContrato'],['rep_1'],jasmine.objectContaining({orderBy:'dataContrato',order:'desc'}));
     } finally {s.destroy(); jasmine.clock().uninstall();}
+  });
+});
+
+
+describe('Repsol catalogue rejection and initial loading', () => {
+  it('does not retry a rejected table filter without explicit user action', () => {
+    const s = setup(ready(['cpe'], true)); try {
+      s.start();
+      s.setResponse(() => throwError(() => new HttpErrorResponse({status:400,error:{code:'INVALID_CONTRACT_FILTER'}})));
+      s.setFilter('nif','001');
+      expect(s.store.load).toHaveBeenCalledTimes(2);
+      expect(s.api.getProjectedTable).toHaveBeenCalledTimes(2);
+      expect(s.component.tableRows.length).toBe(0);
+      expect(s.component.catalogueFilters!.snapshot.draft).toEqual([{key:'nif',value:'001'}]);
+      expect(s.component.catalogueFilters!.appliedQuery).toBeNull();
+      expect(s.component.showFilters).toBeTrue();
+      s.component.retryTable(); s.component.loadMoreTable(); s.component.openBulkUpdateModal();
+      expect(s.api.getProjectedTable).toHaveBeenCalledTimes(2); expect(s.component.bulkUpdateModalOpen).toBeFalse();
+      s.setResponse(() => of(page(0,rows,null)));
+      s.setFilter('nif','012345678');
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3].filters).toEqual({nif__eq:'012345678'});
+    } finally { s.destroy(); }
+  });
+  it('waits for the catalogue on direct Kanban entry and does not request table preferences', () => {
+    const s=setup(ready(),'kanban'); const pending=new Subject<ContractTableCatalogue>();
+    try {
+      s.api.getCatalogue.and.returnValue(pending); s.start();
+      expect(s.legacy.getRepsolContracts).not.toHaveBeenCalled(); expect(s.component.isLoadingKanban).toBeTrue();
+      pending.next(catalogue); pending.complete();
+      expect(s.legacy.getRepsolContracts).toHaveBeenCalledOnceWith('usr_test',{offset:5,filters:{}});
+      expect(s.store.load).not.toHaveBeenCalled();
+    } finally {s.destroy();}
+  });
+  it('blocks Kanban on invalid filters and preserves the criteria through recovery', () => {
+    const s=setup(ready(),'kanban'); try {
+      s.start(); s.legacy.getRepsolContracts.and.returnValue(throwError(()=>new HttpErrorResponse({status:400,error:{code:'INVALID_CONTRACT_FILTER'}})));
+      s.setFilter('nif','123');
+      expect(s.legacy.getRepsolContracts).toHaveBeenCalledTimes(2); expect(s.api.getCatalogue).toHaveBeenCalledTimes(2);
+      expect(s.component.contractFiltersUsable).toBeFalse(); expect(s.component.catalogueFilters!.snapshot.draft[0].value).toBe('123');
+      s.legacy.getRepsolContracts.and.returnValue(of({total:0,states:[]}));
+      s.setFilter('nif','123123123');
+      expect(s.legacy.getRepsolContracts).toHaveBeenCalledTimes(3);
+      expect(s.legacy.getRepsolContracts.calls.mostRecent().args[1]).toEqual({offset:5,filters:{nif__eq:'123123123'}});
+    } finally {s.destroy();}
+  });
+  it('preserves the applied criteria when an old Kanban result arrives after a filter change', () => {
+    const s=setup(ready(),'kanban'); const pending=new Subject<any>(); try {
+      s.legacy.getRepsolContracts.and.returnValue(pending); s.start();
+      s.legacy.getRepsolContracts.and.returnValue(of({total:0,states:[]})); s.setFilter('nif','123');
+      pending.next({total:1,states:[{estado:'Ativo',contracts:[rows[0]],hasMore:false,nextOffset:null}]}); pending.complete();
+      expect(s.component.totalContracts).toBe(0); expect(s.component.contracts.length).toBe(0);
+    } finally { s.destroy(); }
+  });
+});
+
+
+describe('Catalogue filter pagination', () => {
+  it('narrows a Kanban page to its column without duplicating state parameters or losing other filters', () => {
+    const s=setup(ready(),'kanban'); try {
+      s.legacy.getRepsolContracts.and.returnValue(of({total:3,states:[{estado:'Ativo',contracts:[rows[0]],hasMore:true,nextOffset:10},{estado:'Baixa',contracts:[rows[1]],hasMore:false,nextOffset:null}]}));
+      s.start(); const filters=s.component.catalogueFilters!;
+      filters.setSelection({key:'estado',value:['Ativo','Baixa']}); filters.setSelection({key:'nif',value:'123'});
+      filters.apply(); s.component.applyCatalogueFilters();
+      s.component.loadMore('Ativo');
+      const query=s.legacy.getRepsolContracts.calls.mostRecent().args[1];
+      expect(query.offset).toBe(10); expect(query.estado).toBe('Ativo');
+      expect(query.filters).toEqual({estado__in:['Ativo','Baixa'],nif__contains:'123'});
+      const params=buildContractTableParams(query);
+      expect(params.get('estado')).toBe('Ativo'); expect(params.has('estado__in')).toBeFalse(); expect(params.get('nif__contains')).toBe('123');
+      expect(s.component.getExportFilters()).toEqual({estado__in:['Ativo','Baixa'],nif__contains:'123'});
+    } finally {s.destroy();}
   });
 });

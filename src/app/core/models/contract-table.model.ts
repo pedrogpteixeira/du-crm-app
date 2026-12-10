@@ -1,3 +1,4 @@
+import type { ContractFilterDefinition, ContractFilterOperator, ContractFilterType } from './contract-filter.model';
 import type { ContractTableQuery, ContractTableResponse } from '../utils/contract-table';
 
 export interface ContractTableCatalogue {
@@ -5,6 +6,9 @@ export interface ContractTableCatalogue {
   version: number;
   defaultColumns: string[];
   fields: ContractTableField[];
+  /** Optional during migration; the v2 engine refuses a missing or unsupported catalogue. */
+  filterVersion?: number;
+  filters?: ContractFilterDefinition[];
 }
 
 export interface ContractTableField {
@@ -16,6 +20,10 @@ export interface ContractTableField {
   filterable: boolean;
   sortable: boolean;
   filterKey?: string;
+  filterType?: ContractFilterType;
+  filterDigitsOnly?: boolean;
+  filterOperators?: ContractFilterOperator[];
+  defaultFilterOperator?: ContractFilterOperator;
   options?: string[];
   format?: 'identifier' | 'currency' | 'tariff-mode';
   source: 'stored' | 'summary';

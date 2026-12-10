@@ -1,4 +1,5 @@
 import { ContractApiFilters } from './contract-kanban';
+import { contractFilterPayload } from './contract-filter-transport';
 
 export type ContractExportProvider =
   | 'repsol'
@@ -48,16 +49,7 @@ export function buildContractExportFilters(
   filters: ContractApiFilters,
   statuses: readonly string[],
 ): ContractApiFilters {
-  const next: ContractApiFilters = { ...filters };
-  const normalizedStatuses = statuses.map((status) => status.trim()).filter(Boolean);
-
-  if (normalizedStatuses.length === 1) {
-    next['estado'] = normalizedStatuses[0];
-  } else if (normalizedStatuses.length > 1) {
-    next['estado'] = normalizedStatuses;
-  }
-
-  return next;
+  return contractFilterPayload(filters, statuses);
 }
 
 export class ContractExportSelection {

@@ -1,11 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Directive, DestroyRef, inject } from '@angular/core';
+import { Directive, DestroyRef, Injector, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, map, skip, Subscription, type Observable } from 'rxjs';
 import type { ContractTableField, ContractTableInvalidatedEvent, ContractTableRow, ProjectedContractTableResponse } from '../models/contract-table.model';
 import { Auth } from '../services/auth';
 import { SocketService, type ContractObservationMessageEvent } from '../services/socket';
 import type { ClientContractProvider } from '../services/client';
+import { ContractFilterStateService, isInvalidContractFilter } from '../services/contract-filter-state';
+import { TeamService } from '../services/team';
+import { UserService } from '../services/user';
+import type { FilterEditorFocusRequest } from './contract-filter-presentation';
+import type { ContractFilterOption } from './contract-list-filters';
 import { ContractTableService } from '../services/contract-table';
 import { ContractTableStateService, type ContractTableReadyState, type ContractTableState } from '../services/contract-table-state';
 import { CONTRACT_COMPANY_IDS } from '../config/contract-company';
@@ -31,6 +36,102 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   protected get legacyTableFields(): readonly string[] {
     return ['id', 'nomeClienteEmpresa', 'nif', 'nomeRegistoCE',
       this.tableProvider === 'vodafone' ? 'dataAssinatura' : 'dataContrato', 'dataRegisto', 'dataAgendamento', 'estado'];
+  }
+  /** Only migrated pages provide this service. Legacy providers are unchanged. */
+  readonly catalogueFilters = inject(ContractFilterStateService, { optional: true });
+  private readonly filterInjector = inject(Injector);
+  private waitingForKanbanCatalogue = false;
+  private entityOptionsSession = 0;
+  filterEntityOptions: Record<string, readonly ContractFilterOption[]> = {};
+  filterFocusRequest?: FilterEditorFocusRequest;
+  editAppliedFilter(key: string): void {
+    const s = this.catalogueFilters?.snapshot;
+    if (!s || s.status !== 'ready' || s.requiresApply || !s.appliedValidation.valid || (key && !s.applied.some(f => f.key === key))) return;
+    const alreadyOpen = this.filterEditorOpen;
+    const selection = s.applied.find(f => f.key === key);
+    // Clicking an applied chip explicitly reopens that criterion if it was removed in the draft.
+    if (alreadyOpen && selection && !s.draft.some(f => f.key === key)) this.catalogueFilters?.setSelection(structuredClone(selection));
+    this.filterFocusRequest = { key };
+    this.revealFilterEditor();
+    if (!alreadyOpen) this.loadFilterEntityOptions();
+  }
+  protected revealFilterEditor(): void {}
+  protected get filterEditorOpen(): boolean { return false; }
+  protected closeInvalidFilterActions(): void { this.tableSelection?.closeModal(); }
+  get contractFiltersUsable(): boolean {
+    const s = this.catalogueFilters?.snapshot;
+    return !s || (s.status === 'ready' && !s.requiresApply && s.appliedValidation.valid);
+  }
+  protected get catalogueApiFilters(): ContractApiFilters {
+    const result = this.catalogueFilters?.appliedQuery;
+    if (!result) throw new Error('Reveja os filtros antes de continuar.');
+    return result.filters;
+  }
+  protected get catalogueStatuses(): string[] {
+    const query = this.catalogueFilters?.appliedQuery?.filters;
+    const value = query?.['estado__eq'] ?? query?.['estado__in'] ?? query?.['estado'];
+    return Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [];
+  }
+  protected get catalogueFilterCount(): number { return this.catalogueFilters?.snapshot.applied.length ?? 0; }
+  protected prepareKanbanFilters(): boolean {
+    const state = this.catalogueFilters;
+    if (!state || this.contractFiltersUsable) return true;
+    this.waitingForKanbanCatalogue = true;
+    if (state.snapshot.status === 'idle') {
+      state.load(this.tableProvider);
+    }
+    if (state.snapshot.status === 'loading') this.isLoadingKanban = true;
+    else if (!this.contractFiltersUsable) this.revealFilterEditor();
+    return false;
+  }
+  applyCatalogueFilters(): void {
+    if (!this.contractFiltersUsable) return;
+    this.waitingForKanbanCatalogue = false;
+    this.tableSelection?.clear();
+    this.closeInvalidFilterActions();
+    if (this.viewMode === 'table' && this.tableStore.snapshot.status !== 'ready') this.tableStore.load(this.tableProvider);
+    else this.loadContracts();
+  }
+  clearCatalogueFilters(): void {
+    if (!this.catalogueFilters || !this.contractFiltersUsable) return;
+    this.catalogueFilters.clearDraft();
+    if (this.catalogueFilters.apply()) this.applyCatalogueFilters();
+  }
+  protected loadFilterEntityOptions(): void {
+    const state = this.catalogueFilters;
+    if (!state || state.snapshot.status !== 'ready') return;
+    const session = this.entityOptionsSession;
+    const accept = (key: string, rows: {id: string; name: string}[]) => {
+      if (session !== this.entityOptionsSession) return;
+      this.filterEntityOptions = { ...this.filterEntityOptions, [key]: rows.map(row => ({ value: row.id, label: row.name })) };
+    };
+    if (state.snapshot.definitions.some(d => d.filterKey === 'teamId')) {
+      this.filterInjector.get(TeamService, null)?.getTeams().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next: rows => accept('teamId', rows), error: () => {}});
+    }
+    if (state.snapshot.definitions.some(d => d.filterKey === 'userId')) {
+      this.filterInjector.get(UserService, null)?.getAssignableUsers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next: rows => accept('userId', rows), error: () => {}});
+    }
+  }
+  onFilteredOperationError(error: unknown): void { this.handleCatalogueFilterError(error); }
+
+  protected handleCatalogueFilterError(error: unknown): boolean {
+    const state = this.catalogueFilters;
+    if (!state) return false;
+    if (isInvalidContractFilter(error)) {
+      this.revealFilterEditor();
+      const notice = 'A API rejeitou os filtros. Reveja a configuração e volte a aplicar.';
+      if (this.viewMode === 'table') {
+        state.suspend(this.tableProvider, notice, true);
+        this.tableStore.load(this.tableProvider);
+      } else state.reject(error);
+      return true;
+    }
+    if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)) {
+      state.suspend(this.tableProvider, 'Não foi possível validar as permissões dos filtros.', true, true);
+      this.revealFilterEditor();
+      return this.viewMode === 'kanban';
+    }
+    return false;
   }
   abstract viewMode: 'table' | 'kanban';
   abstract appliedFilters: { status: string[] };
@@ -94,7 +195,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.loadTableContracts(true);
   }
   private tableQuery(): ContractTableQuery {
-    return { estado: this.appliedFilters.status, filters: this.buildApiFilters(), ...(this.tableSort ?? {}) };
+    return { ...(!this.catalogueFilters ? { estado: this.appliedFilters.status } : {}), filters: this.buildApiFilters(), ...(this.tableSort ?? {}) };
   }
 
   private usesProjection(layout: ContractTableReadyState): boolean {
@@ -118,6 +219,14 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   }
   trackTableRow(_index: number, row: ContractTableRow): string { return row.id; }
   retryTable(): void {
+    if (this.catalogueFilters && !this.contractFiltersUsable) {
+      this.revealFilterEditor();
+      if (this.catalogueFilters.snapshot.status === 'error') {
+        if (this.viewMode === 'table') this.tableStore.load(this.tableProvider);
+        else this.catalogueFilters.refresh();
+      }
+      return;
+    }
     this.recoveringColumns = false;
     this.recoveringSort = false;
     if (this.failedAppend) this.loadMoreTable();
@@ -127,11 +236,37 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
 
 
   protected initializeTable(): void {
+    let priorFilterStatus = this.catalogueFilters?.snapshot.status;
+    this.catalogueFilters?.state$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(state => {
+      const wasLoading = priorFilterStatus === 'loading';
+      priorFilterStatus = state.status;
+      if (state.status === 'loading' && !wasLoading) {
+        this.entityOptionsSession++;
+        this.filterEntityOptions = {};
+      }
+      if (state.status === 'ready' && wasLoading && this.filterEditorOpen) this.loadFilterEntityOptions();
+      if (!this.contractFiltersUsable) {
+        this.cancelTableRequest(false);
+        this.resetLoadedContracts();
+        this.tableSelection?.clear();
+        this.closeInvalidFilterActions();
+        this.isLoadingKanban = this.viewMode === 'kanban' && state.status === 'loading';
+        this.errorMessage = state.status === 'error' || state.requiresApply ? state.notice ?? 'Reveja os filtros antes de continuar.' : '';
+        if (state.status === 'error' || state.requiresApply) this.revealFilterEditor();
+      } else if (this.viewMode === 'kanban' && this.waitingForKanbanCatalogue && wasLoading) {
+        this.waitingForKanbanCatalogue = false;
+        this.loadKanbanContracts();
+      }
+    });
     this.tableStore.state$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(state => this.handleTableLayout(state));
     this.tableApi.session$.pipe(skip(1), takeUntilDestroyed(this.destroyRef)).subscribe(session => {
       this.tableSort = null;
       this.recoveringSort = false;
+      this.entityOptionsSession++;
+      this.filterEntityOptions = {};
+      this.filterFocusRequest = undefined;
       if (this.viewMode === 'table' && session) this.tableStore.load(this.tableProvider);
+      else if (session && this.catalogueFilters) this.loadContracts();
     });
     this.destroyRef.onDestroy(() => this.cancelTableRequest());
     this.socketService.listenContractTableInvalidated()
@@ -144,7 +279,10 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.socketService.listenConnected().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       const reconnect = connectedBefore;
       connectedBefore = true;
-      if (this.viewMode !== 'table') return;
+      if (this.viewMode !== 'table') {
+        if (reconnect && this.catalogueFilters) this.refreshKanbanCatalogue();
+        return;
+      }
       // Initial catalogue/page requests already synchronize the first connection.
       // A reconnect may have missed contract AND field permission changes.
       if (reconnect || this.tableReady) this.reloadTableAuthorization(false);
@@ -165,6 +303,8 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
 
     this.isLoadingTable = false;
     this.isLoadingMore = false;
+    if (this.tableSync.authorizationPending) return;
+    this.tableSync.clear();
     this.loadKanbanContracts(showLoading);
   }
 
@@ -181,6 +321,10 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
       if (hadLayout || state.status === 'error' || state.status === 'idle') this.tableSelection?.clear();
       this.isLoadingTable = state.status === 'loading';
       this.errorMessage = state.status === 'error' ? 'Não foi possível carregar a configuração da tabela. Tente novamente.' : '';
+      if (this.catalogueFilters && state.status !== 'idle') {
+        this.catalogueFilters.suspend(this.tableProvider, state.status === 'error' ? this.errorMessage : undefined, false, state.status === 'error');
+        this.isLoadingTable = state.status === 'loading';
+      }
       if (state.status === 'idle') { this.customizationOpen = false; this.failedAppend = false; this.recoveringColumns = false; }
       return;
     }
@@ -192,6 +336,11 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
       const field = byKey.get(key); return field ? [field] : [];
     }) : [];
     this.dynamicGrid = contractTableGrid(this.dynamicFields);
+    const filterCatalogue = this.catalogueFilters?.snapshot.catalogue;
+    const filterCatalogueChanged = !!this.catalogueFilters && (this.catalogueFilters.snapshot.status !== 'ready' ||
+      filterCatalogue?.filterVersion !== state.catalogue.filterVersion ||
+      JSON.stringify(filterCatalogue?.filters) !== JSON.stringify(state.catalogue.filters));
+    if (filterCatalogueChanged) this.catalogueFilters!.load(this.tableProvider, state.catalogue);
     // Do not keep an invisible sort that the user cannot reset from the header.
     const sortRevoked = this.tableSort !== null && !this.tableHeaders.some(field =>
       field.key === this.tableSort?.orderBy && field.sortable === true);
@@ -199,9 +348,15 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
       this.tableSort = null;
       targetCount = 0;
     }
+    if (!this.contractFiltersUsable) {
+      this.isLoadingTable = false;
+      this.errorMessage = this.catalogueFilters?.snapshot.notice ?? 'Reveja os filtros antes de continuar.';
+      this.revealFilterEditor();
+      return;
+    }
     const catalogueChanged = previous && (previous.catalogue.version !== state.catalogue.version ||
       previous.catalogue.fields.some(field => !byKey.has(field.key)));
-    if (previous && !sortRevoked && !catalogueChanged && !this.usesProjection(previous) && this.usesProjection(state) && this.tableResponseLoaded && !this.tableSyncBusy) {
+    if (previous && !filterCatalogueChanged && !sortRevoked && !catalogueChanged && !this.usesProjection(previous) && this.usesProjection(state) && this.tableResponseLoaded && !this.tableSyncBusy) {
       const available = this.legacyTableFields.filter(key => byKey.has(key));
       const loaded = contractTableLoadedFields(available);
       if (!contractTableNeedsProjection(loaded, state.columns)) {
@@ -216,7 +371,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
         return;
       }
     }
-    if (!previous || sortRevoked || catalogueChanged || this.usesProjection(previous) !== this.usesProjection(state) ||
+    if (!previous || filterCatalogueChanged || sortRevoked || catalogueChanged || this.usesProjection(previous) !== this.usesProjection(state) ||
         (this.usesProjection(state) && contractTableNeedsProjection(this.projectionFields, state.columns))) {
       this.loadTableContracts(true, targetCount);
     }
@@ -235,7 +390,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     const layout = this.tableLayout;
     const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
     const userId = currentUser?.id ?? currentUser?._id;
-    if (!userId || !layout) return;
+    if (!userId || !layout || !this.contractFiltersUsable) return;
     this.cancelTableRequest();
     const requestId = this.loadRequestId;
     if (!retainRows) this.resetLoadedContracts();
@@ -267,6 +422,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   }
 
   private handleTableError(error: unknown, append = false): void {
+    if (this.handleCatalogueFilterError(error)) return;
     if (error instanceof HttpErrorResponse && error.status === 400 &&
         (error.error?.code === 'INVALID_CONTRACT_TABLE_SORT' || error.error?.error === 'INVALID_CONTRACT_TABLE_SORT') &&
         this.tableSort && !this.recoveringSort) {
@@ -304,7 +460,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
     const userId = currentUser?.id ?? currentUser?._id;
     const offset = this.tableNextOffset;
-    if (!layout || !userId || !this.tableHasMore || offset === null || this.isLoadingMore || this.isLoadingTable || this.tableSyncBusy || this.viewMode !== 'table') return;
+    if (!this.contractFiltersUsable || !layout || !userId || !this.tableHasMore || offset === null || this.isLoadingMore || this.isLoadingTable || this.tableSyncBusy || this.viewMode !== 'table') return;
     const requestId = this.loadRequestId;
     const query = { ...this.tableQuery(), offset };
     this.isLoadingMore = true;
@@ -353,9 +509,13 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.recoveringSort = false;
     this.failedAppend = false;
     this.viewMode = mode;
+    this.waitingForKanbanCatalogue = false;
     this.resetLoadedContracts();
     this.tableStore.clear();
-    this.loadContracts();
+    if (mode === 'kanban' && this.catalogueFilters?.snapshot.status === 'loading') {
+      this.waitingForKanbanCatalogue = true;
+      this.catalogueFilters.load(this.tableProvider, undefined, true);
+    } else this.loadContracts();
   }
 
   private replaceWithTableResponse(
@@ -393,9 +553,20 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   }
 
   private handleTableInvalidation(event: ContractTableInvalidatedEvent): void {
-    if (this.viewMode !== 'table' || event?.provider !== this.tableProvider || !this.tableReady ||
+    if (event?.provider !== this.tableProvider || !this.contractFiltersUsable ||
         typeof event.contractId !== 'string' || !event.contractId.trim()) return;
     const id = event.contractId.trim();
+    if (this.viewMode === 'kanban') {
+      if (!this.catalogueFilters) return;
+      if (event.operation === 'remove') {
+        this.removeTableRows([id]);
+        this.contractsByStatus = Object.fromEntries(Object.entries(this.contractsByStatus)
+          .map(([status, rows]) => [status, rows.filter(row => row.id !== id)]));
+      }
+      if (event.operation === 'remove' || event.operation === 'refresh') this.scheduleKanbanSync();
+      return;
+    }
+    if (!this.tableReady) return;
     if (event.operation === 'remove') {
       // Invalidate all in-flight results BEFORE they can reintroduce a removed row.
       this.tableWindowSize = Math.max(this.tableWindowSize, this.tableRows.length);
@@ -408,19 +579,33 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   }
 
   private handleTableObservation(event: ContractObservationMessageEvent): void {
-    if (this.viewMode !== 'table' || !this.tableReady || !this.customizedTable ||
-        event?.provider !== this.tableProvider || typeof event.contractId !== 'string' || !event.contractId.trim()) return;
-    // Do not fetch message content. The rows endpoint supplies authorized summaries.
-    this.scheduleTableSync(event.contractId.trim());
+    if (event?.provider !== this.tableProvider || typeof event.contractId !== 'string' || !event.contractId.trim()) return;
+    if (this.viewMode === 'kanban') {
+      if (this.catalogueFilters && this.hasActiveFilters()) this.scheduleKanbanSync();
+      return;
+    }
+    if (!this.tableReady || (!this.customizedTable && !this.hasActiveFilters())) return;
+    // Observations can affect membership even when the visible layout is original.
+    // Never fetch message content; use authorized summaries or revalidate the page.
+    this.scheduleTableSync(event.contractId.trim(), !this.customizedTable);
   }
 
   private handleVisibilityInvalidation(event: unknown): void {
-    if (this.viewMode !== 'table') return;
     // No documented visibility payload: only ignore a recognized, explicitly
     // different provider. An unscoped/unknown event must trigger reauthorization.
     const provider = event && typeof event === 'object' && 'provider' in event ? event.provider : undefined;
     if (typeof provider === 'string' && provider !== this.tableProvider && Object.hasOwn(CONTRACT_COMPANY_IDS, provider)) return;
-    this.reloadTableAuthorization(true);
+    if (this.viewMode === 'table') this.reloadTableAuthorization(true);
+    else if (this.catalogueFilters) this.refreshKanbanCatalogue();
+  }
+
+  private refreshKanbanCatalogue(): void {
+    if (!this.catalogueFilters || !this.auth.getCurrentUser()) return;
+    if (!this.tableSync.authorizationPending) {
+      this.waitingForKanbanCatalogue = true;
+      this.catalogueFilters.suspend(this.tableProvider);
+    }
+    this.tableSync.enqueue(undefined, true, true);
   }
 
   private reloadTableAuthorization(permissionChange: boolean): void {
@@ -437,6 +622,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     // Remove potentially unauthorized data immediately, before the debounce.
     // Do not discard pending preference writes on a mere reconnect; a permission
     // invalidation, however, must discard potentially no-longer-authorized writes.
+    this.catalogueFilters?.suspend(this.tableProvider);
     if (permissionChange) this.tableStore.invalidatePermissions(this.tableProvider);
     else this.tableStore.clear();
     this.tableWindowSize = windowSize;
@@ -446,7 +632,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   }
 
   protected scheduleTableSync(id: string, full = false): void {
-    if (this.viewMode !== 'table' || !this.tableReady) return;
+    if (this.viewMode !== 'table' || !this.tableReady || !this.contractFiltersUsable) return;
     // A newer event can race a page/append/row read. Cancel it immediately and
     // let the next full window replace every affected ID, including old batches.
     if (this.tableRequestInFlight) {
@@ -457,14 +643,30 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.tableSync.enqueue(id, full);
   }
 
+  protected scheduleKanbanSync(): void {
+    if (this.viewMode !== 'kanban' || !this.contractFiltersUsable) return;
+    // Invalidate pending page/append responses before a queued refresh can run.
+    ++this.loadRequestId;
+    this.paginationByStatus = Object.fromEntries(Object.entries(this.paginationByStatus)
+      .map(([status, page]) => [status, { ...page, isLoading: false }]));
+    this.tableSync.enqueue(undefined, true);
+  }
+
+  protected get kanbanSyncPending(): boolean { return this.viewMode === 'kanban' && this.tableSync.pending; }
+
   private synchronizeTable(batch: ContractTableSyncBatch): void {
-    if (this.viewMode !== 'table' || !this.auth.getCurrentUser()) return;
+    if (!this.auth.getCurrentUser()) return;
+    if (this.viewMode === 'kanban') {
+      if (batch.reloadCatalogue && this.catalogueFilters) this.catalogueFilters.load(this.tableProvider, undefined, true);
+      else if (this.catalogueFilters && this.contractFiltersUsable) this.loadKanbanContracts(false);
+      return;
+    }
     if (batch.reloadCatalogue) {
       this.tableStore.load(this.tableProvider);
       return;
     }
     const layout = this.tableLayout;
-    if (!layout) return;
+    if (!layout || !this.contractFiltersUsable) return;
     const minimumCount = Math.max(this.tableWindowSize, this.tableRows.length);
     // A refresh does not specify which date changed, nor the tie-break order.
     // With an explicit sort, a selective read is safe only when there is one total row.
@@ -516,9 +718,14 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.totalContracts = Math.max(0, this.totalContracts - count);
   }
 
-  /** True when a traditional event has been handled by the table; Kanban stays with its provider. */
+  /** Handle table events and defer Kanban merges while an authoritative refresh is queued. */
   protected handleLegacyTableSocket(event: ContractListSocketPayload): boolean {
-    if (this.viewMode !== 'table') return false;
+    if (this.viewMode !== 'table') {
+      if (!this.kanbanSyncPending) return false;
+      // A late legacy event must not reinsert a row removed by an invalidation.
+      this.scheduleKanbanSync();
+      return true;
+    }
     const id = event.contractId?.trim();
     if (!id || !this.tableReady) return true;
     // MEO historical assignment is authoritative in HTTP responses; do not merge an incomplete event.

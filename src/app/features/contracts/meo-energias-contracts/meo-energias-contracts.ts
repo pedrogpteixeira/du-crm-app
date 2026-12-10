@@ -1,10 +1,10 @@
+import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
 import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
 import { ContractTableHost } from '../../../core/utils/contract-table-host';
 import { ContractTableStateService } from '../../../core/services/contract-table-state';
 import { ContractTableCustomizationModal } from '../../../shared/components/contract-table-customization-modal/contract-table-customization-modal';
-import { MEO_CANCELLATION_REASONS } from '../../../core/constants/contract-cancellation-reasons';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,16 +20,7 @@ import {
   MeoEnergiasContractService,
   MeoEnergiasContractStatus,
 } from '../../../core/services/meo-energias-contract';
-import {
-  ContractFilterFieldDefinition,
-  EnergyContractFilters,
-  buildContractApiFiltersFromDefinitions,
-  cloneContractFilters,
-  countActiveContractFilters,
-  getVisibleContractStatuses,
-  buildEnergyContractFilterFields,
-  createEnergyContractFilters,
-} from '../../../core/utils/contract-list-filters';
+import { getVisibleContractStatuses } from '../../../core/utils/contract-list-filters';
 import {
   ContractApiFilters,
   formatContractListDate,
@@ -41,21 +32,21 @@ import {
   prependContractById,
 } from '../../../core/utils/contract-kanban';
 import {
-  buildContractExportFilters,
   ContractExportSelection,
 } from '../../../core/utils/contract-export';
+import { ContractFilterSummaryComponent } from '../../../shared/components/contract-filter-summary/contract-filter-summary';
 import { ContractListFiltersComponent } from '../../../shared/components/contract-list-filters/contract-list-filters';
 import { ContractExportModalComponent } from '../../../shared/components/contract-export-modal/contract-export-modal';
 import { ContractBulkUpdateModalComponent } from '../../../shared/components/contract-bulk-update-modal/contract-bulk-update-modal';
 
 @Component({
   selector: 'app-meo-energias-contracts',
-  providers: [ContractTableStateService],
+  providers: [ContractTableStateService, ContractFilterStateService],
   imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,
-    ContractListFiltersComponent,
+    ContractListFiltersComponent, ContractFilterSummaryComponent,
     ContractExportModalComponent,
     ContractBulkUpdateModalComponent,
   ],
@@ -76,11 +67,9 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
   bulkUpdateNeedsRefresh = false;
 
 
-  filters: EnergyContractFilters = createEnergyContractFilters();
-  appliedFilters: EnergyContractFilters = cloneContractFilters(this.filters);
-
-  filterFields: ContractFilterFieldDefinition[] = [];
-
+  get appliedFilters(): { status: string[] } { return { status: this.catalogueStatuses }; }
+  protected override revealFilterEditor(): void { this.showFilters = true; }
+  protected override get filterEditorOpen(): boolean { return this.showFilters; }
 
   showFilters = false;
 
@@ -101,7 +90,6 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
   readonly formatListDate = formatContractListDate;
 
   ngOnInit(): void {
-    this.refreshFilterFields();
     this.initializeTable();
     this.loadContracts();
 
@@ -117,6 +105,7 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
   }
 
   protected override loadKanbanContracts(showLoading = true): void {
+    if (!this.prepareKanbanFilters()) return;
     const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
     const userId = currentUser?.id ?? currentUser?._id;
 
@@ -138,12 +127,12 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
     this.meoEnergiasContractService
       .getMeoEnergiasContracts(userId, {
         offset: 5,
-        estado: this.appliedFilters.status,
         filters: this.buildApiFilters(),
       })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          if (showLoading && requestId === this.loadRequestId) {
+          if (requestId === this.loadRequestId) {
             this.isLoadingKanban = false;
           }
         }),
@@ -161,6 +150,8 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
             return;
           }
 
+          if (this.handleCatalogueFilterError(error)) return;
+
           this.resetLoadedContracts();
           this.errorMessage =
             error?.error?.message || 'Não foi possível carregar os contratos MEO Energias.';
@@ -174,7 +165,7 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
     const column = this.paginationByStatus[status];
     const requestId = this.loadRequestId;
 
-    if (!userId || !column?.hasMore || !column.nextOffset || column.isLoading) {
+    if (this.kanbanSyncPending || !this.contractFiltersUsable || this.viewMode !== 'kanban' || !this.visibleStatuses.includes(status) || !userId || !column?.hasMore || !column.nextOffset || column.isLoading) {
       return;
     }
 
@@ -190,6 +181,7 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
         filters: this.buildApiFilters(),
       })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           if (requestId !== this.loadRequestId) {
             return;
@@ -243,6 +235,8 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
             return;
           }
 
+          if (this.handleCatalogueFilterError(error)) return;
+
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },
       });
@@ -264,25 +258,12 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
     return classes[status];
   }
 
-  applyFilters(): void {
-    this.appliedFilters = cloneContractFilters(this.filters);
-    this.exportSelection.clear();
-    this.loadContracts();
-  }
-
-  clearFilters(): void {
-    this.filters = createEnergyContractFilters();
-    this.appliedFilters = cloneContractFilters(this.filters);
-    this.exportSelection.clear();
-    this.loadContracts();
-  }
-
   hasActiveFilters(): boolean {
     return this.activeFilterCount > 0;
   }
 
   get activeFilterCount(): number {
-    return countActiveContractFilters(this.appliedFilters);
+    return this.catalogueFilterCount;
   }
 
   get hasMoreInAnyState(): boolean {
@@ -293,6 +274,7 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
 
   toggleFilters(): void {
     this.showFilters = !this.showFilters;
+    if (this.showFilters) this.loadFilterEntityOptions();
   }
 
   hasMoreForStatus(status: MeoEnergiasContractStatus): boolean {
@@ -316,12 +298,18 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
   }
 
   openBulkUpdateModal(): void {
-    if (!this.canBulkUpdateContracts || this.viewMode !== 'table') {
+    if (!this.contractFiltersUsable || !this.canBulkUpdateContracts || this.viewMode !== 'table') {
       return;
     }
 
     this.bulkUpdateNeedsRefresh = false;
     this.bulkUpdateModalOpen = true;
+  }
+
+  protected override closeInvalidFilterActions(): void {
+    super.closeInvalidFilterActions();
+    this.bulkUpdateModalOpen = false;
+    this.bulkUpdateNeedsRefresh = false;
   }
 
   markBulkUpdateCompleted(): void {
@@ -342,16 +330,11 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
   }
 
   getExportFilters(): ContractApiFilters {
-    return buildContractExportFilters(this.buildApiFilters(), this.appliedFilters.status);
+    return this.catalogueApiFilters;
   }
 
   protected override buildApiFilters(): ContractApiFilters {
-    return buildContractApiFiltersFromDefinitions({
-      ...this.appliedFilters,
-      product: this.appliedFilters.product === 'Luz' ? 'Luz' : '',
-      cancellationReasons: this.appliedFilters.cancellationReasons.filter(reason =>
-        (MEO_CANCELLATION_REASONS as readonly string[]).includes(reason)),
-    }, this.filterFields);
+    return this.catalogueApiFilters;
   }
 
   private replaceWithResponse(response: ContractKanbanResponse<MeoEnergiasContractList>): void {
@@ -390,21 +373,6 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
     this.filteredContracts = this.contracts;
   }
 
-  private refreshFilterFields(): void {
-    const context = {
-      segments: [],
-      products: ['Luz'],
-      users: [],
-    };
-
-    const removed = new Set(['cui', 'gasLevel', 'gasContracting', 'cuiActivationFrom', 'cuiActivationTo', 'cuiDeactivationFrom', 'cuiDeactivationTo']);
-    this.filterFields = buildEnergyContractFilterFields(context, { includeSocialTariff: true })
-      .filter(field => !removed.has(field.key))
-      .map(field => field.key === 'cancellationReasons'
-        ? { ...field, options: MEO_CANCELLATION_REASONS.map(value => ({ value, label: value })) }
-        : field);
-  }
-
   private handleSocketContract(
     event: MeoEnergiasContractSocketEvent,
     isCreated: boolean,
@@ -416,12 +384,13 @@ export class MeoEnergiasContracts extends ContractTableHost<MeoEnergiasContractL
     }
 
     if (this.handleLegacyTableSocket(event)) return;
+    if (!this.contractFiltersUsable) return;
 
 
     const previous = this.contracts.find(contract => contract.id === contractId);
     // Older socket payloads may omit the historical flag, including when a responsible user is assigned.
     if (this.hasActiveFilters() || (event.unassignedHistoricalUser === undefined && (!previous || previous.unassignedHistoricalUser === true))) {
-      this.loadKanbanContracts(false);
+      this.scheduleKanbanSync();
       return;
     }
 

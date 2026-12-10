@@ -2,6 +2,7 @@ import { ContractTableHeader } from '../../../shared/components/contract-table-h
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
 import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
 import { ContractTableHost } from '../../../core/utils/contract-table-host';
+import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { ContractTableStateService } from '../../../core/services/contract-table-state';
 import { ContractTableCustomizationModal } from '../../../shared/components/contract-table-customization-modal/contract-table-customization-modal';
 import { CommonModule } from '@angular/common';
@@ -18,16 +19,7 @@ import {
   PortulogosB2BContractService,
   PortulogosB2BContractStatus,
 } from '../../../core/services/portulogos-b2b-contract';
-import {
-  ContractFilterFieldDefinition,
-  EnergyContractFilters,
-  buildContractApiFiltersFromDefinitions,
-  cloneContractFilters,
-  countActiveContractFilters,
-  getVisibleContractStatuses,
-  buildEnergyContractFilterFields,
-  createEnergyContractFilters,
-} from '../../../core/utils/contract-list-filters';
+import { getVisibleContractStatuses } from '../../../core/utils/contract-list-filters';
 import {
   ContractApiFilters,
   ContractListSocketPayload,
@@ -39,12 +31,13 @@ import {
   mergeContractsById,
   prependContractById,
 } from '../../../core/utils/contract-kanban';
+import { ContractFilterSummaryComponent } from '../../../shared/components/contract-filter-summary/contract-filter-summary';
 import { ContractListFiltersComponent } from '../../../shared/components/contract-list-filters/contract-list-filters';
 
 @Component({
   selector: 'app-portulogos-b2b-contracts',
-  providers: [ContractTableStateService],
-  imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent],
+  providers: [ContractTableStateService, ContractFilterStateService],
+  imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
   templateUrl: './portulogos-b2b-contracts.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './portulogos-b2b-contracts.scss',
@@ -57,10 +50,10 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
   private readonly preferencesService = inject(PreferencesService);
 
 
-  filters: EnergyContractFilters = createEnergyContractFilters();
-  appliedFilters: EnergyContractFilters = cloneContractFilters(this.filters);
+  get appliedFilters(): { status: string[] } { return { status: this.catalogueStatuses }; }
+  protected override revealFilterEditor(): void { this.showFilters = true; }
+  protected override get filterEditorOpen(): boolean { return this.showFilters; }
 
-  filterFields: ContractFilterFieldDefinition[] = [];
 
 
   showFilters = false;
@@ -75,7 +68,6 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
   readonly formatListDate = formatContractListDate;
 
   ngOnInit(): void {
-    this.refreshFilterFields();
     this.initializeTable();
     this.loadContracts();
 
@@ -91,6 +83,7 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
   }
 
   protected override loadKanbanContracts(showLoading = true): void {
+    if (!this.prepareKanbanFilters()) return;
     const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
     const userId = currentUser?.id ?? currentUser?._id;
 
@@ -112,12 +105,12 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
     this.portulogosB2BContractService
       .getPortulogosB2BContracts(userId, {
         offset: 5,
-        estado: this.appliedFilters.status,
         filters: this.buildApiFilters(),
       })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          if (showLoading && requestId === this.loadRequestId) {
+          if (requestId === this.loadRequestId) {
             this.isLoadingKanban = false;
           }
         }),
@@ -135,6 +128,7 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
             return;
           }
 
+          if (this.handleCatalogueFilterError(error)) return;
           this.resetLoadedContracts();
           this.errorMessage =
             error?.error?.message || 'Não foi possível carregar os contratos Portulogos B2B.';
@@ -148,7 +142,7 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
     const column = this.paginationByStatus[status];
     const requestId = this.loadRequestId;
 
-    if (!userId || !column?.hasMore || !column.nextOffset || column.isLoading) {
+    if (this.kanbanSyncPending || !this.contractFiltersUsable || this.viewMode !== 'kanban' || !this.visibleStatuses.includes(status) || !userId || !column?.hasMore || !column.nextOffset || column.isLoading) {
       return;
     }
 
@@ -164,6 +158,7 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
         filters: this.buildApiFilters(),
       })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           if (requestId !== this.loadRequestId) {
             return;
@@ -217,6 +212,7 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
             return;
           }
 
+          if (this.handleCatalogueFilterError(error)) return;
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },
       });
@@ -240,23 +236,12 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
     return classes[status];
   }
 
-  applyFilters(): void {
-    this.appliedFilters = cloneContractFilters(this.filters);
-    this.loadContracts();
-  }
-
-  clearFilters(): void {
-    this.filters = createEnergyContractFilters();
-    this.appliedFilters = cloneContractFilters(this.filters);
-    this.loadContracts();
-  }
-
   hasActiveFilters(): boolean {
     return this.activeFilterCount > 0;
   }
 
   get activeFilterCount(): number {
-    return countActiveContractFilters(this.appliedFilters);
+    return this.catalogueFilterCount;
   }
 
   get hasMoreInAnyState(): boolean {
@@ -267,6 +252,7 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
 
   toggleFilters(): void {
     this.showFilters = !this.showFilters;
+    if (this.showFilters) this.loadFilterEntityOptions();
   }
 
   hasMoreForStatus(status: PortulogosB2BContractStatus): boolean {
@@ -286,7 +272,7 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
   }
 
   protected override buildApiFilters(): ContractApiFilters {
-    return buildContractApiFiltersFromDefinitions(this.appliedFilters, this.filterFields);
+    return this.catalogueApiFilters;
   }
 
   private replaceWithResponse(response: ContractKanbanResponse<PortulogosB2BContractList>): void {
@@ -325,16 +311,6 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
     this.filteredContracts = this.contracts;
   }
 
-  private refreshFilterFields(): void {
-    const context = {
-      segments: [],
-      products: [],
-      users: [],
-    };
-
-    this.filterFields = buildEnergyContractFilterFields(context, { includeSva: false });
-  }
-
   private handleSocketContract(event: ContractListSocketPayload, isCreated: boolean): void {
     const contractId = event.contractId?.trim();
 
@@ -343,10 +319,11 @@ export class PortulogosB2BContracts extends ContractTableHost<PortulogosB2BContr
     }
 
     if (this.handleLegacyTableSocket(event)) return;
+    if (!this.contractFiltersUsable) return;
 
 
     if (this.hasActiveFilters()) {
-      this.loadKanbanContracts(false);
+      this.scheduleKanbanSync();
       return;
     }
 

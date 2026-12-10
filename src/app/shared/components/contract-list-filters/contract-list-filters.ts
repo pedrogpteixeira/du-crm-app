@@ -10,6 +10,11 @@ import {
   SimpleChanges,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import type { FilterEditorFocusRequest } from '../../../core/utils/contract-filter-presentation';
+import type { ContractFilterStateService } from '../../../core/services/contract-filter-state';
+import type { ContractApiFilters } from '../../../core/utils/contract-kanban';
+import type { ContractFilterOption } from '../../../core/utils/contract-list-filters';
+import { ContractCatalogueFiltersComponent } from '../contract-catalogue-filters/contract-catalogue-filters';
 
 import {
   ContractFilterFieldDefinition,
@@ -25,19 +30,27 @@ interface ContractFilterGroup {
 @Component({
   selector: 'app-contract-list-filters',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ContractCatalogueFiltersComponent],
   templateUrl: './contract-list-filters.html',
   styleUrl: './contract-list-filters.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ContractListFiltersComponent implements OnChanges {
-  @Input({ required: true }) fields: readonly ContractFilterFieldDefinition[] = [];
-  @Input({ required: true }) statuses: readonly string[] = [];
-  @Input({ required: true }) value: any = {};
-  @Input({ required: true }) appliedValue: any = {};
+  @Input() fields: readonly ContractFilterFieldDefinition[] = [];
+  @Input() statuses: readonly string[] = [];
+  @Input() value: any = {};
+  @Input() appliedValue: any = {};
   @Input() loadedCount = 0;
   @Input() hasMore = false;
   @Input() isLoading = false;
+
+  /** Opt-in until the provider page is migrated to the v2 engine. */
+  @Input() providerLabel = '';
+  @Input() focusRequest?: FilterEditorFocusRequest;
+  @Output() readonly catalogueClosed = new EventEmitter<void>();
+  @Input() catalogueState?: ContractFilterStateService;
+  @Input() entityOptions: Readonly<Record<string, readonly ContractFilterOption[]>> = {};
+  @Output() readonly catalogueApplied = new EventEmitter<ContractApiFilters>();
 
   @Output() readonly valueChange = new EventEmitter<any>();
   @Output() readonly applyFilters = new EventEmitter<void>();

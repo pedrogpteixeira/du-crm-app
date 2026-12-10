@@ -51,25 +51,31 @@
   </header>
   <section class="filters-card" *ngIf="showFilters">
     <app-contract-list-filters
-      [fields]="filterFields"
-      [statuses]="statuses"
-      [(value)]="filters"
-      [appliedValue]="appliedFilters"
+      [catalogueState]="catalogueFilters!"
+      [focusRequest]="filterFocusRequest"
+      providerLabel="Iberdrola Solar"
+      (catalogueClosed)="showFilters = false"
+      [entityOptions]="filterEntityOptions"
       [loadedCount]="tableRowCount"
       [hasMore]="hasMoreInAnyState"
       [isLoading]="isLoading"
-      (applyFilters)="applyFilters()"
-      (resetFilters)="clearFilters()"
+      (catalogueApplied)="applyCatalogueFilters()"
     ></app-contract-list-filters>
   </section>
 
-  <div class="contracts-total-summary" *ngIf="!isLoading && !errorMessage">
+  <p class="loading" role="status" *ngIf="viewMode === 'kanban' && !contractFiltersUsable && isLoadingKanban">A carregar os filtros autorizados...</p>
+  <p class="error-message" role="alert" *ngIf="viewMode === 'kanban' && errorMessage">{{ errorMessage }}</p>
+
+  <div class="contracts-total-summary" [class.has-filter-summary]="hasActiveFilters()" *ngIf="!isLoading && !errorMessage">
     <span class="material-symbols-rounded" aria-hidden="true">description</span>
     <span>
       <strong>{{ totalContracts }}</strong>
       {{ totalContracts === 1 ? 'contrato encontrado' : 'contratos encontrados' }}
       <small *ngIf="hasActiveFilters()">para os filtros aplicados</small>
     </span>
+    @if (hasActiveFilters() && catalogueFilters) {
+      <app-contract-filter-summary [state]="catalogueFilters" [entityOptions]="filterEntityOptions" (editRequested)="editAppliedFilter($event)" />
+    }
   </div>
 
   <div class="card" *ngIf="viewMode === 'table'" [class.customized-table-card]="customizedTable">
@@ -279,7 +285,7 @@
     >
       <strong>Nenhum contrato encontrado</strong>
       <span>Não existem contratos que correspondam aos filtros selecionados.</span>
-      <button type="button" (click)="clearFilters()">Limpar filtros</button>
+      <button type="button" (click)="clearCatalogueFilters()">Limpar filtros</button>
     </div>
 
     <p
@@ -365,7 +371,7 @@
   }
 
   <app-contract-export-modal
-    *ngIf="exportSelection.modalOpen"
+    *ngIf="exportSelection.modalOpen && contractFiltersUsable"
     [provider]="'iberdrola-solar'"
     [supplierLabel]="'Iberdrola Solar'"
     [manualSelectedIds]="exportSelection.selectedIdsArray"
@@ -374,10 +380,11 @@
     [initialMode]="exportSelection.effectiveMode"
     (close)="exportSelection.closeModal()"
     (exported)="exportSelection.closeModal()"
+    (invalidFilters)="onFilteredOperationError($event)"
   ></app-contract-export-modal>
 
   <app-contract-bulk-update-modal
-    *ngIf="bulkUpdateModalOpen && canBulkUpdateContracts"
+    *ngIf="bulkUpdateModalOpen && canBulkUpdateContracts && contractFiltersUsable"
     [provider]="'iberdrola-solar'"
     [supplierLabel]="'Iberdrola Solar'"
     [manualSelectedIds]="exportSelection.selectedIdsArray"
@@ -386,5 +393,6 @@
     [initialMode]="exportSelection.effectiveMode"
     (close)="closeBulkUpdateModal()"
     (completed)="markBulkUpdateCompleted()"
+    (invalidFilters)="onFilteredOperationError($event)"
   ></app-contract-bulk-update-modal>
 </section>

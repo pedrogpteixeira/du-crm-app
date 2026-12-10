@@ -390,7 +390,7 @@ export function buildContractApiFiltersFromDefinitions(
       if (selected.length === 1) {
         apiFilters[definition.apiKey] = selected[0];
       } else {
-        apiFilters[`${definition.apiKey}__in`] = selected.join(',');
+        apiFilters[`${definition.apiKey}__in`] = selected;
       }
 
       return;
@@ -477,7 +477,7 @@ export function countActiveContractFilters(filters: object): number {
       return value.length > 0;
     }
 
-    return value !== null && value !== undefined && value !== false;
+    return value !== null && value !== undefined;
   }).length;
 }
 

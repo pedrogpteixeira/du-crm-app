@@ -1,7 +1,10 @@
+import { buildContractFiltersParams } from '../../core/utils/contract-kanban';
+import { buildContractTableParams } from '../../core/utils/contract-table';
 import type { ContractTableQuery } from '../../core/utils/contract-table';
 import { Injector, type Type } from '@angular/core';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import type { ContractTableCatalogue, ContractTableInvalidatedEvent, ContractTableRow } from '../../core/models/contract-table.model';
+import { ContractFilterStateService } from '../../core/services/contract-filter-state';
 import { Auth } from '../../core/services/auth';
 import { ContractTableService, type ContractTableSession } from '../../core/services/contract-table';
 import { ContractTableStateService, type ContractTableState } from '../../core/services/contract-table-state';
@@ -82,7 +85,16 @@ function setup(entry: ProviderCase, customized = false) {
   const date = entry.provider === 'vodafone' ? 'dataAssinatura' : 'dataContrato';
   const defaults = ['id','nomeClienteEmpresa','nif','nomeRegistoCE',date,'dataRegisto','dataAgendamento','estado'];
   const fields = [...defaults,'numeroDocumentos','temObservacoes'];
-  const catalogue: ContractTableCatalogue = { provider: entry.provider, version: 1, defaultColumns: defaults,
+  const catalogue: ContractTableCatalogue = { provider: entry.provider, version: 1, filterVersion: 2, filters: [
+      {key:'nif',label:'NIF',group:'Cliente',filterKey:'nif',type:'identifier',operators:['eq','contains'],defaultOperator:'eq',digitsOnly:true},
+      {key:'contacto',label:'Contacto responsável',group:'Cliente',filterKey:'contactoResponsavel',type:'identifier',operators:['eq','contains'],defaultOperator:'contains',digitsOnly:true},
+      {key:'estado',label:'Estado',group:'Contrato',filterKey:'estado',type:'enum',operators:['eq','in'],defaultOperator:'eq',options:['Ativo','Baixa']},
+      {key:'potencia',label:'Potência',group:'Produto',filterKey:'potencia',type:'enum',operators:['eq','in'],defaultOperator:'eq',options:['6,9','3,45']},
+      {key:'indexed',label:'Tarifa',group:'Produto',filterKey:'indexed',type:'boolean',operators:['eq'],defaultOperator:'eq'},
+      {key:'date',label:'Agendamento',group:'Datas',filterKey:'agendamento',type:'date',operators:['gte','lt'],defaultOperator:'gte'},
+      {key:'team',label:'Equipa',group:'Contrato',filterKey:'teamId',type:'identifier',operators:['eq'],defaultOperator:'eq'},
+      {key:'user',label:'Utilizador',group:'Contrato',filterKey:'userId',type:'identifier',operators:['eq'],defaultOperator:'eq'},
+    ], defaultColumns: defaults,
     fields: fields.map(key => ({ key, label: key, group: 'Dados', type: key === 'numeroDocumentos' ? 'number' : key === 'temObservacoes' ? 'boolean' : 'string', defaultVisible: defaults.includes(key), filterable: true, sortable: key.startsWith('data'), source: 'stored' })) };
   const ready = (columns = defaults, isCustomized = customized): ContractTableState => ({ status: 'ready', provider: entry.provider,
     catalogue, preference: { provider: entry.provider, catalogueVersion: 1, customized: isCustomized, columns }, columns, persistence: 'saved' });
@@ -101,12 +113,12 @@ function setup(entry: ProviderCase, customized = false) {
   const page = (contracts: Array<{id:string; estado:string}>, query: ContractTableQuery = {}) => ({ total: contracts.length, offset:0, limit:55, hasMore:false, nextOffset:null, orderBy:query.orderBy ?? 'updatedAt',order:query.order ?? 'desc',contracts });
   const store = { state$, get snapshot(){return state$.value;}, load:jasmine.createSpy().and.callFake(() => { state$.next({status:'loading',provider:entry.provider}); state$.next(ready(customized ? ['numeroDocumentos','temObservacoes'] : defaults)); }),
     clear:jasmine.createSpy().and.callFake(()=>state$.next({status:'idle'})), invalidatePermissions:jasmine.createSpy().and.callFake(()=>state$.next({status:'idle'})),discardPendingWrites:jasmine.createSpy() };
-  const api = { session$, getProjectedTable:jasmine.createSpy().and.callFake((_p, _c, _f, query: ContractTableQuery) => of(page(projectedRows, query))), getRows:jasmine.createSpy().and.returnValue(of({provider:entry.provider,contracts:projectedRows,missingIds:[]})) };
+  const api = { session$, getCatalogue: jasmine.createSpy().and.returnValue(of(catalogue)), getProjectedTable:jasmine.createSpy().and.callFake((_p, _c, _f, query: ContractTableQuery) => of(page(projectedRows, query))), getRows:jasmine.createSpy().and.returnValue(of({provider:entry.provider,contracts:projectedRows,missingIds:[]})) };
   const legacy = { getTableContracts:jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(page(legacyRows, query))), [entry.kanban]:jasmine.createSpy().and.returnValue(of({total:0,states:[]})) };
   const socket = { [entry.created]:()=>created$, [entry.updated]:()=>updated$,listenContractTableInvalidated:()=>invalidated$,listenContractVisibilityInvalidated:()=>visibility$,listenContractObservationMessage:()=>observations$,listenConnected:()=>connected$,isConnected:()=>true };
-  const injector = Injector.create({providers:[entry.component,{provide:entry.service,useValue:legacy},{provide:Auth,useValue:{getCurrentUser:()=>({id:'usr_test'}),roleIncludes:()=>true}},{provide:PreferencesService,useValue:{getContractsDefaultView:()=> 'table'}},{provide:SocketService,useValue:socket},{provide:ContractTableStateService,useValue:store},{provide:ContractTableService,useValue:api}]});
+  const injector = Injector.create({providers:[entry.component,ContractFilterStateService,{provide:entry.service,useValue:legacy},{provide:Auth,useValue:{getCurrentUser:()=>({id:'usr_test'}),roleIncludes:()=>true}},{provide:PreferencesService,useValue:{getContractsDefaultView:()=> 'table'}},{provide:SocketService,useValue:socket},{provide:ContractTableStateService,useValue:store},{provide:ContractTableService,useValue:api}]});
   const component = injector.get(entry.component);
-  return {component, store, api, legacy, catalogue, defaults, date, created$, updated$, invalidated$, visibility$, connected$,
+  return {component, store, api, legacy, catalogue, defaults, date, created$, updated$, invalidated$, visibility$, connected$, observations$,
     setLayout:(columns:string[], custom=true)=>state$.next(ready(columns,custom)), start:()=>component.ngOnInit(), destroy:()=>injector.destroy()};
 }
 
@@ -183,4 +195,120 @@ describe('Contract table generalization', () => {
     cell.field={...field,key:'temObservacoes',type:'boolean',format:undefined}; expect(cell.value).toBe('Não');
     cell.field={...field,key:'estado',format:undefined};cell.statusClass='status-active'; expect(cell.cellClass).toBe('status-badge status-active');
   });
+});
+
+
+describe('Catalogue v2 provider integration', () => {
+  for (const entry of cases) {
+    it(`${entry.provider}: applies the exact same validated criteria to Table and Kanban and preserves them through sorting and projection`, () => {
+      const s = setup(entry); try {
+        s.start(); const filters = s.component.catalogueFilters!;
+        expect(s.api.getCatalogue).not.toHaveBeenCalled();
+        filters.setSelection({key:'nif',value:'001'});
+        filters.setSelection({key:'contacto',value:'0912'});
+        filters.setSelection({key:'estado',value:['Ativo','Baixa']});
+        filters.setSelection({key:'potencia',value:['6,9','3,45']});
+        filters.setSelection({key:'indexed',value:false});
+        filters.setSelection({key:'date',value:'2026-03-29'});
+        filters.setSelection({key:'team',value:'tea_1'});
+        filters.setSelection({key:'user',value:'usr_1'});
+        expect(s.legacy.getTableContracts).toHaveBeenCalledTimes(1);
+        const expected = {nif__contains:'001',contactoResponsavel__contains:'0912',estado__in:['Ativo','Baixa'],potencia__in:['6,9','3,45'],indexed__eq:false,agendamento__gte:'2026-03-29T00:00:00.000Z',agendamento__lt:'2026-03-29T23:00:00.000Z',teamId__eq:'tea_1',userId__eq:'usr_1'};
+        expect(filters.apply()?.filters).toEqual(expected);
+        s.component.applyCatalogueFilters();
+        const tableQuery = s.legacy.getTableContracts.calls.mostRecent().args[1];
+        expect(tableQuery).toEqual({filters:expected,offset:0});
+        const params = buildContractTableParams(tableQuery);
+        expect(params.getAll('potencia__in')).toEqual(['6,9','3,45']);
+        expect(params.get('estado')).toBeNull();
+        expect(params.get('indexed__eq')).toBe('false');
+        s.component.toggleTableSort(s.date); s.setLayout(['numeroDocumentos']);
+        expect(s.api.getProjectedTable.calls.mostRecent().args[3].filters).toEqual(expected);
+        s.component.setViewMode('kanban');
+        const kanbanQuery = s.legacy[entry.kanban].calls.mostRecent().args[1];
+        expect(kanbanQuery).toEqual({offset:5,filters:expected});
+        const kanbanParams = buildContractFiltersParams(kanbanQuery.filters,kanbanQuery.offset,kanbanQuery.estado);
+        expect(kanbanParams.has('orderBy')).toBeFalse(); expect(kanbanParams.has('fields')).toBeFalse();
+        expect(s.api.getCatalogue).not.toHaveBeenCalled();
+        s.component.setViewMode('table');
+        expect(s.legacy.getTableContracts.calls.mostRecent().args[1].filters).toEqual(expected);
+      } finally { s.destroy(); }
+    });
+    it(`${entry.provider}: switches between exact and partial NIF without losing leading zeros and clears only on explicit application`, () => {
+      const s=setup(entry); try {
+        s.start(); const filters=s.component.catalogueFilters!;
+        filters.setSelection({key:'nif',value:'012345678'}); filters.apply(); s.component.applyCatalogueFilters();
+        expect(s.legacy.getTableContracts.calls.mostRecent().args[1].filters).toEqual({nif__eq:'012345678'});
+        filters.setSelection({key:'nif',value:'012'});
+        expect(filters.appliedQuery?.filters).toEqual({nif__eq:'012345678'});
+        filters.apply(); s.component.applyCatalogueFilters();
+        expect(s.legacy.getTableContracts.calls.mostRecent().args[1].filters).toEqual({nif__contains:'012'});
+        s.component.clearCatalogueFilters();
+        expect(s.legacy.getTableContracts.calls.mostRecent().args[1].filters).toEqual({});
+      } finally { s.destroy(); }
+    });
+  }
+});
+
+describe('Filtered Kanban synchronization',()=>{
+  for(const entry of cases) {
+    it(`${entry.provider}: coalesces 600 filtered Kanban events into one refresh`,()=>{
+      jasmine.clock().install(); const s=setup(entry);try{
+        s.start();s.component.catalogueFilters!.setSelection({key:'nif',value:'001'});s.component.catalogueFilters!.apply();s.component.applyCatalogueFilters();s.component.setViewMode('kanban');
+        const spy=s.legacy[entry.kanban];spy.calls.reset();
+        for(let i=0;i<200;i++){const contractId=`contract_${i}`;s.updated$.next({contractId,estado:'Ativo'});s.invalidated$.next({provider:entry.provider,contractId,operation:'refresh'});s.updated$.next({contractId,estado:'Ativo'});}
+        expect(spy).not.toHaveBeenCalled();jasmine.clock().tick(120);expect(spy).toHaveBeenCalledOnceWith('usr_test',{offset:5,filters:{nif__contains:'001'}});
+      }finally{s.destroy();jasmine.clock().uninstall();}
+    });
+  }
+});
+
+
+describe('Final filter audit: synchronization races', () => {
+  for (const entry of cases) {
+    it(`${entry.provider}: revalidates an original filtered table after an observation event`, () => {
+      jasmine.clock().install(); const s=setup(entry); try {
+        s.start(); const filters=s.component.catalogueFilters!;
+        filters.setSelection({key:'nif',value:'001'}); filters.apply(); s.component.applyCatalogueFilters();
+        s.legacy.getTableContracts.calls.reset();
+        s.observations$.next({provider:entry.provider,contractId:'contract_1'});
+        s.observations$.next({provider:entry.provider,contractId:'contract_1'});
+        expect(s.legacy.getTableContracts).not.toHaveBeenCalled();
+        jasmine.clock().tick(120);
+        expect(s.legacy.getTableContracts).toHaveBeenCalledOnceWith('usr_test',jasmine.objectContaining({filters:{nif__contains:'001'},offset:0}));
+      } finally {s.destroy();jasmine.clock().uninstall();}
+    });
+    it(`${entry.provider}: does not merge a legacy update after a removal while Kanban refresh is queued`, () => {
+      jasmine.clock().install(); const s=setup(entry); try {
+        s.start(); s.component.setViewMode('kanban');
+        const spy=s.legacy[entry.kanban]; spy.calls.reset();
+        s.invalidated$.next({provider:entry.provider,contractId:'contract_1',operation:'remove'});
+        s.updated$.next({contractId:'contract_1',estado:'Ativo'});
+        expect(s.component.contracts.some(row=>row.id==='contract_1')).toBeFalse();
+        expect(spy).not.toHaveBeenCalled(); jasmine.clock().tick(120);
+        expect(spy).toHaveBeenCalledOnceWith('usr_test',{offset:5,filters:{}});
+      } finally {s.destroy();jasmine.clock().uninstall();}
+    });
+  }
+});
+
+
+describe('Applied-filter chip integration', () => {
+  for (const entry of cases) {
+    it(`${entry.provider}: opens the existing editor without reloading contracts or applying drafts`, () => {
+      const s=setup(entry); try {
+        s.start(); const filters=s.component.catalogueFilters!;
+        filters.setSelection({key:'nif',value:'001'}); filters.apply(); s.component.applyCatalogueFilters();
+        s.legacy.getTableContracts.calls.reset(); s.api.getProjectedTable.calls.reset();
+        s.component.editAppliedFilter('nif');
+        expect((s.component as unknown as {showFilters:boolean}).showFilters).toBeTrue();
+        expect(s.component.filterFocusRequest?.key).toBe('nif');
+        filters.remove('nif'); s.component.editAppliedFilter('nif');
+        expect(filters.snapshot.draft).toEqual(filters.snapshot.applied);
+        expect(filters.appliedQuery?.filters).toEqual({nif__contains:'001'});
+        expect(s.legacy.getTableContracts).not.toHaveBeenCalled(); expect(s.api.getProjectedTable).not.toHaveBeenCalled();
+        const last=s.component.filterFocusRequest; s.component.editAppliedFilter('not-authorized'); expect(s.component.filterFocusRequest).toBe(last);
+      } finally {s.destroy();}
+    });
+  }
 });

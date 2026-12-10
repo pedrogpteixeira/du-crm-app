@@ -1,3 +1,4 @@
+import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
 import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
@@ -18,16 +19,7 @@ import {
   YesEnergyContractService,
   YesEnergyContractStatus,
 } from '../../../core/services/yes-energy-contract';
-import {
-  ContractFilterFieldDefinition,
-  EnergyContractFilters,
-  buildContractApiFiltersFromDefinitions,
-  cloneContractFilters,
-  countActiveContractFilters,
-  getVisibleContractStatuses,
-  buildEnergyContractFilterFields,
-  createEnergyContractFilters,
-} from '../../../core/utils/contract-list-filters';
+import { getVisibleContractStatuses } from '../../../core/utils/contract-list-filters';
 import {
   ContractApiFilters,
   ContractListSocketPayload,
@@ -40,21 +32,21 @@ import {
   prependContractById,
 } from '../../../core/utils/contract-kanban';
 import {
-  buildContractExportFilters,
   ContractExportSelection,
 } from '../../../core/utils/contract-export';
+import { ContractFilterSummaryComponent } from '../../../shared/components/contract-filter-summary/contract-filter-summary';
 import { ContractListFiltersComponent } from '../../../shared/components/contract-list-filters/contract-list-filters';
 import { ContractExportModalComponent } from '../../../shared/components/contract-export-modal/contract-export-modal';
 import { ContractBulkUpdateModalComponent } from '../../../shared/components/contract-bulk-update-modal/contract-bulk-update-modal';
 
 @Component({
   selector: 'app-yes-energy-contracts',
-  providers: [ContractTableStateService],
+  providers: [ContractTableStateService, ContractFilterStateService],
   imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,
-    ContractListFiltersComponent,
+    ContractListFiltersComponent, ContractFilterSummaryComponent,
     ContractExportModalComponent,
     ContractBulkUpdateModalComponent,
   ],
@@ -75,11 +67,9 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
   bulkUpdateNeedsRefresh = false;
 
 
-  filters: EnergyContractFilters = createEnergyContractFilters();
-  appliedFilters: EnergyContractFilters = cloneContractFilters(this.filters);
-
-  filterFields: ContractFilterFieldDefinition[] = [];
-
+  get appliedFilters(): { status: string[] } { return { status: this.catalogueStatuses }; }
+  protected override revealFilterEditor(): void { this.showFilters = true; }
+  protected override get filterEditorOpen(): boolean { return this.showFilters; }
 
   showFilters = false;
 
@@ -93,7 +83,6 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
   readonly formatListDate = formatContractListDate;
 
   ngOnInit(): void {
-    this.refreshFilterFields();
     this.initializeTable();
     this.loadContracts();
 
@@ -109,6 +98,7 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
   }
 
   protected override loadKanbanContracts(showLoading = true): void {
+    if (!this.prepareKanbanFilters()) return;
     const currentUser = this.auth.getCurrentUser() as { id?: string; _id?: string } | null;
     const userId = currentUser?.id ?? currentUser?._id;
 
@@ -130,12 +120,12 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
     this.yesEnergyContractService
       .getYesEnergyContracts(userId, {
         offset: 5,
-        estado: this.appliedFilters.status,
         filters: this.buildApiFilters(),
       })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          if (showLoading && requestId === this.loadRequestId) {
+          if (requestId === this.loadRequestId) {
             this.isLoadingKanban = false;
           }
         }),
@@ -153,6 +143,8 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
             return;
           }
 
+          if (this.handleCatalogueFilterError(error)) return;
+
           this.resetLoadedContracts();
           this.errorMessage =
             error?.error?.message || 'Não foi possível carregar os contratos Yes Energy.';
@@ -166,7 +158,7 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
     const column = this.paginationByStatus[status];
     const requestId = this.loadRequestId;
 
-    if (!userId || !column?.hasMore || !column.nextOffset || column.isLoading) {
+    if (this.kanbanSyncPending || !this.contractFiltersUsable || this.viewMode !== 'kanban' || !this.visibleStatuses.includes(status) || !userId || !column?.hasMore || !column.nextOffset || column.isLoading) {
       return;
     }
 
@@ -182,6 +174,7 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
         filters: this.buildApiFilters(),
       })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           if (requestId !== this.loadRequestId) {
             return;
@@ -235,6 +228,8 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
             return;
           }
 
+          if (this.handleCatalogueFilterError(error)) return;
+
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },
       });
@@ -270,25 +265,12 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
     return classes[status];
   }
 
-  applyFilters(): void {
-    this.appliedFilters = cloneContractFilters(this.filters);
-    this.exportSelection.clear();
-    this.loadContracts();
-  }
-
-  clearFilters(): void {
-    this.filters = createEnergyContractFilters();
-    this.appliedFilters = cloneContractFilters(this.filters);
-    this.exportSelection.clear();
-    this.loadContracts();
-  }
-
   hasActiveFilters(): boolean {
     return this.activeFilterCount > 0;
   }
 
   get activeFilterCount(): number {
-    return countActiveContractFilters(this.appliedFilters);
+    return this.catalogueFilterCount;
   }
 
   get hasMoreInAnyState(): boolean {
@@ -299,6 +281,7 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
 
   toggleFilters(): void {
     this.showFilters = !this.showFilters;
+    if (this.showFilters) this.loadFilterEntityOptions();
   }
 
   hasMoreForStatus(status: YesEnergyContractStatus): boolean {
@@ -322,12 +305,18 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
   }
 
   openBulkUpdateModal(): void {
-    if (!this.canBulkUpdateContracts || this.viewMode !== 'table') {
+    if (!this.contractFiltersUsable || !this.canBulkUpdateContracts || this.viewMode !== 'table') {
       return;
     }
 
     this.bulkUpdateNeedsRefresh = false;
     this.bulkUpdateModalOpen = true;
+  }
+
+  protected override closeInvalidFilterActions(): void {
+    super.closeInvalidFilterActions();
+    this.bulkUpdateModalOpen = false;
+    this.bulkUpdateNeedsRefresh = false;
   }
 
   markBulkUpdateCompleted(): void {
@@ -348,11 +337,11 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
   }
 
   getExportFilters(): ContractApiFilters {
-    return buildContractExportFilters(this.buildApiFilters(), this.appliedFilters.status);
+    return this.catalogueApiFilters;
   }
 
   protected override buildApiFilters(): ContractApiFilters {
-    return buildContractApiFiltersFromDefinitions(this.appliedFilters, this.filterFields);
+    return this.catalogueApiFilters;
   }
 
   private replaceWithResponse(response: ContractKanbanResponse<YesEnergyContractList>): void {
@@ -391,19 +380,6 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
     this.filteredContracts = this.contracts;
   }
 
-  private refreshFilterFields(): void {
-    const context = {
-      segments: [],
-      products: [],
-      users: [],
-    };
-
-    this.filterFields = buildEnergyContractFilterFields(context, {
-      includeCitizenCard: true,
-      includeSva: true,
-    });
-  }
-
   private handleSocketContract(
     event: ContractListSocketPayload,
     isCreated: boolean,
@@ -415,10 +391,11 @@ export class YesEnergyContracts extends ContractTableHost<YesEnergyContractList>
     }
 
     if (this.handleLegacyTableSocket(event)) return;
+    if (!this.contractFiltersUsable) return;
 
 
     if (this.hasActiveFilters()) {
-      this.loadKanbanContracts(false);
+      this.scheduleKanbanSync();
       return;
     }
 
