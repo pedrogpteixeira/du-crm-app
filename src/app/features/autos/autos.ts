@@ -1,3 +1,4 @@
+import { AutoFilterEditor, AutoFilterField, resetAutoFilterFields } from './auto-filter-editor/auto-filter-editor';
 import { LoadingSkeleton } from '../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
@@ -11,7 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, finalize, takeUntil } from 'rxjs';
+import { Subject, finalize, take, takeUntil } from 'rxjs';
 
 import { ToastService } from '../../core/services/toast';
 
@@ -115,6 +116,8 @@ interface AutoDatePreset {
     FormsModule,
     RouterLink,
     AutoItemsTable,
+    AutoFilterEditor,
+    AutoFilterField,
     AutoItemsFilters,
     AutoGenerationFilters,
     AutoChargebackSummary,
@@ -143,6 +146,8 @@ export class Autos implements OnInit {
     this.autoProfilesError = '';
     this.isLoadingAutoProfiles = true;
     this.teamCommissionService.getProfiles().pipe(
+      // A resposta dos perfis é suficiente; não esperar pela conclusão de um stream de autenticação.
+      take(1),
       takeUntilDestroyed(this.destroyRef),
       finalize(() => { this.isLoadingAutoProfiles = false; this.cdr.markForCheck(); }),
     ).subscribe({
@@ -223,7 +228,16 @@ export class Autos implements OnInit {
   showCreateConfirm = false;
   autoPendingDeletion: Auto | null = null;
 
+  readonly emptyListFilters = this.createEmptyFilters();
   filters: AutoFilters = this.createEmptyFilters();
+  listDraftFilters: AutoFilters = this.createEmptyFilters();
+  readonly statusFilterOptions = [{ value: 'draft', label: 'Rascunho' }, { value: 'finalized', label: 'Finalizado' }];
+  readonly typeFilterOptions = [{ value: 'manual', label: 'Manual' }, { value: 'automatic', label: 'Automático' }];
+  readonly periodicityFilterOptions = [{ value: 'weekly', label: 'Semanal' }, { value: 'monthly', label: 'Mensal' }];
+  get providerFilterOptions() { return this.providerOptions.map(option => ({ value: option.id, label: option.label })); }
+  get listFilterCount(): number {
+    return [this.filters.provider, this.filters.status, this.filters.type, this.filters.periodicity, this.filters.periodStart || this.filters.periodEnd].filter(Boolean).length;
+  }
 
   generateForm: GenerateAutoForm = {
     provider: 'repsol',
@@ -358,7 +372,25 @@ export class Autos implements OnInit {
   }
 
   toggleFilters(): void {
+    this.listDraftFilters = { ...this.filters };
     this.showFilters = !this.showFilters;
+  }
+
+  cancelListFilters(): void {
+    this.listDraftFilters = { ...this.filters };
+    this.showFilters = false;
+  }
+
+  clearListDraftFilters(): void { this.listDraftFilters = this.createEmptyFilters(); }
+
+  removeListDraftFilters(keys: readonly string[]): void {
+    this.listDraftFilters = resetAutoFilterFields(this.listDraftFilters, this.emptyListFilters, keys);
+  }
+
+  applyListDraftFilters(): void {
+    this.filters = { ...this.listDraftFilters };
+    this.applyFilters();
+    this.showFilters = false;
   }
 
   clearFilters(): void {

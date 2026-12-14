@@ -245,12 +245,6 @@
 
           <input type="text" [value]="contractForm.nomeRegistoCE" readonly />
         </label>
-
-        <label>
-          ID Registo
-
-          <input type="text" [(ngModel)]="contractForm.idRegisto" [maxlength]="idRegistoMaxLength" [pattern]="idRegistoPattern" autocomplete="off" />
-        </label>
       </div>
     </article>
 
@@ -269,7 +263,7 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--three">
+        <div class="status-sale-row status-sale-row--two">
           <label>
             Agendamento
 
@@ -286,6 +280,12 @@
             Data de Registo
 
             <input type="date" [(ngModel)]="contractForm.dataRegisto" />
+          </label>
+
+          <label>
+            ID Registo
+
+            <input type="text" [(ngModel)]="contractForm.idRegisto" [maxlength]="idRegistoMaxLength" [pattern]="idRegistoPattern" autocomplete="off" />
           </label>
         </div>
 

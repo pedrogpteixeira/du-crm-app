@@ -6,6 +6,78 @@
 .page-header p { margin: 6px 0 0; color: #64748b; font-size: 14px; }
 .header-actions, .row-actions, .modal-footer, .pagination { display: flex; align-items: center; gap: 10px; }
 
+/* Match the compact contract-list actions without restyling modal buttons. */
+.page-header { align-items: center; }
+.header-actions { gap: 8px; flex-shrink: 0; }
+.create-btn, .filters-toggle-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+
+  .material-symbols-rounded { font-size: 17px; line-height: 1; }
+  &:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+}
+.header-actions > :is(.create-btn, .filters-toggle-button) {
+  flex: 0 0 152px;
+  width: 152px;
+  height: 36px;
+}
+.create-btn {
+  background: #2f4050;
+  color: #fff;
+  &:hover:not(:disabled) { background: #243646; }
+}
+.filters-toggle-button {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  &:hover:not(:disabled) { background: var(--app-surface-muted); border-color: var(--app-text-subtle); }
+}
+/* Keep the active state visible over the global dark-theme neutral rules. */
+.header-actions > .filters-toggle-button.is-active {
+  border-color: var(--app-accent) !important;
+  background: var(--app-accent-soft) !important;
+  color: var(--app-accent-strong) !important;
+}
+.filter-count {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #008db1;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+}
+@media (max-width: 720px) {
+  .header-actions { flex-direction: column; align-items: stretch; }
+  .header-actions > :is(.create-btn, .filters-toggle-button) {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .create-btn, .filters-toggle-button { transition: none; }
+}
+
 button, select, input { font: inherit; }
 .primary-button, .secondary-button, .danger-button, .clear-button, .icon-button {
   border: 0; border-radius: 11px; cursor: pointer; transition: 0.16s ease;
@@ -412,9 +484,8 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 }
 
 @media (max-width: 720px) {
-  .page-header { flex-direction: column; }
+  .page-header { flex-direction: column; align-items: stretch; }
   .header-actions { width: 100%; }
-  .header-actions > button { flex: 1; }
   .filters-card, .generate-form, .preview-summary, .preview-movement-summary { grid-template-columns: 1fr; }
   .modal-backdrop { padding: 10px; }
   .modal { max-height: 94vh; }
@@ -523,3 +594,7 @@ app-auto-generation-filters { display: block; margin-top: 12px; }
 .generation-filter-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .generation-filter-chips span { padding: 4px 7px; border: 1px solid var(--app-border); border-radius: 999px; background: var(--app-surface); color: var(--app-text-muted); font-size: 8px; font-weight: 800; }
 .preview-filter-loading { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-bottom: 1px solid var(--app-border); background: var(--app-accent-soft); color: var(--app-accent-strong); font-size: 9px; font-weight: 800; }
+
+.list-filter-field { display: flex; flex-direction: column; min-width: 0; gap: 5px; color: var(--app-text-muted); font-size: 11px; }
+.list-filter-field input, .list-filter-field select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; border: 1px solid var(--app-border); border-radius: 8px; padding: 6px 9px; background: var(--app-surface); color: var(--app-text); font: inherit; }
+.list-filter-range { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 6px; }

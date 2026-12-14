@@ -85,3 +85,10 @@
 @media (max-width: 700px) {
   .multi-select-panel { position: static; margin-top: 5px; max-height: 190px; box-shadow: none; }
 }
+
+// Option menus stay inside the selected card, including within scrolling modals.
+.multi-select-panel { position: static; margin-top: 5px; max-height: 200px; box-shadow: none; }
+.multi-select-panel .option-search { width: 100%; min-height: 32px; margin-bottom: 4px; }
+.filter-range > div { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+.filter-field, .filter-range { min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .multi-select > summary::after { transition: none; } }

@@ -1,88 +1,28 @@
-<div class="filters-shell">
-  <div class="filters-toolbar">
-    <button
-      type="button"
-      class="filter-toggle"
-      [class.is-active]="activeFilterCount > 0"
-      [disabled]="disabled"
-      (click)="togglePanel()"
-    >
-      <span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>
-      {{ label }}
-      <span class="filter-count" *ngIf="activeFilterCount">{{ activeFilterCount }}</span>
-    </button>
+<app-auto-filter-editor
+  [label]="label" subtitle="Os filtros são aplicados ao conjunto completo pelo backend, independentemente da paginação." [context]="provider"
+  [applied]="appliedFilters" [draft]="draftFilters" [empty]="emptyFilters"
+  [open]="showPanel" [disabled]="disabled"
+  (openRequested)="togglePanel()" (cancelRequested)="closePanel()"
+  (applyRequested)="apply()" (clearRequested)="clearDraft()" (removeRequested)="removeDraft($event)">
+  <ng-template autoFilterField="search" fieldLabel="Pesquisa" fieldGroup="Identificação" [quick]="true">
+      <label class="filter-field">
 
-    <div class="active-filter-chips" *ngIf="activeFilterCount">
-      <button *ngIf="appliedFilters.search" type="button" (click)="removeFilter('search')">
-        Pesquisa: {{ appliedFilters.search }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.states.length" type="button" (click)="removeFilter('states')">
-        Estado: {{ appliedFilters.states.length }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.registrationNames.length" type="button" (click)="removeFilter('registrationNames')">
-        Registo: {{ appliedFilters.registrationNames.length }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.campaigns.length" type="button" (click)="removeFilter('campaigns')">
-        Campanha: {{ appliedFilters.campaigns.length }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.tipoSegmentos.length" type="button" (click)="removeFilter('tipoSegmentos')">
-        Segmento: {{ appliedFilters.tipoSegmentos.length }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.productTypes.length" type="button" (click)="removeFilter('productTypes')">
-        Produto: {{ appliedFilters.productTypes.length }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.movementTypes.length" type="button" (click)="removeFilter('movementTypes')">
-        Movimento: {{ appliedFilters.movementTypes.length }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.calculationStatuses.length" type="button" (click)="removeFilter('calculationStatuses')">
-        Cálculo: {{ appliedFilters.calculationStatuses.length }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.directDebit !== 'all'" type="button" (click)="removeFilter('directDebit')">
-        DD: {{ appliedFilters.directDebit === 'yes' ? 'Sim' : 'Não' }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.electronicInvoice !== 'all'" type="button" (click)="removeFilter('electronicInvoice')">
-        FE: {{ appliedFilters.electronicInvoice === 'yes' ? 'Sim' : 'Não' }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.sva !== 'all'" type="button" (click)="removeFilter('sva')">
-        SVA: {{ appliedFilters.sva === 'yes' ? 'Sim' : 'Não' }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.refundOutsideChargeback !== 'all'" type="button" (click)="removeFilter('refundOutsideChargeback')">
-        Fora do chargeback: {{ appliedFilters.refundOutsideChargeback === 'yes' ? 'Sim' : 'Não' }} <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.commissionMin !== null || appliedFilters.commissionMax !== null" type="button" (click)="removeFilters(['commissionMin', 'commissionMax'])">
-        Comissão <span aria-hidden="true">×</span>
-      </button>
-      <button *ngIf="appliedFilters.signatureDateFrom || appliedFilters.signatureDateTo" type="button" (click)="removeFilters(['signatureDateFrom', 'signatureDateTo'])">
-        Assinatura <span aria-hidden="true">×</span>
-      </button>
-    </div>
-  </div>
-
-  <section class="filters-panel" *ngIf="showPanel">
-    <div class="scope-warning server-side">
-      <span class="material-symbols-rounded" aria-hidden="true">cloud_done</span>
-      <div>
-        <strong>Filtros aplicados ao conjunto completo.</strong>
-        <span>A paginação e os filtros são processados pelo backend; não é necessário carregar todas as linhas.</span>
-      </div>
-    </div>
-
-    <div class="filter-grid">
-      <label class="filter-field span-2">
-        <span>Pesquisa</span>
-        <input
+        <input aria-label="Pesquisa"
           type="search"
           [(ngModel)]="draftFilters.search"
           [placeholder]="provider === 'meo-energias' ? 'Cliente, contrato, CPE, campanha, estado...' : 'Cliente, contrato, CPE, CUI, campanha, estado...'"
         />
       </label>
+  </ng-template>
 
-      <div class="filter-field" *ngIf="hasState">
-        <span>Estado</span>
+  <ng-template autoFilterField="states" fieldLabel="Estado" fieldGroup="Dados do contrato" [available]="hasState" [quick]="true" [fieldOptions]="stateOptions">
+      <div class="filter-field">
+
         <details class="multi-select">
-          <summary>{{ getMultiSelectLabel('states') }}</summary>
+          <summary aria-label="Estado">{{ getMultiSelectLabel('states') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of stateOptions; trackBy: trackOption">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['states']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Estado" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(stateOptions, optionSearch['states']); trackBy: trackOption">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('states', option.value)"
@@ -94,13 +34,16 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
-      <div class="filter-field" *ngIf="hasRegistrationName">
-        <span>Nome Registo</span>
+  <ng-template autoFilterField="registrationNames" fieldLabel="Nome Registo" fieldGroup="Dados do contrato" [available]="hasRegistrationName" [quick]="true" [fieldOptions]="registrationNameOptions">
+      <div class="filter-field">
+
         <details class="multi-select">
-          <summary>{{ getMultiSelectLabel('registrationNames') }}</summary>
+          <summary aria-label="Nome Registo">{{ getMultiSelectLabel('registrationNames') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of registrationNameOptions; trackBy: trackOption">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['registrationNames']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Nome Registo" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(registrationNameOptions, optionSearch['registrationNames']); trackBy: trackOption">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('registrationNames', option.value)"
@@ -112,13 +55,16 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
-      <div class="filter-field" *ngIf="hasCampaign">
-        <span>Campanha</span>
+  <ng-template autoFilterField="campaigns" fieldLabel="Campanha" fieldGroup="Dados do contrato" [available]="hasCampaign" [quick]="true" [fieldOptions]="campaignOptions">
+      <div class="filter-field">
+
         <details class="multi-select">
-          <summary>{{ getMultiSelectLabel('campaigns') }}</summary>
+          <summary aria-label="Campanha">{{ getMultiSelectLabel('campaigns') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of campaignOptions; trackBy: trackOption">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['campaigns']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Campanha" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(campaignOptions, optionSearch['campaigns']); trackBy: trackOption">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('campaigns', option.value)"
@@ -130,13 +76,16 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
-      <div class="filter-field" *ngIf="hasSegment">
-        <span>Tipo Segmento</span>
+  <ng-template autoFilterField="tipoSegmentos" fieldLabel="Tipo Segmento" fieldGroup="Dados do produto" [available]="hasSegment" [fieldOptions]="segmentOptions">
+      <div class="filter-field">
+
         <details class="multi-select">
-          <summary>{{ getMultiSelectLabel('tipoSegmentos') }}</summary>
+          <summary aria-label="Tipo Segmento">{{ getMultiSelectLabel('tipoSegmentos') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of segmentOptions; trackBy: trackOption">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['tipoSegmentos']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Tipo Segmento" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(segmentOptions, optionSearch['tipoSegmentos']); trackBy: trackOption">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('tipoSegmentos', option.value)"
@@ -148,13 +97,16 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
-      <div class="filter-field" *ngIf="hasProductType">
-        <span>Tipo de Produto</span>
+  <ng-template autoFilterField="productTypes" fieldLabel="Tipo de Produto" fieldGroup="Dados do produto" [available]="hasProductType" [fieldOptions]="productTypeOptions">
+      <div class="filter-field">
+
         <details class="multi-select">
-          <summary>{{ getMultiSelectLabel('productTypes') }}</summary>
+          <summary aria-label="Tipo de Produto">{{ getMultiSelectLabel('productTypes') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of productTypeOptions; trackBy: trackOption">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['productTypes']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Tipo de Produto" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(productTypeOptions, optionSearch['productTypes']); trackBy: trackOption">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('productTypes', option.value)"
@@ -166,13 +118,16 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
+  <ng-template autoFilterField="movementTypes" fieldLabel="Tipo de movimento" fieldGroup="Movimentos e cálculo" [quick]="true" [fieldOptions]="movementOptions">
       <div class="filter-field">
-        <span>Tipo de movimento</span>
+
         <details class="multi-select">
           <summary>{{ getMultiSelectLabel('movementTypes') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of movementOptions">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['movementTypes']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Tipo de movimento" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(movementOptions, optionSearch['movementTypes'])">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('movementTypes', option.value)"
@@ -184,13 +139,16 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
-      <div class="filter-field" *ngIf="hasCalculationStatus">
-        <span>Estado do cálculo</span>
+  <ng-template autoFilterField="calculationStatuses" fieldLabel="Estado do cálculo" fieldGroup="Movimentos e cálculo" [available]="hasCalculationStatus" [quick]="true" [fieldOptions]="calculationStatusOptions">
+      <div class="filter-field">
+
         <details class="multi-select">
-          <summary>{{ getMultiSelectLabel('calculationStatuses') }}</summary>
+          <summary aria-label="Estado do cálculo">{{ getMultiSelectLabel('calculationStatuses') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of calculationStatusOptions; trackBy: trackOption">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['calculationStatuses']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Estado do cálculo" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(calculationStatusOptions, optionSearch['calculationStatuses']); trackBy: trackOption">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('calculationStatuses', option.value)"
@@ -202,13 +160,16 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
-      <div class="filter-field" *ngIf="hasPower">
-        <span>Potência</span>
+  <ng-template autoFilterField="powerValues" fieldLabel="Potência" fieldGroup="Dados do produto" [available]="hasPower" [fieldOptions]="powerOptions" valueSuffix=" kVA">
+      <div class="filter-field">
+
         <details class="multi-select">
-          <summary>{{ getMultiSelectLabel('powerValues') }}</summary>
+          <summary aria-label="Potência">{{ getMultiSelectLabel('powerValues') }}</summary>
           <div class="multi-select-panel">
-            <label class="multi-select-option" *ngFor="let option of powerOptions; trackBy: trackOption">
+            <input class="option-search" type="search" [(ngModel)]="optionSearch['powerValues']" placeholder="Pesquisar opções..." aria-label="Pesquisar opções de Potência" />
+            <label class="multi-select-option" *ngFor="let option of filteredOptions(powerOptions, optionSearch['powerValues']); trackBy: trackOption">
               <input
                 type="checkbox"
                 [checked]="isMultiValueSelected('powerValues', option.value)"
@@ -220,98 +181,112 @@
           </div>
         </details>
       </div>
+  </ng-template>
 
-      <label class="filter-field compact" *ngIf="hasSva">
-        <span>SVA</span>
-        <select [(ngModel)]="draftFilters.sva">
+  <ng-template autoFilterField="sva" fieldLabel="SVA" fieldGroup="Condições adicionais" [available]="hasSva">
+      <label class="filter-field compact">
+
+        <select aria-label="SVA" [(ngModel)]="draftFilters.sva">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>
         </select>
       </label>
+  </ng-template>
 
-      <label class="filter-field compact" *ngIf="provider !== 'vodafone'">
-        <span>Reembolso fora do chargeback</span>
-        <select [(ngModel)]="draftFilters.refundOutsideChargeback">
+  <ng-template autoFilterField="refundOutsideChargeback" fieldLabel="Reembolso fora do chargeback" fieldGroup="Movimentos e cálculo" [available]="provider !== 'vodafone'">
+      <label class="filter-field compact">
+
+        <select aria-label="Reembolso fora do chargeback" [(ngModel)]="draftFilters.refundOutsideChargeback">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>
         </select>
       </label>
+  </ng-template>
 
-      <label class="filter-field compact" *ngIf="hasDirectDebit">
-        <span>Débito Direto</span>
-        <select [(ngModel)]="draftFilters.directDebit">
+  <ng-template autoFilterField="directDebit" fieldLabel="Débito Direto" fieldGroup="Condições adicionais" [available]="hasDirectDebit">
+      <label class="filter-field compact">
+
+        <select aria-label="Débito Direto" [(ngModel)]="draftFilters.directDebit">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>
         </select>
       </label>
+  </ng-template>
 
-      <label class="filter-field compact" *ngIf="hasElectronicInvoice">
-        <span>Fatura Eletrónica</span>
-        <select [(ngModel)]="draftFilters.electronicInvoice">
+  <ng-template autoFilterField="electronicInvoice" fieldLabel="Fatura Eletrónica" fieldGroup="Condições adicionais" [available]="hasElectronicInvoice">
+      <label class="filter-field compact">
+
+        <select aria-label="Fatura Eletrónica" [(ngModel)]="draftFilters.electronicInvoice">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>
         </select>
       </label>
+  </ng-template>
 
-      <label class="filter-field compact" *ngIf="hasPel">
-        <span>PEL</span>
-        <select [(ngModel)]="draftFilters.pel">
+  <ng-template autoFilterField="pel" fieldLabel="PEL" fieldGroup="Condições adicionais" [available]="hasPel">
+      <label class="filter-field compact">
+
+        <select aria-label="PEL" [(ngModel)]="draftFilters.pel">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>
         </select>
       </label>
+  </ng-template>
 
-      <label class="filter-field compact" *ngIf="hasPelPlus">
-        <span>PEL Plus</span>
-        <select [(ngModel)]="draftFilters.pelPlus">
+  <ng-template autoFilterField="pelPlus" fieldLabel="PEL Plus" fieldGroup="Condições adicionais" [available]="hasPelPlus">
+      <label class="filter-field compact">
+
+        <select aria-label="PEL Plus" [(ngModel)]="draftFilters.pelPlus">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>
         </select>
       </label>
+  </ng-template>
 
-      <label class="filter-field compact" *ngIf="hasMgi">
-        <span>MGI</span>
-        <select [(ngModel)]="draftFilters.mgi">
+  <ng-template autoFilterField="mgi" fieldLabel="MGI" fieldGroup="Condições adicionais" [available]="hasMgi">
+      <label class="filter-field compact">
+
+        <select aria-label="MGI" [(ngModel)]="draftFilters.mgi">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>
         </select>
       </label>
+  </ng-template>
 
+  <ng-template autoFilterField="commissionMin" fieldLabel="Comissão" fieldGroup="Movimentos e cálculo" [fieldKeys]="['commissionMin', 'commissionMax']" valueSuffix=" €">
       <div class="filter-range">
-        <span>Comissão</span>
+
         <div>
-          <input type="number" step="0.01" [(ngModel)]="draftFilters.commissionMin" placeholder="Mínimo €" />
-          <input type="number" step="0.01" [(ngModel)]="draftFilters.commissionMax" placeholder="Máximo €" />
+          <input type="number" step="0.01" [(ngModel)]="draftFilters.commissionMin" placeholder="Mínimo €" aria-label="Comissão mínima" />
+          <input type="number" step="0.01" [(ngModel)]="draftFilters.commissionMax" placeholder="Máximo €" aria-label="Comissão máxima" />
         </div>
       </div>
+  </ng-template>
 
-      <div class="filter-range" *ngIf="hasPreviousSettled">
-        <span>Liquidação anterior</span>
+  <ng-template autoFilterField="previousSettledMin" fieldLabel="Liquidação anterior" fieldGroup="Movimentos e cálculo" [fieldKeys]="['previousSettledMin', 'previousSettledMax']" [available]="hasPreviousSettled" valueSuffix=" €">
+      <div class="filter-range">
+
         <div>
-          <input type="number" step="0.01" [(ngModel)]="draftFilters.previousSettledMin" placeholder="Mínimo €" />
-          <input type="number" step="0.01" [(ngModel)]="draftFilters.previousSettledMax" placeholder="Máximo €" />
+          <input type="number" step="0.01" [(ngModel)]="draftFilters.previousSettledMin" placeholder="Mínimo €" aria-label="Liquidação anterior mínima" />
+          <input type="number" step="0.01" [(ngModel)]="draftFilters.previousSettledMax" placeholder="Máximo €" aria-label="Liquidação anterior máxima" />
         </div>
       </div>
+  </ng-template>
 
-      <div class="filter-range" *ngIf="hasSignatureDate">
-        <span>Data de assinatura</span>
+  <ng-template autoFilterField="signatureDateFrom" fieldLabel="Data de assinatura" fieldGroup="Datas" [fieldKeys]="['signatureDateFrom', 'signatureDateTo']" [available]="hasSignatureDate">
+      <div class="filter-range">
+
         <div>
           <input type="date" [(ngModel)]="draftFilters.signatureDateFrom" aria-label="Assinatura desde" />
           <input type="date" [(ngModel)]="draftFilters.signatureDateTo" aria-label="Assinatura até" />
         </div>
       </div>
-    </div>
-
-    <div class="filters-actions">
-      <button type="button" class="clear-button" [disabled]="disabled" (click)="clear()">Limpar</button>
-      <button type="button" class="apply-button" [disabled]="disabled" (click)="apply()">Aplicar</button>
-    </div>
-  </section>
-</div>
+  </ng-template>
+</app-auto-filter-editor>

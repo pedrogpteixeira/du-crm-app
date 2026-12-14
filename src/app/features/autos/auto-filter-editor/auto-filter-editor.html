@@ -1,0 +1,56 @@
+<ng-content select="ng-template"></ng-content>
+<div class="editor-shell" [class.has-toggle]="showToggle">
+  <div class="editor-toolbar" *ngIf="showToggle || activeFields.length">
+    <button *ngIf="showToggle" type="button" class="filter-button" [class.active]="open || activeFields.length" [disabled]="disabled" [attr.aria-expanded]="open" data-filter-toggle (click)="togglePanel()">
+      <span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>{{ label }}
+      <span class="count" *ngIf="activeFields.length">{{ activeFields.length }}</span>
+      <span class="material-symbols-rounded" aria-hidden="true">{{ open ? 'expand_less' : 'expand_more' }}</span>
+    </button>
+    <div class="chips" *ngIf="activeFields.length" aria-label="Filtros aplicados">
+      <button *ngFor="let field of activeFields | slice:0:3; trackBy: trackField" type="button" class="chip" [disabled]="disabled" [title]="field.fieldLabel + ': ' + summary(field)" (click)="edit(field)">
+        <span>{{ field.fieldLabel }}: {{ summary(field) }}</span><span class="material-symbols-rounded" aria-hidden="true">edit</span>
+      </button>
+      <button *ngIf="activeFields.length > 3" type="button" class="chip" [disabled]="disabled" (click)="edit()">+{{ activeFields.length - 3 }} filtros</button>
+    </div>
+  </div>
+  <section class="editor-panel" *ngIf="open" (keydown.escape)="onEscape($event)" aria-label="Editar filtros">
+    <header class="editor-heading">
+      <div><strong><span class="material-symbols-rounded" aria-hidden="true">tune</span>{{ label }}</strong><p>{{ subtitle }}</p></div>
+      <button type="button" class="icon-action" aria-label="Fechar filtros" [disabled]="disabled" (click)="cancel()"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
+    </header>
+    <div class="editor-body">
+      <fieldset [disabled]="disabled">
+        <div class="quick" *ngIf="quickFields.length">
+          <strong>Filtros rápidos</strong>
+          <div class="quick-actions">
+            <button type="button" *ngFor="let field of quickFields; trackBy: trackField" class="quick-button" [disabled]="selected(field)" (click)="add(field)"><span class="material-symbols-rounded" aria-hidden="true">{{ selected(field) ? 'check' : 'add' }}</span>{{ field.fieldLabel }}</button>
+          </div>
+        </div>
+        <div class="section-heading"><strong>Filtros selecionados <span class="muted">{{ selectedFields.length }}</span></strong><button class="text-action" type="button" [disabled]="!selectedFields.length" (click)="clear()">Limpar tudo</button></div>
+        <div class="empty" *ngIf="!selectedFields.length"><span class="material-symbols-rounded" aria-hidden="true">filter_list</span><div><strong>Nenhum filtro selecionado</strong><p>Seleciona um filtro rápido ou adiciona um campo.</p></div></div>
+        <div class="selected-grid">
+          <article class="field-card" *ngFor="let field of selectedFields; trackBy: trackField" [attr.data-auto-field]="field.autoFilterField">
+            <div class="field-heading"><strong>{{ field.fieldLabel }}</strong><button class="icon-action" type="button" [attr.aria-label]="'Remover filtro ' + field.fieldLabel" (click)="remove(field)"><span class="material-symbols-rounded" aria-hidden="true">close</span></button></div>
+            <ng-container *ngTemplateOutlet="field.template"></ng-container>
+          </article>
+        </div>
+        <button type="button" class="add-button" data-add-filter [disabled]="!availableFields.length && !pickerOpen" [attr.aria-expanded]="pickerOpen" (click)="togglePicker()"><span class="material-symbols-rounded" aria-hidden="true">{{ pickerOpen ? 'remove' : 'add' }}</span>{{ pickerOpen ? 'Fechar seleção' : 'Adicionar filtro' }}</button>
+        <div class="picker" *ngIf="pickerOpen">
+          <input type="search" data-filter-search [(ngModel)]="search" placeholder="Pesquisar campo de filtro..." aria-label="Pesquisar campo de filtro" />
+          <div class="groups">
+            <div class="group" *ngFor="let group of groups; trackBy: trackGroup">
+              <button type="button" class="group-trigger" [attr.aria-expanded]="groupOpen(group.name)" (click)="toggleGroup(group.name)"><span class="material-symbols-rounded" aria-hidden="true">{{ groupOpen(group.name) ? 'expand_more' : 'chevron_right' }}</span><strong>{{ group.name }}</strong><span class="muted">{{ group.fields.length }}</span></button>
+              <div class="group-fields" *ngIf="groupOpen(group.name)"><button type="button" *ngFor="let field of group.fields; trackBy: trackField" (click)="add(field)">{{ field.fieldLabel }}<span class="material-symbols-rounded" aria-hidden="true">add</span></button></div>
+            </div>
+            <p *ngIf="!groups.length" class="muted">Nenhum campo disponível encontrado.</p>
+          </div>
+        </div>
+      </fieldset>
+    </div>
+    <footer class="editor-actions">
+      <span class="muted" role="status">{{ dirty ? 'Alterações por aplicar' : activeFields.length + (activeFields.length === 1 ? ' filtro aplicado' : ' filtros aplicados') }}</span>
+      <button type="button" class="cancel-button" [disabled]="disabled" (click)="cancel()">Cancelar</button>
+      <button type="button" class="apply-button" [disabled]="disabled" (click)="applyRequested.emit()">Aplicar filtros</button>
+    </footer>
+  </section>
+</div>

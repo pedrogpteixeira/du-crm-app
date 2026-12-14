@@ -1,3 +1,4 @@
+import { AutoFilterEditor, AutoFilterField, resetAutoFilterFields, normalizeFilterSearch } from '../auto-filter-editor/auto-filter-editor';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -42,7 +43,7 @@ type MultiSelectFilterKey =
 
 @Component({
   selector: 'app-auto-items-filters',
-  imports: [CommonModule, FormsModule],
+  imports: [AutoFilterEditor, AutoFilterField, CommonModule, FormsModule],
   templateUrl: './auto-items-filters.html',
   styleUrl: './auto-items-filters.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,6 +57,8 @@ export class AutoItemsFilters implements OnChanges {
 
   @Output() filtersApplied = new EventEmitter<AutoItemFilters>();
 
+  readonly emptyFilters = createEmptyAutoItemFilters();
+  optionSearch: Record<string, string> = {};
   showPanel = false;
   draftFilters = createEmptyAutoItemFilters();
 
@@ -97,6 +100,7 @@ export class AutoItemsFilters implements OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['provider'] || changes['appliedFilters']) this.optionSearch = {};
     if (changes['appliedFilters']) {
       this.draftFilters = cloneAutoItemFilters(this.appliedFilters);
     if (this.provider === 'meo-energias') this.draftFilters.productTypes = this.draftFilters.productTypes.filter(product => product === 'Luz');
@@ -116,6 +120,7 @@ export class AutoItemsFilters implements OnChanges {
       return;
     }
 
+    this.optionSearch = {};
     this.showPanel = !this.showPanel;
     if (this.showPanel) {
       this.draftFilters = cloneAutoItemFilters(this.appliedFilters);
@@ -124,6 +129,7 @@ export class AutoItemsFilters implements OnChanges {
   }
 
   closePanel(): void {
+    this.optionSearch = {};
     this.showPanel = false;
     this.draftFilters = cloneAutoItemFilters(this.appliedFilters);
     if (this.provider === 'meo-energias') this.draftFilters.productTypes = this.draftFilters.productTypes.filter(product => product === 'Luz');
@@ -138,6 +144,23 @@ export class AutoItemsFilters implements OnChanges {
     this.draftFilters = cloneAutoItemFilters(normalized);
     this.filtersApplied.emit(normalized);
     this.showPanel = false;
+  }
+
+  clearDraft(): void {
+    if (this.disabled) return;
+    this.draftFilters = createEmptyAutoItemFilters();
+    this.optionSearch = {};
+  }
+
+  removeDraft(keys: readonly string[]): void {
+    if (this.disabled) return;
+    this.draftFilters = resetAutoFilterFields(this.draftFilters, this.emptyFilters, keys);
+    for (const key of keys) delete this.optionSearch[key];
+  }
+
+  filteredOptions<T extends FilterOption>(options: readonly T[], search = ''): readonly T[] {
+    const term = normalizeFilterSearch(search);
+    return term ? options.filter(option => normalizeFilterSearch(option.label + ' ' + option.value).includes(term)) : options;
   }
 
   clear(): void {

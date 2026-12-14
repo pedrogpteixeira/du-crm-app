@@ -1,3 +1,4 @@
+import { AutoFilterEditor, AutoFilterField, resetAutoFilterFields, normalizeFilterSearch } from '../auto-filter-editor/auto-filter-editor';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
@@ -145,7 +146,7 @@ const KNOWN_CALCULATION_STATUSES = [
 
 @Component({
   selector: 'app-auto-generation-filters',
-  imports: [LoadingSkeleton, CommonModule, FormsModule],
+  imports: [AutoFilterEditor, AutoFilterField, LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './auto-generation-filters.html',
   styleUrl: './auto-generation-filters.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -162,6 +163,8 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
 
   @Output() filtersApplied = new EventEmitter<AutoItemFilters>();
 
+  readonly emptyFilters = createEmptyAutoItemFilters();
+  optionSearch: Record<string, string> = {};
   showPanel = false;
   draftFilters = createEmptyAutoItemFilters();
 
@@ -195,6 +198,7 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['provider'] || changes['appliedFilters']) this.optionSearch = {};
     if (changes['appliedFilters'] || changes['provider']) {
       this.resetDraftFromApplied();
       this.rebuildStaticOptions();
@@ -262,10 +266,17 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
       return;
     }
 
+    this.optionSearch = {};
     this.showPanel = !this.showPanel;
     if (this.showPanel) {
       this.resetDraftFromApplied();
     }
+  }
+
+  closePanel(): void {
+    this.showPanel = false;
+    this.resetDraftFromApplied();
+    this.optionSearch = {};
   }
 
   apply(): void {
@@ -277,6 +288,23 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
     const normalized = cloneAutoItemFilters(this.draftFilters);
     this.filtersApplied.emit(normalized);
     this.showPanel = false;
+  }
+
+  clearDraft(): void {
+    if (this.disabled) return;
+    this.draftFilters = createEmptyAutoItemFilters();
+    this.optionSearch = {};
+  }
+
+  removeDraft(keys: readonly string[]): void {
+    if (this.disabled) return;
+    this.draftFilters = resetAutoFilterFields(this.draftFilters, this.emptyFilters, keys);
+    for (const key of keys) delete this.optionSearch[key];
+  }
+
+  filteredOptions<T extends FilterOption>(options: readonly T[], search = ''): readonly T[] {
+    const term = normalizeFilterSearch(search);
+    return term ? options.filter(option => normalizeFilterSearch(option.label + ' ' + option.value).includes(term)) : options;
   }
 
   clear(): void {

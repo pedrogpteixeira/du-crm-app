@@ -9,74 +9,72 @@
       <button
         *ngIf="isSuperAdmin"
         type="button"
-        class="primary-button"
+        class="create-btn"
         (click)="openGenerateModal()"
       >
-        <span class="material-symbols-rounded">add</span>
+        <span class="material-symbols-rounded" aria-hidden="true">add</span>
         Gerar Auto
       </button>
 
       <button
         type="button"
-        class="secondary-button"
+        class="filters-toggle-button"
         [class.is-active]="showFilters || hasActiveFilters()"
+        [attr.aria-expanded]="showFilters"
         (click)="toggleFilters()"
       >
-        <span class="material-symbols-rounded">filter_alt</span>
-        Filtros
+        <span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>
+        Filtros <span class="filter-count" *ngIf="listFilterCount">{{ listFilterCount }}</span>
       </button>
     </div>
   </header>
 
-  <section class="filters-card" *ngIf="showFilters">
-    <label>
-      Comercializadora
-      <select [(ngModel)]="filters.provider" (ngModelChange)="applyFilters()">
+  <app-auto-filter-editor label="Filtros" subtitle="Refina a listagem de autos de comissões."
+    [showToggle]="false" [open]="showFilters" [applied]="filters" [draft]="listDraftFilters" [empty]="emptyListFilters"
+    (openRequested)="toggleFilters()" (cancelRequested)="cancelListFilters()" (applyRequested)="applyListDraftFilters()"
+    (clearRequested)="clearListDraftFilters()" (removeRequested)="removeListDraftFilters($event)">
+    <ng-template autoFilterField="provider" fieldLabel="Comercializadora" fieldGroup="Dados do Auto" [quick]="true" [fieldOptions]="providerFilterOptions">
+    <label class="list-filter-field">
+      <select aria-label="Comercializadora" [(ngModel)]="listDraftFilters.provider">
         <option value="">Todas</option>
         <option *ngFor="let option of providerOptions" [value]="option.id">
           {{ option.label }}
         </option>
       </select>
     </label>
-
-    <label>
-      Estado
-      <select [(ngModel)]="filters.status" (ngModelChange)="applyFilters()">
+    </ng-template>
+    <ng-template autoFilterField="status" fieldLabel="Estado" fieldGroup="Dados do Auto" [quick]="true" [fieldOptions]="statusFilterOptions">
+    <label class="list-filter-field">
+      <select aria-label="Estado" [(ngModel)]="listDraftFilters.status">
         <option value="">Todos</option>
         <option value="draft">Rascunho</option>
         <option value="finalized">Finalizado</option>
       </select>
     </label>
-
-    <label>
-      Tipo
-      <select [(ngModel)]="filters.type" (ngModelChange)="applyFilters()">
+    </ng-template>
+    <ng-template autoFilterField="type" fieldLabel="Tipo" fieldGroup="Dados do Auto" [quick]="true" [fieldOptions]="typeFilterOptions">
+    <label class="list-filter-field">
+      <select aria-label="Tipo" [(ngModel)]="listDraftFilters.type">
         <option value="">Todos</option>
         <option value="manual">Manual</option>
         <option value="automatic">Automático</option>
       </select>
     </label>
-
-    <label>
-      Periodicidade
-      <select [(ngModel)]="filters.periodicity" (ngModelChange)="applyFilters()">
+    </ng-template>
+    <ng-template autoFilterField="periodicity" fieldLabel="Periodicidade" fieldGroup="Dados do Auto" [quick]="true" [fieldOptions]="periodicityFilterOptions">
+    <label class="list-filter-field">
+      <select aria-label="Periodicidade" [(ngModel)]="listDraftFilters.periodicity">
         <option value="">Todas</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option>
       </select>
     </label>
-    <label>
-      Período desde
-      <input type="date" [(ngModel)]="filters.periodStart" (ngModelChange)="applyFilters()" />
-    </label>
-
-    <label>
-      Período até
-      <input type="date" [(ngModel)]="filters.periodEnd" (ngModelChange)="applyFilters()" />
-    </label>
-
-    <button type="button" class="clear-button" [disabled]="!hasActiveFilters()" (click)="clearFilters()">
-      Limpar filtros
-    </button>
-  </section>
+    </ng-template>
+    <ng-template autoFilterField="periodStart" fieldLabel="Período" fieldGroup="Datas" [quick]="true" [fieldKeys]="['periodStart', 'periodEnd']">
+      <div class="list-filter-range">
+        <label class="list-filter-field">Desde<input type="date" [(ngModel)]="listDraftFilters.periodStart" aria-label="Período desde" /></label>
+        <label class="list-filter-field">Até<input type="date" [(ngModel)]="listDraftFilters.periodEnd" aria-label="Período até" /></label>
+      </div>
+    </ng-template>
+  </app-auto-filter-editor>
 
   <section class="autos-card">
     <div class="autos-table-toolbar" *ngIf="!isLoading && filteredAutos.length">
@@ -206,7 +204,7 @@
         <span class="material-symbols-rounded">receipt_long</span>
         <strong>Ainda não existem autos.</strong>
         <span *ngIf="isSuperAdmin">Gere o primeiro auto para começar.</span>
-        <button *ngIf="isSuperAdmin" type="button" class="primary-button" (click)="openGenerateModal()">
+        <button *ngIf="isSuperAdmin" type="button" class="create-btn" (click)="openGenerateModal()">
           <span class="material-symbols-rounded">add</span>
           Gerar Auto
         </button>
@@ -274,9 +272,10 @@
           Comercializadora
           <select
             [(ngModel)]="generateForm.provider"
-            [disabled]="isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || isCreating"
+            [disabled]="isLoadingAutoProfiles || !generationProviderOptions.length || isPreviewing || isLoadingMore || isLoadingAllPreview || isFilteringPreview || isCreating"
             (ngModelChange)="onGenerateProviderChanged()"
           >
+            <option *ngIf="!generationProviderOptions.length" [value]="generateForm.provider" disabled>{{ isLoadingAutoProfiles ? 'A carregar comercializadoras...' : 'Sem comercializadoras disponíveis' }}</option>
             <option *ngFor="let option of generationProviderOptions" [value]="option.id">{{ option.label }}</option>
           </select>
         </label>
@@ -310,7 +309,6 @@
         </label>
       </div>
 
-      <app-loading-skeleton layout="compact" label="A carregar perfis financeiros..." [rows]="2" *ngIf="isLoadingAutoProfiles"/>
       <p class="feedback" role="alert" *ngIf="autoProfilesError">{{ autoProfilesError }}</p>
       <p class="feedback" *ngIf="generateForm.provider === 'vodafone'">O período Vodafone é determinado pela Data de Ativação do contrato. Apenas Autos mensais; comissão fixa por contrato, sem chargebacks.</p>
       <app-auto-generation-filters
