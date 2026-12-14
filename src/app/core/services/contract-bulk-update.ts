@@ -37,6 +37,9 @@ export class ContractBulkUpdateService {
         `${this.baseUrl}/${encodeURIComponent(provider)}/fields`,
       )
       .pipe(
+        map(response => provider === 'repsol'
+          ? { ...response, fields: (response.fields ?? []).filter(field => field.key !== 'idRegisto') }
+          : response),
         catchError((error) => {
           this.fieldsCache.delete(provider);
           return throwError(() => error);
@@ -52,6 +55,9 @@ export class ContractBulkUpdateService {
     provider: ContractBulkUpdateProvider,
     payload: ContractBulkUpdatePreviewRequest,
   ): Observable<ContractBulkUpdatePreviewResponse> {
+    if (provider === 'repsol' && payload.changes.some(change => change.field === 'idRegisto')) {
+      return throwError(() => new Error('O ID Registo não pode ser alterado em massa.'));
+    }
     return this.http.post<ContractBulkUpdatePreviewResponse>(
       `${this.baseUrl}/${encodeURIComponent(provider)}/preview`,
       payload,
@@ -62,6 +68,9 @@ export class ContractBulkUpdateService {
     provider: ContractBulkUpdateProvider,
     payload: ContractBulkUpdateExecuteRequest,
   ): Observable<ContractBulkUpdateExecuteResponse> {
+    if (provider === 'repsol' && payload.changes.some(change => change.field === 'idRegisto')) {
+      return throwError(() => new Error('O ID Registo não pode ser alterado em massa.'));
+    }
     return this.http.post<ContractBulkUpdateExecuteResponse>(
       `${this.baseUrl}/${encodeURIComponent(provider)}`,
       payload,

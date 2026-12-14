@@ -86,6 +86,7 @@ export function storeContractDuplicateDraft(
   }
 
   const source = cloneBusinessFields(contract, 0, provider === 'vodafone') as Record<string, unknown>;
+  if (provider === 'repsol') delete source['idRegisto'];
   if (provider === 'meo-energias' && !isMeoElectricityProduct(source['tipoProduto'])) {
     clearContractDuplicateDraft();
     return;
@@ -207,8 +208,12 @@ export function applyContractDuplicateDraft<T extends object>(
     formRecord['indexed'] = source['indexed'] === true;
   }
 
+  if (provider === 'repsol' && 'idRegisto' in formRecord) {
+    formRecord['idRegisto'] = '';
+  }
+
   for (const key of Object.keys(formRecord)) {
-    if (key === 'indexed' || key === 'companyId' || (provider === 'vodafone' && key === 'comissaoComercial') || !(key in source)) {
+    if ((provider === 'repsol' && key === 'idRegisto') || key === 'indexed' || key === 'companyId' || (provider === 'vodafone' && key === 'comissaoComercial') || !(key in source)) {
       continue;
     }
 

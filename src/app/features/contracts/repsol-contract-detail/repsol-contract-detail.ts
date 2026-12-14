@@ -1,3 +1,4 @@
+import { REPSOL_ID_REGISTO_MAX_LENGTH, REPSOL_ID_REGISTO_PATTERN, repsolIdRegistoValidationError } from '../../../core/utils/repsol-id-registo';
 import { REPSOL_SVA_TYPES, REPSOL_SVA_REQUIRED_MESSAGE, type RepsolSvaType, normalizeRepsolSvaType, repsolSvaValidationError, requiresRepsolSvaType, buildRepsolSvaPatch, isInvalidRepsolSvaTypeError } from '../../../core/utils/repsol-sva';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
 import {
@@ -99,6 +100,7 @@ interface EditableContractForm {
 
   controleQualidade: string;
   codigoRegistoCE: string;
+  idRegisto: string;
   nomeRegistoCE: string;
   estado: RepsolContractStatus;
   motivoAnulacao: string;
@@ -929,6 +931,8 @@ export class RepsolContractDetail implements OnInit {
   }
 
   readonly svaTypeOptions = REPSOL_SVA_TYPES;
+  readonly idRegistoMaxLength = REPSOL_ID_REGISTO_MAX_LENGTH;
+  readonly idRegistoPattern = REPSOL_ID_REGISTO_PATTERN;
   private svaReactivated = false;
 
   get svaTypeRequired(): boolean {
@@ -1005,6 +1009,14 @@ export class RepsolContractDetail implements OnInit {
     if (fieldValidationError) {
       this.showError(fieldValidationError);
       return;
+    }
+
+    if (this.editForm.idRegisto !== this.originalEditForm.idRegisto) {
+      const idRegistoError = repsolIdRegistoValidationError(this.editForm.idRegisto);
+      if (idRegistoError) {
+        this.showError(idRegistoError);
+        return;
+      }
     }
 
     const svaError = repsolSvaValidationError(this.editForm, this.originalEditForm, this.svaReactivated);
@@ -1622,6 +1634,7 @@ export class RepsolContractDetail implements OnInit {
 
         controleQualidade: contract.controleQualidade ?? '',
         codigoRegistoCE: contract.codigoRegistoCE ?? '',
+        idRegisto: contract.idRegisto ?? '',
         nomeRegistoCE: contract.nomeRegistoCE ?? '',
         estado: contract.estado,
         motivoAnulacao: contract.motivoAnulacao ?? '',
@@ -1721,6 +1734,11 @@ export class RepsolContractDetail implements OnInit {
 
   private buildPatchPayload(): UpdateRepsolContractRequest {
     const payload: UpdateRepsolContractRequest = {};
+
+    // Compare the exact strings, including case; an empty string explicitly clears the ID.
+    if (this.editForm.idRegisto !== this.originalEditForm.idRegisto) {
+      payload.idRegisto = this.editForm.idRegisto;
+    }
 
     // Preserve legacy fixed contracts and send a boolean only when the modality changes.
     this.assignChangedValue(payload, 'indexed', this.editForm.indexed === true, this.originalEditForm.indexed === true);
@@ -2002,6 +2020,7 @@ export class RepsolContractDetail implements OnInit {
 
       controleQualidade: '',
       codigoRegistoCE: '',
+      idRegisto: '',
       nomeRegistoCE: '',
       estado: 'Pedido de Chamada',
       motivoAnulacao: '',

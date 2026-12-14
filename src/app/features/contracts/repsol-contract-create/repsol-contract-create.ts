@@ -1,3 +1,4 @@
+import { REPSOL_ID_REGISTO_MAX_LENGTH, REPSOL_ID_REGISTO_PATTERN, repsolIdRegistoValidationError } from '../../../core/utils/repsol-id-registo';
 import { REPSOL_SVA_TYPES, REPSOL_SVA_REQUIRED_MESSAGE, type RepsolSvaType, normalizeRepsolSvaType, repsolSvaValidationError, isInvalidRepsolSvaTypeError } from '../../../core/utils/repsol-sva';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
@@ -244,6 +245,7 @@ export class RepsolContractCreate implements OnInit {
 
     controleQualidade: '',
     codigoRegistoCE: '',
+    idRegisto: '',
     nomeRegistoCE: '',
 
     estado: 'Pedido de Chamada' as RepsolContractStatus,
@@ -865,6 +867,8 @@ export class RepsolContractCreate implements OnInit {
   }
 
   readonly svaTypeOptions = REPSOL_SVA_TYPES;
+  readonly idRegistoMaxLength = REPSOL_ID_REGISTO_MAX_LENGTH;
+  readonly idRegistoPattern = REPSOL_ID_REGISTO_PATTERN;
 
   onSvaChange(value: boolean): void {
     this.contractForm.sva = value;
@@ -953,6 +957,12 @@ export class RepsolContractCreate implements OnInit {
 
     if (fieldValidationError) {
       this.errorMessage = fieldValidationError;
+      return;
+    }
+
+    const idRegistoError = repsolIdRegistoValidationError(this.contractForm.idRegisto);
+    if (idRegistoError) {
+      this.errorMessage = idRegistoError;
       return;
     }
 
@@ -1204,6 +1214,7 @@ export class RepsolContractCreate implements OnInit {
     };
 
     this.addSharedFields(payload);
+    this.addIfFilled(payload, 'idRegisto', this.contractForm.idRegisto);
 
     if (this.isLightLayout()) {
       this.addLightRegistrationFields(payload);

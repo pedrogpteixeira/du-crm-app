@@ -240,6 +240,18 @@
                   </strong>
                 </ng-template>
               </label>
+
+              <label>
+                ID Registo
+
+                <input *ngIf="isEditing; else idRegistoView" type="text"
+                  [(ngModel)]="editForm.idRegisto" [maxlength]="idRegistoMaxLength"
+                  [pattern]="idRegistoPattern" autocomplete="off" />
+
+                <ng-template #idRegistoView>
+                  <strong>{{ getValue(contract.idRegisto) }}</strong>
+                </ng-template>
+              </label>
             </div>
           </div>
         </article>

@@ -65,6 +65,7 @@ export interface RepsolContractListUser {
 }
 
 export interface RepsolContract {
+  idRegisto?: string;
   indexed?: boolean;
   sva?: boolean;
   tipoSVA?: RepsolSvaType | null;
@@ -130,6 +131,7 @@ export interface RepsolContractCampaign {
 }
 
 export interface RepsolContractDetail {
+  idRegisto?: string;
   indexed?: boolean;
   id: string;
   companyId: string;
@@ -203,6 +205,7 @@ export interface RepsolContractDetail {
 }
 
 export interface CreateRepsolContractRequest {
+  idRegisto?: string;
   indexed?: boolean;
   clientId: string;
   companyId: string;
@@ -304,7 +307,7 @@ export type UpdateRepsolContractRequest = Partial<
   observacoesInternas?: string;
 };
 
-export type RepsolContractList = ContractListItemBase<RepsolContractStatus> & { indexed?: boolean; sva?: boolean; tipoSVA?: RepsolSvaType | null };
+export type RepsolContractList = ContractListItemBase<RepsolContractStatus> & { indexed?: boolean; sva?: boolean; tipoSVA?: RepsolSvaType | null; idRegisto?: string };
 
 @Injectable({
   providedIn: 'root',
