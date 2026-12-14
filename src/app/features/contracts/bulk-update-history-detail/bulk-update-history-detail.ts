@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
@@ -27,7 +28,7 @@ import {
 
 @Component({
   selector: 'app-bulk-update-history-detail',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [LoadingSkeleton, CommonModule, FormsModule, RouterLink],
   templateUrl: './bulk-update-history-detail.html',
   styleUrl: './bulk-update-history-detail.scss',
   changeDetection: ChangeDetectionStrategy.Eager,

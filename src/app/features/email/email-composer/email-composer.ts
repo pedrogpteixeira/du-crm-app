@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -27,7 +28,7 @@ export interface EmailComposerSentEvent {
 @Component({
   selector: 'app-email-composer',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './email-composer.html',
   styleUrl: './email-composer.scss',
 })

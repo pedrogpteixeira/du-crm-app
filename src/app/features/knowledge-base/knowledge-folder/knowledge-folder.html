@@ -65,12 +65,7 @@
     </button>
   </div>
 
-  <p
-    class="loading"
-    *ngIf="isLoading"
-  >
-    A carregar conteúdo da pasta...
-  </p>
+  <app-loading-skeleton layout="cards" label="A carregar conteúdo da pasta..." [rows]="6" *ngIf="isLoading" />
 
   <p
     class="error-message"

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { commissionSessionKey, parseVodafoneCommission, vodafoneCommissionCreatePayload, VODAFONE_COMMISSION_ERROR } from '../../../core/utils/vodafone-commercial-commission';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
@@ -120,6 +121,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
 @Component({
   selector: 'app-vodafone-contract-create',
   imports: [
+    LoadingSkeleton,
     EditableSelectCombobox,
     CommonModule,
     FormsModule,

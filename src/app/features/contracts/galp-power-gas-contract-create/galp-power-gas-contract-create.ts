@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getEnergyActivationDateValidation, getDataAtivacaoBackendMessage, isDataAtivacaoRequiredError } from '../../../core/config/contract-data-ativacao';
 import { getTerminationDateValidation } from '../../../core/config/contract-data-baixa';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
@@ -89,6 +90,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
 @Component({
   selector: 'app-galp-power-gas-contract-create',
   imports: [
+    LoadingSkeleton,
     EditableSelectCombobox,
     CommonModule,
     FormsModule,

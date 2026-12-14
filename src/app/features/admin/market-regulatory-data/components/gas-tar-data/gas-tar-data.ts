@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -32,7 +33,7 @@ interface GasTarDraftFilters {
 @Component({
   selector: 'app-gas-tar-data',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './gas-tar-data.html',
   styleUrl: '../regulatory-dataset.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

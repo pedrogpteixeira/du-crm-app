@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -24,7 +25,7 @@ type StatusTone = 'success' | 'warning' | 'danger' | 'pending' | 'neutral' | 'in
 @Component({
   selector: 'app-backups',
   standalone: true,
-  imports: [CommonModule],
+  imports: [LoadingSkeleton, CommonModule],
   templateUrl: './backups.html',
   styleUrl: './backups.scss',
 })

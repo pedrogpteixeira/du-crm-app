@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   Component,
@@ -36,7 +37,7 @@ import { ToastService } from '../../../core/services/toast';
 @Component({
   selector: 'app-email-relation-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './email-relation-modal.html',
   styleUrl: './email-relation-modal.scss',
 })

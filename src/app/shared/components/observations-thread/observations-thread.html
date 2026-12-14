@@ -10,9 +10,8 @@
     </span>
   </header>
 
-  <div class="thread-feedback loading" *ngIf="usesApi && isLoadingMessages">
-    A carregar mensagens...
-  </div>
+  <app-loading-skeleton layout="list" label="A carregar mensagens..." [rows]="2" *ngIf="usesApi && isLoadingMessages && !messageCount" />
+  <div class="thread-feedback loading" role="status" *ngIf="usesApi && isLoadingMessages && messageCount">A atualizar mensagens...</div>
 
   <div class="thread-feedback error" *ngIf="usesApi && messagesError">
     <span>{{ messagesError }}</span>
@@ -141,7 +140,7 @@
     </ng-container>
 
     <ng-template #emptyThread>
-      <div class="thread-empty-state">
+      <div class="thread-empty-state" *ngIf="!isLoadingMessages">
         <span aria-hidden="true">💬</span>
         <strong>Sem mensagens.</strong>
         <small>A conversa aparecerá aqui quando existir uma observação.</small>

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
@@ -45,7 +46,7 @@ type MailboxPageResult =
 
 @Component({
   selector: 'app-mailbox',
-  imports: [CommonModule, EmailComposer, EmailRelationModal],
+  imports: [LoadingSkeleton, CommonModule, EmailComposer, EmailRelationModal],
   templateUrl: './mailbox.html',
   styleUrl: './mailbox.scss',
   changeDetection: ChangeDetectionStrategy.Default,

@@ -213,10 +213,8 @@
       </div>
     </ng-template>
 
-    <div class="loading-state" *ngIf="isLoading">
-      <span class="spinner"></span>
-      A carregar autos...
-    </div>
+    <app-loading-skeleton layout="table" label="A carregar autos..." [rows]="6" *ngIf="isLoading && !visibleAutos.length" [columns]="10" [showHeader]="true"/>
+  <p class="loading-state" role="status" *ngIf="isLoading && visibleAutos.length">A atualizar autos...</p>
 
     <footer class="table-footer" *ngIf="!isLoading && filteredAutos.length">
       <span>
@@ -312,7 +310,7 @@
         </label>
       </div>
 
-      <p class="feedback" *ngIf="isLoadingAutoProfiles">A carregar perfis financeiros...</p>
+      <app-loading-skeleton layout="compact" label="A carregar perfis financeiros..." [rows]="2" *ngIf="isLoadingAutoProfiles"/>
       <p class="feedback" role="alert" *ngIf="autoProfilesError">{{ autoProfilesError }}</p>
       <p class="feedback" *ngIf="generateForm.provider === 'vodafone'">O período Vodafone é determinado pela Data de Ativação do contrato. Apenas Autos mensais; comissão fixa por contrato, sem chargebacks.</p>
       <app-auto-generation-filters

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -31,7 +32,7 @@ interface ElectricityLossDraftFilters {
 @Component({
   selector: 'app-electricity-loss-data',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './electricity-loss-data.html',
   styleUrl: '../regulatory-dataset.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

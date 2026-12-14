@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -39,7 +40,7 @@ interface KnowledgeCompanyGroup {
 
 @Component({
   selector: 'app-knowledge-base-home',
-  imports: [CommonModule, RouterLink],
+  imports: [LoadingSkeleton, CommonModule, RouterLink],
   templateUrl: './knowledge-base-home.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './knowledge-base-home.scss',

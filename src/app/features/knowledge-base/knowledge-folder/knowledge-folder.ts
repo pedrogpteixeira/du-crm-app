@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -23,6 +24,7 @@ import { FileDropzone } from '../../../shared/components/file-dropzone/file-drop
 @Component({
   selector: 'app-knowledge-folder',
   imports: [
+    LoadingSkeleton,
     CommonModule,
     RouterLink,
     FormsModule,

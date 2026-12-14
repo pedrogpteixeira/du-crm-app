@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, AfterViewChecked, QueryList, ViewChildren, ViewChild, Input, Output, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +12,7 @@ import type { ContractFilterOption } from '../../../core/utils/contract-list-fil
 
 @Component({
   selector: 'app-contract-catalogue-filters', standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './contract-catalogue-filters.html',
   styleUrls: ['../contract-list-filters/contract-list-filters.scss', './contract-catalogue-filters.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

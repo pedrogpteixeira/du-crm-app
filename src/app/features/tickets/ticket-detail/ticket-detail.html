@@ -1,5 +1,5 @@
 <section class="ticket-detail-page">
-  <p class="loading" *ngIf="isLoading">A carregar Ticket...</p>
+  <app-loading-skeleton layout="detail" label="A carregar ticket..." [rows]="3" *ngIf="isLoading" />
   <p class="error-message" *ngIf="loadError">{{ loadError }}</p>
   <p class="socket-message" *ngIf="socketMessage">{{ socketMessage }}</p>
   <p class="error-message" *ngIf="contractAccessWarning">{{ contractAccessWarning }}</p>

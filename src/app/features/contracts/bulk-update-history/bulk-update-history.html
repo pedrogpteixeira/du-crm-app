@@ -55,6 +55,7 @@
     </div>
 
     <ng-template #emptyOperations>
+      <app-loading-skeleton layout="table" label="A carregar operações..." [rows]="5" *ngIf="isLoadingOperations && !operationsError" [columns]="6" [showHeader]="true"/>
       <p class="empty-state" *ngIf="!isLoadingOperations && !operationsError">Não existem operações para os filtros selecionados.</p>
     </ng-template>
 

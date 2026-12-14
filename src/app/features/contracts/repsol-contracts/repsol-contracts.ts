@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
 import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
@@ -43,6 +44,7 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 @Component({
   selector: 'app-repsol-contracts',
   imports: [
+    LoadingSkeleton,
     ContractTableCell, ContractTableHeader,
     CommonModule,
     RouterLink,

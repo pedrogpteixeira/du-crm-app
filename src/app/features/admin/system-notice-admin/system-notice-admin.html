@@ -146,9 +146,7 @@
     </header>
 
     <ng-container *ngIf="activeNotices$ | async as activeNotices">
-      <div class="active-notices-loading" *ngIf="isLoading && activeNotices.length === 0">
-        A carregar avisos ativos...
-      </div>
+      <app-loading-skeleton layout="list" label="A carregar avisos ativos..." [rows]="3" *ngIf="isLoading && activeNotices.length === 0" />
 
       <div class="active-notices-empty" *ngIf="!isLoading && activeNotices.length === 0">
         <span class="material-symbols-rounded" aria-hidden="true">notifications_off</span>

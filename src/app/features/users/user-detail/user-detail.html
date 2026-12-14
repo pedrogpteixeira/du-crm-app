@@ -48,7 +48,7 @@
     </button>
   </div>
 
-  <p class="loading" *ngIf="isLoading">A carregar utilizador...</p>
+  <app-loading-skeleton layout="detail" label="A carregar utilizador..." [rows]="3" *ngIf="isLoading" />
 
   <p class="error-message" *ngIf="errorMessage">
     {{ errorMessage }}
@@ -288,9 +288,7 @@
           <span class="admin-badge">Super Admin</span>
         </div>
 
-        <p class="preferences-loading" *ngIf="isLoadingUserPreferences">
-          A carregar preferências do utilizador...
-        </p>
+        <app-loading-skeleton layout="form" label="A carregar preferências do utilizador..." [rows]="4" *ngIf="isLoadingUserPreferences" />
 
         <div class="preferences-inline-error" *ngIf="userPreferencesErrorMessage">
           <span>{{ userPreferencesErrorMessage }}</span>

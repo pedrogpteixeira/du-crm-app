@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -83,7 +84,7 @@ import { hasChargebackInformation, providedChargebackInformation, CHARGEBACK_RUL
 
 @Component({
   selector: 'app-auto-detail',
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, AutoItemsTable, AutoItemsFilters, FileDropzone, AutoChargebackSummary],
+  imports: [LoadingSkeleton, CommonModule, ReactiveFormsModule, RouterLink, AutoItemsTable, AutoItemsFilters, FileDropzone, AutoChargebackSummary],
   templateUrl: './auto-detail.html',
   styleUrl: './auto-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

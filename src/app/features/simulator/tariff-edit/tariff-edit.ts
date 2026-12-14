@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectorRef,
@@ -77,6 +78,7 @@ interface DiscountFormValue {
 @Component({
   selector: 'app-tariff-edit',
   imports: [
+    LoadingSkeleton,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

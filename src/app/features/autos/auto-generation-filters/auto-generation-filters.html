@@ -58,7 +58,7 @@
         <details class="multi-select">
           <summary>{{ getMultiSelectLabel('registrationNames') }}</summary>
           <div class="multi-select-panel">
-            <p class="multi-select-state" *ngIf="isLoadingTeams">A carregar equipas...</p>
+            <app-loading-skeleton layout="compact" label="A carregar equipas..." [rows]="2" *ngIf="isLoadingTeams"/>
             <label class="multi-select-option" *ngFor="let option of registrationNameOptions; trackBy: trackOption">
               <input
                 type="checkbox"
@@ -80,7 +80,7 @@
         <details class="multi-select">
           <summary>{{ getMultiSelectLabel('campaigns') }}</summary>
           <div class="multi-select-panel">
-            <p class="multi-select-state" *ngIf="isLoadingCampaigns">A carregar campanhas...</p>
+            <app-loading-skeleton layout="compact" label="A carregar campanhas..." [rows]="2" *ngIf="isLoadingCampaigns"/>
             <label class="multi-select-option" *ngFor="let option of campaignOptions; trackBy: trackOption">
               <input
                 type="checkbox"

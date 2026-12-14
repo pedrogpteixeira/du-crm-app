@@ -67,7 +67,7 @@
         } @else if (state.status === 'error') {
           <div class="message" role="alert"><span>Não foi possível carregar a configuração da tabela.</span><button class="secondary" type="button" (click)="store.load(provider)">Tentar novamente</button></div>
         } @else {
-          <div class="message" role="status">A carregar campos e preferências...</div>
+          <app-loading-skeleton layout="form" label="A carregar campos e preferências..." [rows]="6" />
         }
       </div>
       <footer class="footer">

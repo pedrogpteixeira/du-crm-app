@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,7 +22,7 @@ const emptyFilters = (): WalletFilters => ({ fromDay: '', toDay: '', type: '', p
 
 @Component({
   selector: 'app-team-wallet-statement',
-  imports: [RouterLink, AutoChargebackSummary],
+  imports: [LoadingSkeleton, RouterLink, AutoChargebackSummary],
   templateUrl: './team-wallet-statement.html',
   styleUrl: './team-wallet-statement.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

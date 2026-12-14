@@ -113,13 +113,7 @@
     </div>
   </article>
 
-  <div class="loading-card card" *ngIf="isLoadingProfiles">
-    <span class="material-symbols-rounded loading-icon">progress_activity</span>
-    <div>
-      <strong>A carregar perfis de cálculo</strong>
-      <p>A obter as versões e configurações disponíveis.</p>
-    </div>
-  </div>
+  <app-loading-skeleton layout="cards" label="A carregar perfis de cálculo..." [rows]="4" *ngIf="isLoadingProfiles" />
 
   <div class="empty-card card" *ngIf="!isLoadingProfiles && !filteredProfiles.length">
     <span class="material-symbols-rounded">manage_search</span>

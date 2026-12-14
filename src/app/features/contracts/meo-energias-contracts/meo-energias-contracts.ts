@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
@@ -42,7 +43,7 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 @Component({
   selector: 'app-meo-energias-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
+  imports: [LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,

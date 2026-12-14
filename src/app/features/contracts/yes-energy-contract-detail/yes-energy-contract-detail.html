@@ -1,5 +1,6 @@
 <section class="contract-detail-page">
-  <p class="loading" *ngIf="isLoading">A carregar contrato...</p>
+  <app-loading-skeleton layout="detail" label="A carregar contrato..." [rows]="3" *ngIf="isLoading && !contract"/>
+  <p class="loading" role="status" *ngIf="isLoading && contract">A atualizar contrato...</p>
 
   <p class="socket-message" *ngIf="socketMessage">
     {{ socketMessage }}

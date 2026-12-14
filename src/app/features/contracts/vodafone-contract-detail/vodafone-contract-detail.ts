@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { commissionSessionKey, parseVodafoneCommission, vodafoneCommissionPatchPayload, VODAFONE_COMMISSION_ERROR } from '../../../core/utils/vodafone-commercial-commission';
 import { commissionInputValue, formatVodafoneCommission, withoutVodafoneCommission } from '../../../core/utils/vodafone-commercial-commission';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
@@ -142,6 +143,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 @Component({
   selector: 'app-vodafone-contract-detail',
   imports: [
+    LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
     CommonModule,

@@ -118,10 +118,7 @@
           />
         </label>
 
-        <div class="fields-state" *ngIf="isLoadingFields">
-          <span class="contract-export-spinner" aria-hidden="true"></span>
-          <span>A carregar campos disponíveis...</span>
-        </div>
+        <app-loading-skeleton layout="compact" label="A carregar campos disponíveis..." [rows]="4" *ngIf="isLoadingFields" />
 
         <div class="fields-state is-error" *ngIf="!isLoadingFields && fieldsError">
           <span class="material-symbols-rounded" aria-hidden="true">error</span>

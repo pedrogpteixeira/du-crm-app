@@ -16,13 +16,7 @@
     </div>
   </header>
 
-  <div class="state-card" *ngIf="isLoading">
-    <span class="material-symbols-rounded">progress_activity</span>
-    <div>
-      <strong>A carregar cliente</strong>
-      <p>A obter informação e contratos associados.</p>
-    </div>
-  </div>
+  <app-loading-skeleton layout="detail" label="A carregar cliente..." [rows]="3" *ngIf="isLoading" />
 
   <div class="state-card error" *ngIf="!isLoading && errorMessage">
     <span class="material-symbols-rounded">error</span>

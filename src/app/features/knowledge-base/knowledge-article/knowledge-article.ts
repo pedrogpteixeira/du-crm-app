@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -19,7 +20,7 @@ import { DocumentPreviewService } from '../../../core/services/document-preview'
 import { VisibleAttachmentsPipe } from '../../../shared/pipes/visible-attachments.pipe';
 @Component({
   selector: 'app-knowledge-article',
-  imports: [CommonModule, RouterLink, FormsModule, VisibleAttachmentsPipe],
+  imports: [LoadingSkeleton, CommonModule, RouterLink, FormsModule, VisibleAttachmentsPipe],
   templateUrl: './knowledge-article.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './knowledge-article.scss',

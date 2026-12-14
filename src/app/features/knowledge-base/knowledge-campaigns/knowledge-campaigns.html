@@ -31,9 +31,7 @@
     </button>
   </header>
 
-  <p class="loading" *ngIf="isLoading">
-    A carregar campanhas...
-  </p>
+  <app-loading-skeleton layout="cards" label="A carregar campanhas..." [rows]="4" *ngIf="isLoading" />
 
   <div class="campaigns-card" [class.read-only]="!canManageCampaigns">
     <div class="table-header">

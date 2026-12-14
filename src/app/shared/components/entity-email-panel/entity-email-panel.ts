@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, Input, OnChanges, SimpleChanges, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,7 +22,7 @@ import {
 @Component({
   selector: 'app-entity-email-panel',
   standalone: true,
-  imports: [CommonModule, EmailComposer],
+  imports: [LoadingSkeleton, CommonModule, EmailComposer],
   templateUrl: './entity-email-panel.html',
   styleUrl: './entity-email-panel.scss',
 })

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
 
@@ -89,6 +90,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
 @Component({
   selector: 'app-edp-power-gas-contract-create',
   imports: [
+    LoadingSkeleton,
     EditableSelectCombobox,
     CommonModule,
     FormsModule,

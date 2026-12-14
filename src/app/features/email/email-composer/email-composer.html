@@ -116,11 +116,7 @@
       placeholder="Escreve a mensagem..."
     ></textarea>
 
-    <div class="attachments" *ngIf="isLoadingDraftAttachments">
-      <div class="attachment-chip">
-        <span class="loading-spinner"></span><span>A carregar anexos do rascunho...</span>
-      </div>
-    </div>
+    <app-loading-skeleton layout="compact" label="A carregar anexos do rascunho..." [rows]="1" *ngIf="isLoadingDraftAttachments"/>
     <div class="attachments" *ngIf="persistedAttachments.length">
       <div
         class="attachment-chip"

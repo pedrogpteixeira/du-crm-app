@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -19,7 +20,7 @@ interface RenErcFilterForm {
 @Component({
   selector: 'app-ren-erc-values',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [LoadingSkeleton, CommonModule, ReactiveFormsModule],
   templateUrl: './ren-erc-values.html',
   styleUrl: './ren-erc-values.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

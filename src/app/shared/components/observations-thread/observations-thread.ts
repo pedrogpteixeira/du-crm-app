@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -41,7 +42,7 @@ const MAX_MESSAGE_LENGTH = 5000;
 
 @Component({
   selector: 'app-observations-thread',
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './observations-thread.html',
   styleUrl: './observations-thread.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

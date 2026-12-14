@@ -6,7 +6,7 @@
     </div>
   </header>
 
-  <p class="loading" *ngIf="isLoading">A carregar base de conhecimento...</p>
+  <app-loading-skeleton layout="cards" label="A carregar base de conhecimento..." [rows]="6" *ngIf="isLoading" />
 
   <p class="error-message" *ngIf="errorMessage">{{ errorMessage }}</p>
 

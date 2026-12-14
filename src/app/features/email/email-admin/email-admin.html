@@ -22,7 +22,7 @@
     </div>
   </div>
 
-  <div class="loading-card" *ngIf="isLoading"><span class="spinner"></span><div><strong>A carregar contas</strong><span>A consultar a configuração atual do servidor.</span></div></div>
+  <app-loading-skeleton layout="cards" label="A carregar contas de email..." [rows]="4" *ngIf="isLoading" />
   <div class="info-banner error-banner" *ngIf="!isLoading && accountsLoadError" role="alert">
     <span class="material-symbols-rounded">error</span>
     <div><strong>Não foi possível carregar as contas</strong><p>{{ accountsLoadError }}</p></div>
@@ -99,7 +99,7 @@
           </div>
         </div>
 
-        <div class="loading-inline" *ngIf="isLoadingUsers"><span class="spinner"></span>A carregar acessos...</div>
+        <app-loading-skeleton layout="compact" label="A carregar acessos..." [rows]="3" *ngIf="isLoadingUsers"/>
         <div class="info-banner error-banner" *ngIf="!isLoadingUsers && accountUsersLoadError" role="alert"><span class="material-symbols-rounded">error</span><div><strong>Não foi possível carregar os acessos</strong><p>{{ accountUsersLoadError }}</p></div><button type="button" class="secondary" (click)="retryLoadAccountUsers()">Tentar novamente</button></div>
 
         <div class="access-list" *ngIf="!isLoadingUsers && !accountUsersLoadError">

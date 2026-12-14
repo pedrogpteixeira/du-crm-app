@@ -11,10 +11,7 @@
     </div>
   </header>
 
-  <div class="state-card" *ngIf="isLoadingOperation">
-    <span class="spinner" aria-hidden="true"></span>
-    <span>A carregar operação...</span>
-  </div>
+  <app-loading-skeleton layout="detail" label="A carregar operação..." [rows]="2" *ngIf="isLoadingOperation" />
 
   <div class="state-card is-error" *ngIf="!isLoadingOperation && operationError">
     <span class="material-symbols-rounded" aria-hidden="true">error</span>
@@ -97,10 +94,7 @@
         </label>
       </header>
 
-      <div class="results-state" *ngIf="isLoadingResults">
-        <span class="spinner" aria-hidden="true"></span>
-        <span>A carregar resultados...</span>
-      </div>
+      <app-loading-skeleton layout="table" label="A carregar resultados..." [rows]="5" *ngIf="isLoadingResults" />
 
       <div class="results-state is-error" *ngIf="!isLoadingResults && resultsError">
         <span class="material-symbols-rounded" aria-hidden="true">error</span>

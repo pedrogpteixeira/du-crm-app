@@ -28,7 +28,7 @@
       <span class="returned-count" *ngIf="!loading() && data()">{{ contracts().length }} apresentados · {{ data()?.totals?.ticketsForReturnedContracts ?? 0 }} tickets relacionados</span>
     </div>
 
-    <div class="compact-state loading" *ngIf="loading()"><span class="spinner"></span><span>A carregar contratos pendentes...</span></div>
+    <app-loading-skeleton layout="list" label="A carregar contratos pendentes..." [rows]="4" *ngIf="loading()"/>
     <div class="compact-state error" *ngIf="!loading() && errorMessage()"><span class="material-symbols-rounded">error</span><span>{{ errorMessage() }}</span><button type="button" (click)="retry()">Tentar novamente</button></div>
     <div class="compact-state empty" *ngIf="!loading() && !errorMessage() && !contracts().length"><span class="material-symbols-rounded">task_alt</span><span>Não existem contratos que necessitem de atenção.</span></div>
 

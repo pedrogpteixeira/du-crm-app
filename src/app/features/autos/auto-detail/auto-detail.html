@@ -4,10 +4,7 @@
     Autos
   </a>
 
-  <div class="loading-state" *ngIf="isLoadingAuto && !auto">
-    <span class="spinner"></span>
-    A carregar Auto...
-  </div>
+  <app-loading-skeleton layout="detail" label="A carregar Auto..." [rows]="3" *ngIf="isLoadingAuto && !auto" />
 
   <ng-container *ngIf="auto as currentAuto">
     <header class="detail-header">

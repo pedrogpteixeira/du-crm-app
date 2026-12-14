@@ -1,5 +1,5 @@
 <section class="article-page">
-  <p class="loading" *ngIf="isLoading">A carregar artigo...</p>
+  <app-loading-skeleton layout="detail" label="A carregar artigo..." [rows]="2" *ngIf="isLoading" />
 
   <p class="error-message" *ngIf="errorMessage">
     {{ errorMessage }}

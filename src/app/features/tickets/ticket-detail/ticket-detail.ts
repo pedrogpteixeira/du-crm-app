@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '@angular/core';
@@ -69,6 +70,7 @@ interface SaveTicketResult {
 @Component({
   selector: 'app-ticket-detail',
   imports: [
+    LoadingSkeleton,
     CommonModule,
     ReactiveFormsModule,
     RouterLink,

@@ -42,13 +42,7 @@
     </div>
   </header>
 
-  <div class="state-card" *ngIf="isLoadingAccounts">
-    <span class="loading-spinner"></span>
-    <div>
-      <strong>A carregar contas de email</strong>
-      <p>A consultar as contas disponíveis para o teu utilizador.</p>
-    </div>
-  </div>
+  <app-loading-skeleton layout="cards" label="A carregar contas de email..." [rows]="4" *ngIf="isLoadingAccounts" />
   <div class="state-card state-error" *ngIf="!isLoadingAccounts && accountsError" role="alert">
     <span class="material-symbols-rounded">error</span>
     <div>
@@ -214,10 +208,7 @@
         </div>
       </div>
 
-      <div class="inline-state" *ngIf="isLoadingMessages">
-        <span class="loading-spinner"></span>
-        <p>{{ folder === 'DRAFTS' ? 'A carregar rascunhos...' : 'A carregar conversas...' }}</p>
-      </div>
+      <app-loading-skeleton layout="list" label="A carregar conversas..." [rows]="6" *ngIf="isLoadingMessages" />
       <div class="inline-state error-state" *ngIf="!isLoadingMessages && messagesError">
         <span class="material-symbols-rounded">error</span>
         <div>
@@ -341,10 +332,7 @@
         <p>O histórico completo da conversa será apresentado aqui.</p>
       </div>
 
-      <div class="reader-empty" *ngIf="folder !== 'DRAFTS' && isLoadingMessage">
-        <span class="loading-spinner"></span><strong>A abrir conversa</strong>
-        <p>A carregar o histórico de mensagens.</p>
-      </div>
+      <app-loading-skeleton layout="detail" label="A carregar conversa..." [rows]="2" *ngIf="folder !== 'DRAFTS' && isLoadingMessage" />
 
       <div
         class="reader-empty reader-error"
@@ -453,10 +441,7 @@
                   <strong>Anexos</strong>
                 </div>
 
-                <div class="thread-message-attachments-loading" *ngIf="isLoadingThreadMessageAttachments(message.id)">
-                  <span class="loading-spinner"></span>
-                  <span>A carregar anexos...</span>
-                </div>
+                <app-loading-skeleton layout="compact" label="A carregar anexos..." [rows]="2" *ngIf="isLoadingThreadMessageAttachments(message.id)"/>
 
                 <div class="thread-message-attachment-error" *ngIf="getThreadMessageAttachmentError(message.id) as attachmentError">
                   <span>{{ attachmentError }}</span>

@@ -20,16 +20,7 @@
     {{ loadErrorMessage }}
   </p>
 
-  <div
-    class="loading-state"
-    *ngIf="isLoading && !cards.length"
-  >
-    <span class="material-symbols-rounded">
-      progress_activity
-    </span>
-
-    <span>A carregar preços MIBGAS...</span>
-  </div>
+  <app-loading-skeleton layout="cards" label="A carregar preços MIBGAS..." [rows]="4" *ngIf="isLoading && !cards.length" />
 
   <section
     class="prices-grid"

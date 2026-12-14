@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit, ViewChild, inject } from '@angular/core';
 import {
@@ -30,7 +31,7 @@ const integerValidator: ValidatorFn = (control: AbstractControl): ValidationErro
 
 @Component({
   selector: 'app-companies',
-  imports: [CommonModule, ReactiveFormsModule, CompanyChargeback],
+  imports: [LoadingSkeleton, CommonModule, ReactiveFormsModule, CompanyChargeback],
   templateUrl: './companies.html',
   styleUrl: './companies.scss',
 })

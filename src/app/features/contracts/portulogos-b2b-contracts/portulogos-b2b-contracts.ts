@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
 import { ContractTableSettings } from '../../../shared/components/contract-table-settings/contract-table-settings';
 import { ContractTableCell } from '../../../shared/components/contract-table-cell/contract-table-cell';
@@ -37,7 +38,7 @@ import { ContractListFiltersComponent } from '../../../shared/components/contrac
 @Component({
   selector: 'app-portulogos-b2b-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
+  imports: [LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
   templateUrl: './portulogos-b2b-contracts.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './portulogos-b2b-contracts.scss',

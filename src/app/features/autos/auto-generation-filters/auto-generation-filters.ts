@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -144,7 +145,7 @@ const KNOWN_CALCULATION_STATUSES = [
 
 @Component({
   selector: 'app-auto-generation-filters',
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './auto-generation-filters.html',
   styleUrl: './auto-generation-filters.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

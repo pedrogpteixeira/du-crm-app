@@ -25,9 +25,7 @@
     </header>
 
     <div class="ticket-modal-body">
-      <p class="loading-message" *ngIf="isLoadingAssignment">
-        A carregar utilizadores...
-      </p>
+      <app-loading-skeleton layout="form" label="A carregar utilizadores..." [rows]="4" *ngIf="isLoadingAssignment"/>
 
       <p class="warning-message" *ngIf="hasPendingAttachmentRetry">
         O ticket foi criado, mas não foi possível carregar os documentos. Pode ajustar a seleção

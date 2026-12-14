@@ -79,7 +79,7 @@
         {{ assignmentErrorMessage }}
       </p>
 
-      <p class="muted" *ngIf="isLoadingAssignment">A carregar utilizadores e equipas...</p>
+      <app-loading-skeleton layout="form" label="A carregar utilizadores e equipas..." [rows]="2" *ngIf="isLoadingAssignment"/>
 
       <div class="form-grid two-columns" *ngIf="!isLoadingAssignment">
         <label>

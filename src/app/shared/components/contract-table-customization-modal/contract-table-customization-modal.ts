@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { AsyncPipe } from '@angular/common';
 import { AfterViewInit, Component, DestroyRef, ElementRef, EventEmitter, HostListener, Input, OnInit, Output, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,7 +23,7 @@ export function moveTableColumn(columns: readonly string[], key: string, target:
 
 @Component({
   selector: 'app-contract-table-customization-modal',
-  imports: [AsyncPipe, FormsModule],
+  imports: [LoadingSkeleton, AsyncPipe, FormsModule],
   templateUrl: './contract-table-customization-modal.html',
   styleUrl: './contract-table-customization-modal.scss',
 })

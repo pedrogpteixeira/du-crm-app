@@ -122,10 +122,7 @@
         }}</span>
       </header>
 
-      <div class="panel-loading" *ngIf="loading.atlas && !atlas">
-        <span class="material-symbols-rounded spinning">progress_activity</span> A carregar
-        monitorização Atlas...
-      </div>
+      <app-loading-skeleton layout="cards" label="A carregar monitorização Atlas..." [rows]="3" *ngIf="loading.atlas && !atlas" />
       <div class="section-error compact" *ngIf="errors.atlas">
         <span class="material-symbols-rounded">warning</span><span>{{ errors.atlas }}</span>
       </div>
@@ -249,10 +246,7 @@
         }}</span>
       </header>
 
-      <div class="panel-loading" *ngIf="loading.storage && !storage">
-        <span class="material-symbols-rounded spinning">progress_activity</span> A medir
-        armazenamento...
-      </div>
+      <app-loading-skeleton layout="cards" label="A medir armazenamento..." [rows]="3" *ngIf="loading.storage && !storage"/>
       <div class="section-error compact" *ngIf="errors.storage">
         <span class="material-symbols-rounded">warning</span><span>{{ errors.storage }}</span>
       </div>
@@ -344,10 +338,7 @@
       <span class="result-count" *ngIf="!loading.history">{{ history.length }} registos</span>
     </div>
 
-    <div class="panel-loading" *ngIf="loading.history && !history.length">
-      <span class="material-symbols-rounded spinning">progress_activity</span> A carregar
-      histórico...
-    </div>
+    <app-loading-skeleton layout="table" label="A carregar histórico..." [rows]="5" *ngIf="loading.history && !history.length" />
     <div class="section-error" *ngIf="errors.history">
       <span class="material-symbols-rounded">warning</span><span>{{ errors.history }}</span>
     </div>
@@ -468,10 +459,7 @@
         <span class="material-symbols-rounded">close</span>
       </button>
     </header>
-    <div class="panel-loading modal-loading" *ngIf="detailLoading">
-      <span class="material-symbols-rounded spinning">progress_activity</span> A carregar
-      detalhes...
-    </div>
+    <app-loading-skeleton layout="detail" label="A carregar detalhes..." [rows]="2" *ngIf="detailLoading" />
     <div class="section-error" *ngIf="detailError">
       <span class="material-symbols-rounded">warning</span><span>{{ detailError }}</span>
     </div>

@@ -51,10 +51,7 @@
     </div>
   </form>
 
-  <div class="loading-state" *ngIf="isLoading">
-    <span class="material-symbols-rounded spinning">progress_activity</span>
-    <span>A carregar TAR de gás...</span>
-  </div>
+  <app-loading-skeleton layout="table" label="A carregar TAR de gás..." [rows]="6" *ngIf="isLoading" [showHeader]="true"/>
 
   <p class="load-error-message" *ngIf="!isLoading && loadErrorMessage">
     {{ loadErrorMessage }}

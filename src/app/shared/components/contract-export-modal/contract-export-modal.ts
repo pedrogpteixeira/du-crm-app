@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { contractFilterPayload } from '../../../core/utils/contract-filter-transport';
 import { isInvalidContractFilter } from '../../../core/services/contract-filter-state';
 import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
@@ -27,7 +28,7 @@ interface ContractExportFieldGroup {
 
 @Component({
   selector: 'app-contract-export-modal',
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './contract-export-modal.html',
   styleUrl: './contract-export-modal.scss',
 })

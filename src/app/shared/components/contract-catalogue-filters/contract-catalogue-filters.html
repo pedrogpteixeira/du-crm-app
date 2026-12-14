@@ -17,7 +17,7 @@
     <div class="catalogue-editor-body">
     @if (s.notice) { <p class="catalogue-filter-notice" role="status">{{ s.notice }}</p> }
     @if (s.status === 'loading') {
-      <p class="catalogue-filter-notice" role="status">A carregar os filtros autorizados...</p>
+      <app-loading-skeleton layout="form" label="A carregar os filtros autorizados..." [rows]="3" />
     } @else if (s.status !== 'ready') {
       <div class="catalogue-filter-notice" role="alert">
         Não foi possível disponibilizar os filtros autorizados.

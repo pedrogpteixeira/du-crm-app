@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -41,7 +42,7 @@ interface IncludedComponentDisplayItem {
 
 @Component({
   selector: 'app-calculation-profiles',
-  imports: [CommonModule, FormsModule, CalculationProfileCreate],
+  imports: [LoadingSkeleton, CommonModule, FormsModule, CalculationProfileCreate],
   templateUrl: './calculation-profiles.html',
   styleUrl: './calculation-profiles.scss',
 })

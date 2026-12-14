@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -40,7 +41,7 @@ const CLOSED_CONTRACT_STATUSES = new Set([
 
 @Component({
   selector: 'app-client-detail',
-  imports: [CommonModule, RouterLink],
+  imports: [LoadingSkeleton, CommonModule, RouterLink],
   templateUrl: './client-detail.html',
   styleUrl: './client-detail.scss',
   changeDetection: ChangeDetectionStrategy.Eager,

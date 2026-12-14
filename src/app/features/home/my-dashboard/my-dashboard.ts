@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -13,7 +14,7 @@ import { Tickets } from '../../tickets/tickets/tickets';
 
 @Component({
   selector: 'app-my-dashboard',
-  imports: [CommonModule, Tickets],
+  imports: [LoadingSkeleton, CommonModule, Tickets],
   templateUrl: './my-dashboard.html',
   styleUrl: './my-dashboard.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

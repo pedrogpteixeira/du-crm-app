@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -50,6 +51,7 @@ import { FileDropzone } from '../file-dropzone/file-dropzone';
 @Component({
   selector: 'app-ticket-create-modal',
   imports: [
+    LoadingSkeleton,
     CommonModule,
     ReactiveFormsModule,
     FileDropzone,

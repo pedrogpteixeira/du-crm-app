@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { REPSOL_ID_REGISTO_MAX_LENGTH, REPSOL_ID_REGISTO_PATTERN, repsolIdRegistoValidationError } from '../../../core/utils/repsol-id-registo';
 import { REPSOL_SVA_TYPES, REPSOL_SVA_REQUIRED_MESSAGE, type RepsolSvaType, normalizeRepsolSvaType, repsolSvaValidationError, requiresRepsolSvaType, buildRepsolSvaPatch, isInvalidRepsolSvaTypeError } from '../../../core/utils/repsol-sva';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
@@ -169,6 +170,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 @Component({
   selector: 'app-repsol-contract-detail',
   imports: [
+    LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
     CommonModule,

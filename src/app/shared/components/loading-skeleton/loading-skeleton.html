@@ -1,0 +1,70 @@
+<span class="sr-only">{{ label }}</span>
+<div class="skeleton-content" aria-hidden="true" [attr.data-layout]="layout">
+  @switch (layout) {
+    @case ('table') {
+      <div class="skeleton-table" [class.contract-table]="contractTable" [style.min-width.px]="minWidth || null">
+        @if (showHeader) {
+          <div class="skeleton-row skeleton-table-header" [style.grid-template-columns]="tableGrid">
+            @if (selectionColumn) { <span class="bone checkbox-placeholder"></span> }
+            @for (column of columnIndexes; track column) { <span class="bone" [style.width]="width(0, column)"></span> }
+          </div>
+        }
+        @for (row of rowIndexes; track row) {
+          <div class="skeleton-row" [style.grid-template-columns]="tableGrid">
+            @if (selectionColumn) { <span class="bone checkbox-placeholder"></span> }
+            @for (column of columnIndexes; track column) { <span class="bone" [style.width]="width(row, column)"></span> }
+          </div>
+        }
+      </div>
+    }
+    @case ('kanban') {
+      <div class="skeleton-board">
+        @for (column of columnIndexes; track column) {
+          <div class="skeleton-lane">
+            <span class="bone lane-title"></span>
+            @for (row of rowIndexes; track row) {
+              <div class="skeleton-panel kanban-placeholder"><span class="bone short"></span><span class="bone heading"></span><span class="bone"></span><span class="bone medium"></span></div>
+            }
+          </div>
+        }
+      </div>
+    }
+    @case ('kanban-cards') {
+      <div class="skeleton-stack">
+        @for (row of rowIndexes; track row) {
+          <div class="skeleton-panel kanban-placeholder"><span class="bone short"></span><span class="bone heading"></span><span class="bone"></span><span class="bone medium"></span></div>
+        }
+      </div>
+    }
+    @case ('detail') {
+      <div class="skeleton-panel detail-heading"><span class="bone heading"></span><span class="bone short"></span></div>
+      <div class="detail-grid">
+        @for (row of rowIndexes; track row) {
+          <div class="skeleton-panel detail-panel"><span class="bone heading"></span><div class="field-grid">
+            @for (column of columnIndexes; track column) { <div class="field"><span class="bone short"></span><span class="bone value"></span></div> }
+          </div></div>
+        }
+      </div>
+    }
+    @case ('cards') {
+      <div class="card-grid">
+        @for (row of rowIndexes; track row) {
+          <div class="skeleton-panel card-placeholder"><span class="bone tile"></span><span class="bone heading"></span><span class="bone medium"></span></div>
+        }
+      </div>
+    }
+    @case ('form') {
+      <div class="field-grid form-placeholder">
+        @for (row of rowIndexes; track row) { <div class="field"><span class="bone short"></span><span class="bone input-placeholder"></span></div> }
+      </div>
+    }
+    @default {
+      @for (row of rowIndexes; track row) {
+        <div class="list-row">
+          @if (layout === 'list') { <span class="bone avatar"></span> }
+          <div class="list-copy"><span class="bone" [style.width]="width(row, 0)"></span><span class="bone short"></span></div>
+        </div>
+      }
+    }
+  }
+</div>

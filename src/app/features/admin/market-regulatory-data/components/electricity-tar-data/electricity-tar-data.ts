@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -72,7 +73,7 @@ const UNIT_LABELS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-electricity-tar-data',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './electricity-tar-data.html',
   styleUrl: '../regulatory-dataset.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

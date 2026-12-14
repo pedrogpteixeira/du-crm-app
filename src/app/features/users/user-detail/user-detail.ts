@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -56,6 +57,7 @@ type FeedbackType = 'success' | 'error';
 @Component({
   selector: 'app-user-detail',
   imports: [
+    LoadingSkeleton,
     CommonModule,
     FormsModule,
     RouterLink,

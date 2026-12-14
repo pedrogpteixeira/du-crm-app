@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -44,7 +45,7 @@ interface MibgasPriceCard {
 @Component({
   selector: 'app-mibgas-prices',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [LoadingSkeleton, CommonModule, ReactiveFormsModule],
   templateUrl: './mibgas-prices.html',
   styleUrl: './mibgas-prices.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

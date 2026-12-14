@@ -26,13 +26,7 @@
         >
       </header>
 
-      <div class="list-loading" *ngIf="isLoading">
-        <span class="loading-spinner"></span>
-        <div>
-          <strong>A carregar templates</strong>
-          <span>A consultar a biblioteca disponível.</span>
-        </div>
-      </div>
+      <app-loading-skeleton layout="list" label="A carregar templates..." [rows]="5" *ngIf="isLoading" />
 
       <div class="inline-state error-state" *ngIf="!isLoading && loadError && !templates.length">
         <span class="material-symbols-rounded">error</span>

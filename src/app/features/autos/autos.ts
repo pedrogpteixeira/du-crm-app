@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -109,6 +110,7 @@ interface AutoDatePreset {
 @Component({
   selector: 'app-autos',
   imports: [
+    LoadingSkeleton,
     CommonModule,
     FormsModule,
     RouterLink,

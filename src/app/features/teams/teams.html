@@ -121,12 +121,8 @@
       <div *ngIf="isSuperAdmin" class="wallet-action-heading">Ações</div>
     </div>
 
-    <p
-      *ngIf="isLoading"
-      class="loading"
-    >
-      A carregar equipas...
-    </p>
+    <app-loading-skeleton layout="table" label="A carregar equipas..." [rows]="7" *ngIf="isLoading && !visibleTeams.length" [columns]="isSuperAdmin ? 5 : 4"/>
+  <p class="loading" role="status" *ngIf="isLoading && visibleTeams.length">A atualizar equipas...</p>
 
     <p
       *ngIf="errorMessage"

@@ -152,10 +152,7 @@
     </button>
   </section>
 
-  <div class="loading-state" *ngIf="isLoading">
-    <span class="loading-spinner" aria-hidden="true"></span>
-    <p>A carregar Tickets...</p>
-  </div>
+  <app-loading-skeleton layout="list" label="A carregar tickets..." [rows]="6" *ngIf="isLoading" />
 
   <div class="error-state" *ngIf="!isLoading && errorMessage">
     <span class="material-symbols-rounded" aria-hidden="true">error</span>

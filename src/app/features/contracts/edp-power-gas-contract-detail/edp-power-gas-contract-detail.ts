@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
 import { isContractDuplicateAllowed, storeContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
@@ -170,6 +171,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 @Component({
   selector: 'app-edp-power-gas-contract-detail',
   imports: [
+    LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
     CommonModule,

@@ -21,10 +21,7 @@
   </header>
 
   <section class="companies-card">
-    <div class="loading-state" *ngIf="isLoading">
-      <span class="material-symbols-rounded spinning">progress_activity</span>
-      <span>A carregar Comercializadoras...</span>
-    </div>
+    <app-loading-skeleton layout="cards" label="A carregar comercializadoras..." [rows]="6" *ngIf="isLoading" />
 
     <div class="empty-state" *ngIf="!isLoading && !errorMessage && companies.length === 0">
       <span class="material-symbols-rounded">domain_disabled</span>

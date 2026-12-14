@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -84,7 +85,7 @@ interface PowerCommissionFormValue {
 
 @Component({
   selector: 'app-team-detail',
-  imports: [CommonModule, RouterLink, FormsModule, ReactiveFormsModule],
+  imports: [LoadingSkeleton, CommonModule, RouterLink, FormsModule, ReactiveFormsModule],
   templateUrl: './team-detail.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './team-detail.scss',

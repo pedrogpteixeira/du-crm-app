@@ -205,6 +205,7 @@
   </article>
 
   <!-- RESULTADOS -->
+  <app-loading-skeleton layout="list" label="A pesquisar tarifários..." [rows]="5" *ngIf="isSearching && !tariffs.length"/>
 
   <section
     class="results-layout"

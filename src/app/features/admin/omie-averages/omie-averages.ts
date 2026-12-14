@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectorRef,
@@ -25,7 +26,7 @@ import { IndexedEnergyAverageService } from '../../../core/services/indexed-ener
 
 @Component({
   selector: 'app-omie-averages',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [LoadingSkeleton, CommonModule, ReactiveFormsModule],
   templateUrl: './omie-averages.html',
   styleUrl: './omie-averages.scss',
 })

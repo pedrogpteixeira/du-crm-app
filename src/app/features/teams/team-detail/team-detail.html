@@ -1,10 +1,6 @@
 <section class="team-detail-page">
-  <p
-    class="loading"
-    *ngIf="isLoading"
-  >
-    A carregar equipa...
-  </p>
+  <app-loading-skeleton layout="detail" label="A carregar equipa..." [rows]="3" *ngIf="isLoading && !team" />
+  <p class="loading" role="status" *ngIf="isLoading && team">A atualizar equipa...</p>
 
   <ng-container *ngIf="team">
     <div class="breadcrumb">
@@ -577,17 +573,7 @@
         </div>
 
         <ng-container *ngIf="commissionsExpanded">
-          <p
-            class="commissions-loading"
-            *ngIf="
-              isLoadingCommissions ||
-              isLoadingCompanies
-            "
-          >
-            <span class="loading-spinner"></span>
-
-            A carregar comissões...
-          </p>
+          <app-loading-skeleton layout="cards" label="A carregar comissões..." [rows]="4" *ngIf="isLoadingCommissions || isLoadingCompanies" />
 
           <div
             class="commission-error-message"
@@ -1089,16 +1075,7 @@
         </div>
       </div>
 
-      <p
-        class="modal-loading"
-        *ngIf="isLoadingUsers"
-      >
-        <span
-          class="loading-spinner"
-        ></span>
-
-        A carregar utilizadores...
-      </p>
+      <app-loading-skeleton layout="list" label="A carregar utilizadores..." [rows]="4" *ngIf="isLoadingUsers" />
 
       <div
         class="available-users-list"
@@ -1433,7 +1410,7 @@
               {{ selectedCommissionTeamIds.length }} de {{ activeCommissionTeams.length }} selecionadas
             </span>
           </div>
-          <p class="commission-helper" *ngIf="isLoadingBulkTeams">A carregar equipas...</p>
+          <app-loading-skeleton layout="compact" label="A carregar equipas..." [rows]="3" *ngIf="isLoadingBulkTeams"/>
           <div *ngIf="bulkTeamsError" class="coverage-error" role="alert">
             {{ bulkTeamsError }}
             <button type="button" class="commission-disclosure" (click)="loadBulkCommissionTeams()">Tentar novamente</button>

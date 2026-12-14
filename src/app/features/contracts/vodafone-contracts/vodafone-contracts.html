@@ -63,7 +63,7 @@
     ></app-contract-list-filters>
   </section>
 
-  <p class="loading" role="status" *ngIf="viewMode === 'kanban' && !contractFiltersUsable && isLoadingKanban">A carregar os filtros autorizados...</p>
+  <app-loading-skeleton layout="kanban" label="A carregar contratos..." [rows]="3" [columns]="4" *ngIf="viewMode === 'kanban' && !contractFiltersUsable && isLoadingKanban"/>
   <p class="error-message" role="alert" *ngIf="viewMode === 'kanban' && errorMessage">{{ errorMessage }}</p>
 
   <div class="contracts-total-summary" [class.has-filter-summary]="hasActiveFilters()" *ngIf="!isLoading && !errorMessage">
@@ -180,7 +180,8 @@
       </div>
     </div>
 
-    <p class="loading" *ngIf="isLoading">A carregar contratos...</p>
+    <app-loading-skeleton layout="table" label="A carregar contratos..." [rows]="8" *ngIf="isLoading && !tableRows.length" [columns]="tableHeaders.length || 8" [showHeader]="!tableReady" [gridColumns]="customizedTable ? dynamicGrid.columns : ''" [minWidth]="customizedTable ? dynamicGrid.minWidth : 1370" [contractTable]="true" [selectionColumn]="true"/>
+    <p class="loading" role="status" *ngIf="isLoading && tableRows.length">A atualizar contratos...</p>
 
     <p class="error-message" *ngIf="errorMessage">
       {{ errorMessage }}
@@ -353,11 +354,12 @@
             </span>
           </a>
 
-          <p class="empty-column" *ngIf="!getContractsByStatus(status).length">
+          <p class="empty-column" *ngIf="!getContractsByStatus(status).length && !isLoadingKanban && !isLoadingStatus(status)">
             {{ hasActiveFilters() ? 'Sem contratos com os filtros atuais.' : 'Sem contratos.' }}
           </p>
 
-          <p class="column-loading" *ngIf="isLoadingStatus(status)">A carregar mais contratos...</p>
+          <app-loading-skeleton layout="kanban-cards" label="A carregar contratos..." [rows]="3" *ngIf="(isLoadingKanban || isLoadingStatus(status)) && !getContractsByStatus(status).length"/>
+          <p class="column-loading" *ngIf="isLoadingStatus(status) && getContractsByStatus(status).length">A carregar mais contratos...</p>
 
           <button
             type="button"

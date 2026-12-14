@@ -963,3 +963,7 @@
     border-radius: 18px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-card { animation: none; }
+}

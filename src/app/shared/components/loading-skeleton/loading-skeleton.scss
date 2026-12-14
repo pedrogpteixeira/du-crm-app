@@ -1,0 +1,42 @@
+:host {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  color: var(--app-text-muted, #64748b);
+  --skeleton-base: var(--app-border, #e2e8f0);
+  --skeleton-highlight: var(--app-border-strong, #cbd5e1);
+}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.skeleton-content { pointer-events: none; user-select: none; min-width: 0; }
+.bone { display: block; min-width: 0; width: 100%; height: 11px; border-radius: 5px; background: var(--skeleton-base); animation: crm-skeleton-pulse 1.6s ease-in-out infinite alternate; animation-delay: 150ms; }
+.short { width: 38%; height: 9px; }
+.medium { width: 64%; }
+.heading { width: 65%; height: 16px; }
+.value { height: 17px; width: 82%; }
+.skeleton-row { display: grid; align-items: center; gap: 12px; min-height: 45px; padding: 10px 14px; border-bottom: 1px solid var(--app-border, #e2e8f0); }
+.skeleton-table-header { min-height: 40px; background: var(--app-surface-muted, #f8fafc); }
+.skeleton-panel { background: var(--app-surface, white); border: 1px solid var(--app-border, #e2e8f0); border-radius: 12px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.detail-heading { margin-bottom: 14px; min-height: 76px; }
+.detail-grid, .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.detail-panel { min-height: 140px; align-content: start; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 16px; }
+.field { min-width: 0; display: grid; gap: 8px; }
+.form-placeholder { padding: 12px 0; }
+.input-placeholder { height: 38px; }
+.tile { height: 56px; width: 56px; border-radius: 10px; }
+.card-placeholder { min-height: 126px; align-content: start; }
+.skeleton-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 12px; overflow-x: auto; padding: 2px 0 8px; }
+.skeleton-lane { display: grid; gap: 10px; align-content: start; background: var(--app-surface-muted, #f8fafc); padding: 10px; border-radius: 10px; border: 1px solid var(--app-border, #e2e8f0); }
+.lane-title { height: 20px; width: 58%; margin: 4px; }
+.kanban-placeholder { min-height: 120px; padding: 12px; }
+.list-row { display: flex; gap: 12px; align-items: center; padding: 12px 8px; border-bottom: 1px solid var(--app-border, #e2e8f0); min-height: 48px; }
+.avatar { height: 34px; width: 34px; flex: 0 0 34px; border-radius: 50%; }
+.list-copy { display: grid; gap: 8px; flex: 1; min-width: 0; }
+[data-layout='compact'] .list-row { min-height: 32px; padding: 7px 4px; }
+@keyframes crm-skeleton-pulse { from { background-color: var(--skeleton-base); } to { background-color: var(--skeleton-highlight); } }
+@media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
+@media (max-width: 600px) { .skeleton-panel { padding: 12px; } .skeleton-row { gap: 8px; padding-inline: 8px; } .detail-grid, .card-grid { gap: 8px; } }
+
+.skeleton-stack { display: grid; gap: 10px; }
+.checkbox-placeholder { width: 14px; height: 14px; justify-self: center; border-radius: 3px; }
+.contract-table .skeleton-row { gap: 16px; padding-inline: 8px; }

@@ -100,10 +100,7 @@
 
   @switch (view.kind) {
     @case ('loading') {
-      <section class="wallet-card wallet-status" role="status">
-        <span class="wallet-spinner" aria-hidden="true"></span>
-        <strong>A carregar conta corrente...</strong>
-      </section>
+      <app-loading-skeleton layout="table" label="A carregar conta corrente..." [rows]="6" [showHeader]="true"/>
     }
     @case ('error') {
       @if (!filterError()) {

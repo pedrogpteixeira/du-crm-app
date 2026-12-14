@@ -7,10 +7,7 @@
     </div>
   </header>
 
-  <div class="loading-state" *ngIf="isLoading && !cards.length">
-    <span class="material-symbols-rounded">progress_activity</span>
-    <span>A carregar médias OMIE...</span>
-  </div>
+  <app-loading-skeleton layout="cards" label="A carregar médias OMIE..." [rows]="4" *ngIf="isLoading && !cards.length" />
 
   <section class="averages-grid">
     <article class="average-card" *ngFor="let card of cards">

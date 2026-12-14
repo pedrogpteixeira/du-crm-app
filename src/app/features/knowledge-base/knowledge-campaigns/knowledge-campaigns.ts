@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -55,7 +56,7 @@ interface CampaignCreationOutcome {
 
 @Component({
   selector: 'app-knowledge-campaigns',
-  imports: [CommonModule, RouterLink, FormsModule, FileDropzone],
+  imports: [LoadingSkeleton, CommonModule, RouterLink, FormsModule, FileDropzone],
   templateUrl: './knowledge-campaigns.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './knowledge-campaigns.scss',

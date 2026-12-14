@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { REPSOL_ID_REGISTO_MAX_LENGTH, REPSOL_ID_REGISTO_PATTERN, repsolIdRegistoValidationError } from '../../../core/utils/repsol-id-registo';
 import { REPSOL_SVA_TYPES, REPSOL_SVA_REQUIRED_MESSAGE, type RepsolSvaType, normalizeRepsolSvaType, repsolSvaValidationError, isInvalidRepsolSvaTypeError } from '../../../core/utils/repsol-sva';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
@@ -89,6 +90,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
 @Component({
   selector: 'app-repsol-contract-create',
   imports: [
+    LoadingSkeleton,
     EditableSelectCombobox,
     CommonModule,
     FormsModule,

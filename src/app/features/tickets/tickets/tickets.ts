@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -62,7 +63,7 @@ interface TicketCompanyOption {
 
 @Component({
   selector: 'app-tickets',
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, RouterLink, FormsModule],
   templateUrl: './tickets.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './tickets.scss',

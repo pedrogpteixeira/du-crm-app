@@ -59,10 +59,7 @@
     </article>
   </div>
 
-  <div class="loading-state" *ngIf="hasAppliedFilters && isLoading">
-    <span class="material-symbols-rounded spinning">progress_activity</span>
-    <span>A carregar valores REN/ERC...</span>
-  </div>
+  <app-loading-skeleton layout="table" label="A carregar valores REN/ERC..." [rows]="6" *ngIf="hasAppliedFilters && isLoading" [showHeader]="true"/>
 
   <p class="load-error-message" *ngIf="hasAppliedFilters && !isLoading && loadErrorMessage">
     {{ loadErrorMessage }}

@@ -24,10 +24,7 @@
     </header>
 
     @if (loading) {
-    <div class="state" role="status">
-      <span class="material-symbols-rounded spinning">progress_activity</span> A carregar
-      configuração...
-    </div>
+    <app-loading-skeleton layout="form" label="A carregar configuração..." [rows]="4" />
     } @if (error) {
     <div class="error" role="alert">{{ error }}</div>
     @if (!config && !loading) {

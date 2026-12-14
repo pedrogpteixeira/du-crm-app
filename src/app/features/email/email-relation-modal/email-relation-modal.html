@@ -17,7 +17,7 @@
         <span>{{ relations.length }}</span>
       </div>
 
-      <p class="muted" *ngIf="isLoadingRelations">A carregar associações...</p>
+      <app-loading-skeleton layout="compact" label="A carregar associações..." [rows]="2" *ngIf="isLoadingRelations"/>
       <div class="relations-error" *ngIf="!isLoadingRelations && relationsError"><span>{{ relationsError }}</span><button type="button" (click)="retryLoadRelations()">Tentar novamente</button></div>
       <p class="muted" *ngIf="!isLoadingRelations && !relationsError && !relations.length">Este email ainda não está associado a nenhum registo.</p>
 
@@ -66,7 +66,7 @@
       </label>
 
       <p class="muted" *ngIf="query.trim().length < 2">Escreve pelo menos 2 caracteres para pesquisar.</p>
-      <p class="muted" *ngIf="isSearching">A pesquisar...</p>
+      <app-loading-skeleton layout="list" label="A pesquisar..." [rows]="3" *ngIf="isSearching"/>
       <p class="error" *ngIf="searchError">{{ searchError }}</p>
       <p class="muted" *ngIf="!isSearching && !searchError && query.trim().length >= 2 && !results.length">Não foram encontrados resultados acessíveis.</p>
 

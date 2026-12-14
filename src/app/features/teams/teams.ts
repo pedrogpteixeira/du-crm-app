@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -34,6 +35,7 @@ interface CreateTeamForm {
 @Component({
   selector: 'app-teams',
   imports: [
+    LoadingSkeleton,
     CommonModule,
     RouterLink,
     FormsModule,

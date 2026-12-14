@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectorRef,
@@ -32,7 +33,7 @@ import {
 
 @Component({
   selector: 'app-company-chargeback',
-  imports: [CommonModule, FormsModule],
+  imports: [LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './company-chargeback.html',
   styleUrl: './company-chargeback.scss',
 })

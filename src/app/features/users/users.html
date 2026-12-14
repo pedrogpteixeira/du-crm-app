@@ -150,7 +150,7 @@
         <span>Estado</span>
       </div>
 
-      <p class="loading" *ngIf="isLoading">A carregar utilizadores...</p>
+      <app-loading-skeleton layout="table" label="A carregar utilizadores..." [rows]="8" *ngIf="isLoading" [columns]="4"/>
 
       <ng-container *ngIf="!isLoading">
         <ng-container *ngIf="onlineUsers$ | async as onlineUsers">

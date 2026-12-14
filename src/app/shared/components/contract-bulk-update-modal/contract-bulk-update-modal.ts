@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { contractFilterPayload } from '../../../core/utils/contract-filter-transport';
 import { isInvalidContractFilter } from '../../../core/services/contract-filter-state';
 import { isRepsolSvaType, isInvalidRepsolSvaTypeError, REPSOL_SVA_REQUIRED_MESSAGE } from '../../../core/utils/repsol-sva';
@@ -45,7 +46,7 @@ type BulkUpdateModalPhase = 'configure' | 'review' | 'result';
 
 @Component({
   selector: 'app-contract-bulk-update-modal',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [LoadingSkeleton, CommonModule, FormsModule, RouterLink],
   templateUrl: './contract-bulk-update-modal.html',
   styleUrl: './contract-bulk-update-modal.scss',
 })

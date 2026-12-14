@@ -16,7 +16,7 @@
     </div>
   </header>
 
-  <div class="panel-state" *ngIf="isLoading">A carregar emails associados...</div>
+  <app-loading-skeleton layout="list" label="A carregar emails associados..." [rows]="3" *ngIf="isLoading" />
   <div class="panel-state error" *ngIf="!isLoading && loadError">
     <span>{{ loadError }}</span>
     <button type="button" (click)="refresh()">Tentar novamente</button>

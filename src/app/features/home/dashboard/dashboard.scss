@@ -955,3 +955,8 @@
     transform: rotate(360deg);
   }
 }
+
+/* Respect accessibility settings on the existing KPI and chart placeholders. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after { animation: none; }
+}
