@@ -263,7 +263,8 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two">
+        <div class="status-sale-row" [class.status-sale-row--three]="isProLayout()"
+          [class.status-sale-row--two]="!isProLayout()">
           <label>
             Agendamento
 
@@ -276,6 +277,14 @@
             <input type="date" [(ngModel)]="contractForm.dataContrato" />
           </label>
 
+          <label>
+            Data de assinatura
+
+            <input type="date" [(ngModel)]="contractForm.dataAssinatura" />
+          </label>
+        </div>
+
+        <div class="status-sale-row status-sale-row--two">
           <label *ngIf="isProLayout()">
             Data de Registo
 

@@ -25,6 +25,7 @@
           *ngIf="canDuplicateContract && !isEditing"
           type="button"
           class="secondary-button duplicate-action-button"
+          [disabled]="brokerAcceptanceBusy || isLoading"
           (click)="duplicateContract()"
         >
           Duplicar
@@ -33,7 +34,7 @@
           *ngIf="canDeleteContract && !isEditing"
           type="button"
           class="secondary-button delete-contract-action-button"
-          [disabled]="isDeletingContract"
+          [disabled]="isDeletingContract || brokerAcceptanceBusy || isLoading"
           (click)="requestDeleteContract()"
         >
           Eliminar
@@ -44,6 +45,7 @@
           *ngIf="canEditContract && !isEditing"
           type="button"
           class="primary-button edit-action-button"
+          [disabled]="brokerAcceptanceBusy || isLoading"
           (click)="startEditing()"
         >
           Editar
@@ -359,7 +361,7 @@
               </div>
 
 
-              <div class="status-sale-row status-sale-row--two">
+              <div class="status-sale-row status-sale-row--three">
                 <label>
                   Data Contrato
 
@@ -392,6 +394,22 @@
                   </ng-template>
                 </label>
 
+                <label>
+                  Data de assinatura
+
+                  <input
+                    *ngIf="isEditing; else dataAssinaturaView"
+                    type="date"
+                    [(ngModel)]="editForm.dataAssinatura"
+                  />
+
+                  <ng-template #dataAssinaturaView>
+                    <strong>{{ formatDateOnly(contract.dataAssinatura) }}</strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two">
                 <label>
                   <span class="data-registo-label">
                     Data de Registo
@@ -604,6 +622,14 @@
             </div>
           </div>
         </article>
+
+        <app-broker-contract-recommendation
+          *ngIf="canViewBrokerRecommendation && !isEditing"
+          [contract]="contract"
+          [canAccept]="canEditContract && !isLoading && !isSaving && !isDeletingContract && !showDeleteContractConfirm"
+          (accepted)="onBrokerRecommendationAccepted()"
+          (reloadRequested)="onBrokerRecommendationReload()"
+        />
 
         <!-- =========================
              3. DADOS CLIENTE / EMPRESA

@@ -153,7 +153,7 @@ export interface RepsolContractDetail {
   motivoAnulacaoOutras?: string | null;
 
   agendamento?: string;
-  dataAssinatura?: string;
+  dataAssinatura?: string | null;
   dataContrato?: string;
   dataRegisto?: string;
   dataAtivacaoCPE?: string;
@@ -278,6 +278,7 @@ export type UpdateRepsolContractRequest = Partial<
     | 'telefone'
     | 'potencia'
     | 'escalao'
+    | 'dataAssinatura'
     | 'dataRegisto'
     | 'dataAtivacaoCPE'
     | 'dataBaixaCPE'
@@ -285,6 +286,7 @@ export type UpdateRepsolContractRequest = Partial<
     | 'dataBaixaCUI'
   >
 > & {
+  dataAssinatura?: string | null;
   dataRegisto?: string | null;
   dataAtivacaoCPE?: string | null;
   dataBaixaCPE?: string | null;

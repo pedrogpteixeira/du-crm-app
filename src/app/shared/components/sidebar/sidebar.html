@@ -353,6 +353,16 @@
       </a>
 
       <a
+        *ngIf="canAccessIntegrations()"
+        routerLink="/home/admin/integrations"
+        routerLinkActive="active"
+        title="Integrações"
+      >
+        <span class="icon material-symbols-rounded">hub</span>
+        <span class="label">Integrações</span>
+      </a>
+
+      <a
         *ngIf="canAccessRoles('Super Admin')"
         routerLink="/home/admin/backups"
         routerLinkActive="active"

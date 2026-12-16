@@ -1,0 +1,92 @@
+@if (allowed) {
+  <article class="broker-card" aria-label="Recomendações Repsol Broker">
+    <header class="broker-header">
+      <button class="section-toggle" type="button" (click)="expanded.set(!expanded())" [attr.aria-expanded]="expanded()" [disabled]="submitting()">
+        <span class="material-symbols-rounded" aria-hidden="true">sync_alt</span>
+        <span>Repsol Broker</span>
+        <span class="material-symbols-rounded chevron" aria-hidden="true">{{ expanded() ? 'expand_less' : 'expand_more' }}</span>
+      </button>
+      @if (status() === 'ready') {
+        @if (needsReview) { <span class="tag review">Revisão necessária</span> }
+        @else if (differences) { <span class="tag different">{{ differences }} {{ differences === 1 ? 'divergência' : 'divergências' }}</span> }
+        @else { <span class="tag same">Sem divergências identificadas</span> }
+      }
+    </header>
+    @if (expanded()) {
+      <div class="broker-content" [attr.aria-busy]="submitting() || status() === 'loading'">
+        <div class="broker-intro"><p>Compare os valores do CRM com os do Broker.</p><button class="refresh" type="button" (click)="refresh()" [disabled]="submitting() || status() === 'loading' || status() === 'no-id'"><span class="material-symbols-rounded" aria-hidden="true">refresh</span> {{ reloadRequired() ? 'Recarregar contrato' : 'Atualizar consulta' }}</button></div>
+        @switch (status()) {
+          @case ('accepted') { <p class="message" role="status">Recomendações guardadas. A recarregar o contrato; se necessário, atualize a página.</p> }
+          @case ('loading') { <p class="message" role="status">A consultar recomendações...</p> }
+          @case ('no-id') { <p class="message">Preencha o ID Registo do contrato para permitir a correspondência com o Broker.</p> }
+          @case ('empty') { <p class="message">Não existe uma recomendação publicada válida para este contrato. Pode ainda não ter sido sincronizado ou a identificação pode necessitar de revisão.</p> }
+          @case ('error') { <p class="message error" role="alert">{{ error() }}</p> }
+          @case ('ready') {
+            @if (response(); as result) {
+              @let latest = result.recommendation;
+              @let detail = latest.detail;
+              <div class="observation"><span>Última observação: <strong>{{ formatObserved(latest.observedAt) }}</strong></span><span>ID Registo: <strong>{{ latest.idRegisto }}</strong></span></div>
+              @if (productChanged) { <p class="message error" role="status">O produto atual difere do produto publicado. É necessária uma nova sincronização.</p> }
+              @if (latest.publicationMode !== 'recommendation-only') { <p class="message">Observação histórica anterior à política de só recomendações.</p> }
+              <div class="comparison-state">
+                <div><span class="muted">Estado atual CRM</span><strong>{{ contract.estado }}</strong></div>
+                <span class="material-symbols-rounded arrow" aria-hidden="true">arrow_forward</span>
+                <div><span class="muted">Estado recomendado</span><strong>{{ detail.recommendedState || 'Por determinar' }}</strong></div>
+                <div class="state-choice"><span class="tag" [class]="stateStatus">{{ statusLabel(stateStatus) }}</span>
+                  @if (isEligible('estado')) {
+                    <label class="field-choice"><input type="checkbox" [checked]="selected().includes('estado')" (change)="toggleField('estado',$any($event.target).checked)" [disabled]="reviewing() || submitting()" /> Aplicar estado</label>
+                  }
+                </div>
+              </div>
+              <div class="date-scroll" tabindex="0" role="region" aria-label="Comparação de datas">
+                <table><thead><tr><th scope="col">Data</th><th scope="col">CRM</th><th scope="col">Broker</th><th scope="col">Comparação</th>@if (eligible.length) { <th scope="col" class="choice-cell">Aplicar</th> }</tr></thead><tbody>
+                  @for (row of rows; track row.field) {
+                    <tr><th scope="row">{{ row.label }}</th><td>{{ dateLabel(row.current) }}</td><td>{{ dateLabel(row.proposed) }}</td><td><span class="tag" [class]="row.status">{{ statusLabel(row.status) }}</span>@if (row.status === 'review') { <small>{{ row.explanation }}</small> }</td>
+                      @if (eligible.length) { <td class="choice-cell">@if (isEligible(row.field)) {<input type="checkbox" [attr.aria-label]="'Aplicar ' + row.label" [checked]="selected().includes(row.field)" (change)="toggleField(row.field,$any($event.target).checked)" [disabled]="reviewing() || submitting()" /> } @else {<span class="muted">—</span>}</td> }
+                    </tr>
+                  }
+                </tbody></table>
+              </div>
+              @if (canAccept && differences && !result.acceptanceReady) {
+                <p class="message">Para aceitar recomendações, publique novamente o relatório e confirme que a identidade do fornecimento continua válida.</p>
+              }
+              @if (canAccept && detail.recommendedState === 'Cancelado' && stateStatus === 'different') {
+                <p class="message">O cancelamento deve ser confirmado no editor normal do contrato, com o motivo e as datas de baixa.</p>
+              }
+              @if (submitting() && !eligible.length) { <p class="message" role="status">A confirmar as alterações no contrato...</p> }
+              @if (eligible.length) {
+                <section class="acceptance" aria-label="Aplicar recomendações">
+                  @if (!reviewing()) {
+                    <div class="acceptance-actions selection-toolbar">
+                      <div class="selection-summary"><span aria-live="polite">{{ selectedItems.length }} de {{ eligible.length }} selecionadas</span><button class="refresh" type="button" (click)="selectAll()" [disabled]="submitting()">{{ selectedItems.length === eligible.length ? 'Desmarcar todas' : 'Selecionar todas' }}</button></div>
+                      <button class="accept-button" type="button" [disabled]="!selectedItems.length || submitting()" (click)="reviewSelection()"><span class="material-symbols-rounded" aria-hidden="true">check</span> Aplicar selecionadas</button>
+                    </div>
+                  } @else {
+                    <strong class="confirmation-title">Confirmar alterações</strong>
+                    @for (item of selectedItems; track item.field) {<div class="acceptance-row"><span><strong>{{item.label}}</strong><small>{{item.current}} → {{item.proposed}}</small></span></div>}
+                    <p class="message">Apenas os campos selecionados serão guardados. As alterações podem influenciar os Autos e chargebacks.</p>
+                    <div class="acceptance-actions"><button class="refresh" type="button" [disabled]="submitting()" (click)="reviewing.set(false)">Voltar</button><button class="accept-button" type="button" [disabled]="submitting()" (click)="confirmSelection()">{{submitting() ? 'A guardar...' : 'Confirmar alterações'}}</button></div>
+                  }
+                </section>
+              }
+              <details class="evidence" [open]="needsReview">
+                <summary>Fundamentação e avisos</summary>
+                <dl><div><dt>Regra</dt><dd>{{ detail.ruleId || 'Por determinar' }}</dd></div><div><dt>Matriz</dt><dd>{{ detail.matrixVersion }}</dd></div><div><dt>Estado geral</dt><dd>{{ detail.broker.estado.value || '—' }}</dd></div><div><dt>Ucloud Luz</dt><dd>{{ detail.broker.electricity.value || '—' }}</dd></div><div><dt>Ucloud Gás</dt><dd>{{ detail.broker.gas.value || '—' }}</dd></div><div><dt>Data do estado na origem</dt><dd>{{ detail.broker.dataEstado || '—' }}</dd></div></dl>
+                @if (detail.matchingWarnings.length || detail.reviewReasons.length || detail.normalizationWarnings.length || detail.dateWarnings.length) {
+                  <ul class="warnings">
+                    @for (warning of detail.matchingWarnings; track $index) { <li>{{ reasonLabel(warning) }}</li> }
+                    @for (warning of detail.reviewReasons; track $index) { <li>{{ reasonLabel(warning) }}</li> }
+                    @for (warning of detail.normalizationWarnings; track $index) { <li>{{ reasonLabel(warning.code) }} · {{ warning.field }}</li> }
+                    @for (warning of detail.dateWarnings; track $index) { <li>{{ reasonLabel(warning.code) }}{{ warning.field ? ' · ' + warning.field : '' }}</li> }
+                  </ul>
+                }
+                @if (detail.cancellation; as cancellation) { <p>Motivo sugerido: {{ cancellation.motivoAnulacao }} — {{ cancellation.motivoAnulacaoOutras }}</p> }
+              </details>
+              <p class="note"><span class="material-symbols-rounded" aria-hidden="true">info</span><span>A identidade e os avisos referem-se à última publicação. Só a confirmação dos campos selecionados altera o contrato.</span></p>
+            }
+          }
+        }
+      </div>
+    }
+  </article>
+}

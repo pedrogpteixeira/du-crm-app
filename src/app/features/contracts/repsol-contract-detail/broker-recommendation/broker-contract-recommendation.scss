@@ -1,0 +1,94 @@
+@use '../../../admin/integrations/integration-layout' as *;
+:host { display:block; min-width:0; }
+.broker-card { container-type:inline-size; background:var(--app-surface); color:var(--app-text); border:1px solid var(--app-border); border-radius:22px; padding:18px 24px; box-shadow:0 14px 40px rgba(15,23,42,.08); }
+.broker-header,.broker-intro,.observation { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.section-toggle { display:flex; align-items:center; flex:1; min-width:160px; gap:8px; padding:0; border:0; background:none; color:var(--app-text); font:inherit; font-size:15px; font-weight:800; text-align:left; cursor:pointer; }
+.section-toggle .chevron { margin-left:auto; }
+.material-symbols-rounded { font-size:20px; color:var(--app-text-muted); flex-shrink:0; }
+.broker-content { display:flex; flex-direction:column; gap:14px; padding-top:14px; }
+p { margin:0; font-size:13px; line-height:1.55; color:var(--app-text-muted); }
+.broker-intro p { flex:1; min-width:180px; }
+.refresh { @include integration-action(true); }
+button:focus-visible,summary:focus-visible,.date-scroll:focus-visible { outline:2px solid var(--app-accent); outline-offset:3px; }
+.observation { font-size:12px; color:var(--app-text-muted); }
+.observation strong { color:var(--app-text); }
+.comparison-state { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) max-content; align-items:center; gap:12px; padding:12px; background:var(--app-surface-muted); border:1px solid var(--app-border); border-radius:12px; }
+.comparison-state > div:not(.state-choice) { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.muted { color:var(--app-text-muted); font-size:12px; }
+.tag { display:inline-block; max-width:100%; border-radius:7px; padding:4px 7px; font-weight:700; font-size:11px; line-height:1.3; background:var(--app-surface-muted); border:1px solid var(--app-border); color:var(--app-text-muted); }
+.tag.different { color:var(--app-info); background:var(--app-info-soft); }
+.tag.review { color:var(--app-warning); background:var(--app-warning-soft); }
+.tag.same { color:var(--app-success); background:var(--app-success-soft); }
+.date-scroll { overflow-x:auto; min-width:0; }
+table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; }
+th,td { padding:9px 8px; border-bottom:1px solid var(--app-border); vertical-align:top; }
+thead th { color:var(--app-text-muted); font-size:11px; text-transform:uppercase; letter-spacing:.03em; }
+tbody th { font-weight:700; min-width:90px; }
+td small { display:block; color:var(--app-text-muted); font-size:11px; margin-top:4px; line-height:1.4; }
+.evidence { border:1px solid var(--app-border); border-radius:10px; padding:10px 12px; }
+summary { font-size:13px; font-weight:700; cursor:pointer; }
+dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0 0; }
+dt { font-size:11px; color:var(--app-text-muted); } dd { margin:4px 0 0; font-size:12px; overflow-wrap:anywhere; }
+.warnings { font-size:12px; margin:12px 0; padding-left:18px; overflow-wrap:anywhere; }
+.message { padding:12px; border:1px solid var(--app-border); background:var(--app-surface-muted); border-radius:10px; }
+.error { border-color:var(--app-accent); color:var(--app-text); }
+.note { display:flex; gap:8px; align-items:flex-start; font-size:12px; }
+@media (max-width:640px) { .broker-card { padding:14px; } dl { grid-template-columns:1fr; } }
+
+.acceptance { border:1px solid var(--app-border); border-radius:12px; padding:12px; display:grid; gap:9px; }
+.acceptance-heading,.acceptance-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; font-size:13px; }
+.acceptance-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--app-border); font-size:13px; }
+.acceptance-row input { width:16px; height:16px; accent-color:var(--app-accent); }
+.acceptance-row span { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.acceptance-row small { color:var(--app-text-muted); }
+.accept-button { @include integration-action; @include integration-primary; }
+
+.broker-card { box-shadow:var(--app-shadow-md); }
+.section-toggle:disabled { cursor:wait; }
+.acceptance-row { min-height:40px; box-sizing:border-box; }
+.acceptance-row input { flex-shrink:0; }
+input:focus-visible { @include integration-focus; }
+@media (max-width:400px) { .broker-intro .refresh, .acceptance-actions > button { flex:1 1 100%; } .comparison-state { gap:8px; } .section-toggle { min-width:0; } }
+
+/* Select directly in the comparison instead of repeating every proposed value. */
+.comparison-state .state-choice { display:flex; align-items:center; justify-content:flex-end; gap:12px; min-width:max-content; }
+.field-choice { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; overflow-wrap:normal; color:var(--app-text); cursor:pointer; }
+// Contract Details has global !important rules for full-width editing inputs.
+// Keep these native checkboxes compact without modifying other contract fields.
+.broker-card input[type='checkbox'] {
+  appearance:auto;
+  box-sizing:border-box;
+  width:16px !important;
+  min-width:16px !important;
+  max-width:16px !important;
+  height:16px !important;
+  min-height:16px !important;
+  max-height:16px !important;
+  padding:0 !important;
+  margin:0;
+  background-color:transparent !important;
+  accent-color:var(--app-accent);
+  flex:0 0 16px;
+  vertical-align:middle;
+  cursor:pointer;
+}
+.broker-card input[type='checkbox']:focus-visible {
+  outline:2px solid var(--app-accent) !important;
+  outline-offset:3px;
+}
+// Adapt to the actual card width, not just the viewport (the sidebar reduces it).
+@container (max-width:560px) {
+  .comparison-state { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+  .comparison-state .state-choice { grid-column:1/-1; justify-content:space-between; min-width:0; flex-wrap:wrap; }
+}
+@media (max-width:640px) {
+  .comparison-state { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+  .comparison-state .state-choice { grid-column:1/-1; justify-content:space-between; min-width:0; flex-wrap:wrap; }
+}
+.field-choice input:disabled,.choice-cell input:disabled { cursor:not-allowed; }
+.choice-cell { text-align:center; vertical-align:middle; white-space:nowrap; }
+.selection-toolbar { gap:8px 12px; }
+.selection-summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; color:var(--app-text-muted); }
+.acceptance:has(.selection-toolbar) { padding:0; border:0; }
+.accept-button .material-symbols-rounded { color:inherit; }
+.confirmation-title { font-size:14px; }

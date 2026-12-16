@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { authGuard } from './core/guards/auth-guard';
+import { repsolBrokerAccessGuard } from './core/guards/repsol-broker-access-guard';
 import { guestGuard } from './core/guards/guest-guard';
 import { roleIncludesGuard } from './core/guards/role-includes-guard';
 import { emailFeatureGuard } from './core/guards/email-feature-guard';
@@ -745,6 +746,40 @@ export const routes: Routes = [
           import('./features/simulator/proposal-preview/proposal-preview').then(
             (m) => m.ProposalPreview,
           ),
+      },
+      {
+        path: 'admin/integrations',
+        canActivate: [repsolBrokerAccessGuard],
+        canActivateChild: [repsolBrokerAccessGuard],
+        children: [
+          {
+            path: '',
+            pathMatch: 'full',
+            loadComponent: () =>
+              import('./features/admin/integrations/integrations').then((m) => m.Integrations),
+          },
+          {
+            path: 'repsol-broker/settings',
+            loadComponent: () =>
+              import('./features/admin/integrations/repsol-broker/settings/broker-settings').then(
+                (m) => m.BrokerSettingsPage,
+              ),
+          },
+          {
+            path: 'repsol-broker/history',
+            loadComponent: () =>
+              import('./features/admin/integrations/repsol-broker/history/broker-history').then(
+                (m) => m.BrokerHistory,
+              ),
+          },
+          {
+            path: 'repsol-broker',
+            loadComponent: () =>
+              import('./features/admin/integrations/repsol-broker/repsol-broker').then(
+                (m) => m.RepsolBroker,
+              ),
+          },
+        ],
       },
       {
         path: 'admin/backups',

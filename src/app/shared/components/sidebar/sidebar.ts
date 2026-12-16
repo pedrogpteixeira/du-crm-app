@@ -14,6 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../../environments/environment';
 
 import { Auth } from '../../../core/services/auth';
+import { isRepsolBrokerAdminRole } from '../../../core/config/repsol-broker-access';
 import { AuthUser } from '../../../core/models/auth-user';
 import { canAccessPortulogosB2B as hasPortulogosB2BAccess } from '../../../core/config/portulogos-b2b-access';
 import { canAccessEdp as hasEdpAccess } from '../../../core/config/edp-access';
@@ -99,6 +100,10 @@ export class Sidebar {
 
   toggleB2BContracts(): void {
     this.b2bContractsOpen = !this.b2bContractsOpen;
+  }
+
+  canAccessIntegrations(): boolean {
+    return !!this.user?.id && isRepsolBrokerAdminRole(this.user.role);
   }
 
   canAccessRoles(...allowedRoles: string[]): boolean {

@@ -20,6 +20,7 @@ import {
 import { CANCELLATION_TICKET_TYPE } from '../../../core/services/ticket';
 
 import { getContractStatusColor } from '../../../core/config/contract-status-colors';
+import { formatBrokerFlowAction } from './broker-flow-display';
 import type {
   ContractFlowEntry,
   ContractTicketSummary,
@@ -151,6 +152,8 @@ export class ContractActivityPanel implements OnChanges {
       minute: '2-digit',
     }).format(date);
   }
+
+  readonly formatFlowAction = formatBrokerFlowAction;
 
   getFlowStatePresentation(
     action: string,

@@ -1,3 +1,5 @@
+import { BrokerContractRecommendation } from './broker-recommendation/broker-contract-recommendation';
+import { isRepsolBrokerAdminRole } from '../../../core/config/repsol-broker-access';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { REPSOL_ID_REGISTO_MAX_LENGTH, REPSOL_ID_REGISTO_PATTERN, repsolIdRegistoValidationError } from '../../../core/utils/repsol-id-registo';
 import { REPSOL_SVA_TYPES, REPSOL_SVA_REQUIRED_MESSAGE, type RepsolSvaType, normalizeRepsolSvaType, repsolSvaValidationError, requiresRepsolSvaType, buildRepsolSvaPatch, isInvalidRepsolSvaTypeError } from '../../../core/utils/repsol-sva';
@@ -34,7 +36,7 @@ import {
   QUALITY_CONTROL_BACKOFFICE_OPTIONS,
 } from '../../../core/config/quality-control';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, finalize, map, of, switchMap } from 'rxjs';
@@ -171,6 +173,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
   selector: 'app-repsol-contract-detail',
   imports: [
     LoadingSkeleton,
+    BrokerContractRecommendation,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
     CommonModule,
@@ -228,6 +231,8 @@ export class RepsolContractDetail implements OnInit {
   isLoading = false;
   isSaving = false;
   isEditing = false;
+  @ViewChild(BrokerContractRecommendation) private brokerRecommendation?: BrokerContractRecommendation;
+  get brokerAcceptanceBusy(): boolean { return this.brokerRecommendation?.submitting() ?? false; }
   isSuperAdmin = false;
   isRequiredTeamMember = false;
   private readonly toast = inject(ToastService);
@@ -713,6 +718,22 @@ export class RepsolContractDetail implements OnInit {
       });
   }
 
+  onBrokerRecommendationReload(): void {
+    if (this.contractId && this.canViewBrokerRecommendation) this.loadContract(this.contractId);
+  }
+
+  onBrokerRecommendationAccepted(): void {
+    if (!this.contractId || !this.canViewBrokerRecommendation) return;
+    this.showSuccess('Recomendações selecionadas guardadas com sucesso.');
+    this.loadContract(this.contractId);
+  }
+
+  get canViewBrokerRecommendation(): boolean {
+    const user = this.auth.getCurrentUser();
+    return Boolean(user?.id && isRepsolBrokerAdminRole(user.role) && this.contract &&
+      this.contract.id === this.contractId && this.hasContractAccess(this.contract));
+  }
+
   get canSubmitObservation(): boolean {
     return !!this.contract && this.canMutateContract && this.hasContractAccess(this.contract);
   }
@@ -801,7 +822,7 @@ export class RepsolContractDetail implements OnInit {
   }
 
   requestDeleteContract(): void {
-    if (!this.canDeleteContract || !this.contract || this.isDeletingContract) {
+    if (this.brokerAcceptanceBusy || this.isLoading || !this.canDeleteContract || !this.contract || this.isDeletingContract) {
       return;
     }
 
@@ -817,7 +838,7 @@ export class RepsolContractDetail implements OnInit {
   }
 
   confirmDeleteContract(): void {
-    if (!this.canDeleteContract || !this.contractId || this.isDeletingContract) {
+    if (this.brokerAcceptanceBusy || this.isLoading || !this.canDeleteContract || !this.contractId || this.isDeletingContract) {
       return;
     }
 
@@ -838,7 +859,7 @@ export class RepsolContractDetail implements OnInit {
   }
 
   duplicateContract(): void {
-    if (!this.contract) {
+    if (this.brokerAcceptanceBusy || this.isLoading || !this.contract) {
       return;
     }
 
@@ -851,7 +872,7 @@ export class RepsolContractDetail implements OnInit {
   }
 
   startEditing(): void {
-    if (!this.canEditContract || !this.contract) {
+    if (this.brokerAcceptanceBusy || this.isLoading || !this.canEditContract || !this.contract) {
       return;
     }
 
@@ -1834,7 +1855,7 @@ export class RepsolContractDetail implements OnInit {
       this.editForm.agendamento,
       this.originalEditForm.agendamento,
     );
-    this.assignChangedValue(
+    assignChangedContractLifecycleDate(
       payload,
       'dataAssinatura',
       this.editForm.dataAssinatura,

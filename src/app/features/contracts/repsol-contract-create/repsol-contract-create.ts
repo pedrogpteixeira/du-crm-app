@@ -320,6 +320,9 @@ export class RepsolContractCreate implements OnInit {
       return;
     }
 
+    // A duplicated date may arrive as an ISO timestamp or null; the date input requires YYYY-MM-DD.
+    const signatureDate = this.contractForm.dataAssinatura;
+    this.contractForm.dataAssinatura = typeof signatureDate === 'string' ? signatureDate.slice(0, 10) : '';
     this.contractForm.tipoSVA = normalizeRepsolSvaType(this.contractForm.sva, this.contractForm.tipoSVA);
     this.nif = duplicate.nif;
     this.clientName = duplicate.clientName;

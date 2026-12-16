@@ -1,0 +1,125 @@
+<section class="integrations-page">
+  <header class="integration-header">
+    <div>
+      <nav class="breadcrumb" aria-label="Localização">
+        <a class="back-link" routerLink="/home/admin/integrations"><span class="material-symbols-rounded" aria-hidden="true">chevron_left</span> Integrações</a>
+      </nav>
+      <h1>Repsol Broker</h1>
+      <p>Monitorização e recomendações de contratos.</p>
+      @if (dashboard(); as data) { <p class="snapshot">Última consulta: {{ formatDate(data.generatedAt) }} · Portugal continental</p> }
+    </div>
+    <div class="dashboard-actions"><a class="refresh-btn settings-btn" routerLink="settings"><span class="material-symbols-rounded" aria-hidden="true">settings</span> Configurações</a>
+    <button class="refresh-btn" type="button" [disabled]="loading()" (click)="refresh()">
+      <span class="material-symbols-rounded" aria-hidden="true">refresh</span>{{ loading() ? 'A atualizar...' : 'Atualizar' }}
+    </button></div>
+  </header>
+  <div class="dashboard-content" [attr.aria-busy]="loading()">
+    @if (loading()) {
+      <section class="panel"><app-loading-skeleton layout="cards" [rows]="2" [columns]="4" label="A consultar o dashboard..." /></section>
+    } @else if (error()) {
+      <div class="panel status-error" role="alert"><span class="material-symbols-rounded" aria-hidden="true">warning</span><p>{{ error() }}</p></div>
+    } @else if (dashboard(); as data) {
+      <section class="panel connection-panel" aria-labelledby="connection-title">
+        <div class="panel-heading"><h2 id="connection-title">Ligação ao Broker</h2>
+          <span class="state-tag" [attr.data-tone]="data.worker.connectivity"><span class="material-symbols-rounded" aria-hidden="true">{{ data.worker.online ? 'check_circle' : 'info' }}</span>{{ connectivityLabel(data.worker.connectivity) }}</span>
+        </div>
+        <div class="status-grid">
+          <div class="status-item"><span>Autenticação</span><strong>{{ authenticationLabel(data.worker) }}</strong></div>
+          <div class="status-item"><span>Atividade</span><strong>{{ workerStateLabel(data.worker.online ? data.worker.state : null) }}</strong></div>
+          <div class="status-item"><span>Último heartbeat</span><strong>{{ formatDate(data.worker.lastHeartbeatAt) }}</strong>@if (data.worker.heartbeatAgeSeconds !== null) {<small>{{ durationLabel(data.worker.heartbeatAgeSeconds * 1000) }} antes da consulta</small>}</div>
+          <div class="status-item"><span>Última exportação reportada</span><strong>{{ formatDate(data.worker.lastReportedSuccessfulExportAt) }}</strong></div>
+        </div>
+        @if (data.worker.connectivity === 'offline') { <p class="panel-note notice"><span class="material-symbols-rounded" aria-hidden="true">info</span> Sem heartbeat dentro do limite de {{ durationLabel(data.worker.offlineAfterSeconds * 1000) }}. A autenticação atual não pode ser confirmada.</p> }
+        @if (data.worker.online && data.worker.authentication === 'required') { <p class="panel-note notice">É necessária autenticação manual no browser do Worker.</p> }
+      </section>
+      <section class="panel" aria-labelledby="recommendations-title">
+        <div class="panel-heading"><div><h2 id="recommendations-title">Recomendações</h2><p>Última informação publicada pelo Broker, comparada com o CRM no momento da consulta.</p></div></div>
+        <div class="kpi-grid">
+          <div class="kpi"><span class="material-symbols-rounded" aria-hidden="true">description</span><span>Contratos monitorizados</span><strong>{{ number(data.recommendations.live.total) }}</strong></div>
+          <div class="kpi"><span class="material-symbols-rounded" aria-hidden="true">difference</span><span>Estados divergentes</span><strong>{{ number(data.recommendations.live.differentState) }}</strong></div>
+          <div class="kpi"><span class="material-symbols-rounded" aria-hidden="true">event</span><span>Com propostas de datas</span><strong>{{ number(data.recommendations.live.withDateProposals) }}</strong></div>
+          <div class="kpi attention"><span class="material-symbols-rounded" aria-hidden="true">fact_check</span><span>Contratos a necessitar de atenção</span><strong>{{ number(data.recommendations.live.needsAttention) }}</strong></div>
+        </div>
+        @if (data.recommendations.live.total === 0) { <p class="panel-note">Ainda não existem recomendações publicadas.</p> }
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Comparação de indicadores de recomendações">
+          <table class="dashboard-table compact-table">
+            <thead><tr><th scope="col">Indicador</th><th scope="col">Última publicação</th><th scope="col">CRM à consulta</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Estados coincidentes</th><td>{{ number(data.recommendations.published.sameState) }}</td><td>{{ number(data.recommendations.live.sameState) }}</td></tr>
+              <tr><th scope="row">Estados divergentes</th><td>{{ number(data.recommendations.published.differentState) }}</td><td>{{ number(data.recommendations.live.differentState) }}</td></tr>
+              <tr><th scope="row">Com propostas de datas</th><td>{{ number(data.recommendations.published.withDateProposals) }}</td><td>{{ number(data.recommendations.live.withDateProposals) }}</td></tr>
+              <tr><th scope="row">Revisão geral</th><td>{{ number(data.recommendations.published.review) }}</td><td>{{ number(data.recommendations.live.review) }}</td></tr>
+              <tr><th scope="row">Revisão de datas</th><td>{{ number(data.recommendations.published.withDateReview) }}</td><td>{{ number(data.recommendations.live.withDateReview) }}</td></tr>
+              <tr><th scope="row">Revisão de identidade</th><td>—</td><td>{{ number(data.recommendations.live.identityReview) }}</td></tr>
+              <tr><th scope="row">Avisos de datas</th><td>—</td><td>{{ number(data.recommendations.live.withDateWarnings) }}</td></tr>
+              <tr><th scope="row">A necessitar de atenção</th><td>{{ number(data.recommendations.published.needsAttention) }}</td><td>{{ number(data.recommendations.live.needsAttention) }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="panel-note">Os indicadores podem sobrepor-se. A validação do CPE/CUI é a da última publicação; não é uma nova consulta ao Broker.</p>
+      </section>
+      <div class="dashboard-columns">
+        <section class="panel" aria-labelledby="queue-title">
+          <div class="panel-heading"><div><h2 id="queue-title">Fila de tarefas</h2><p>Todos os períodos, incluindo o histórico.</p></div></div>
+          <div class="queue-grid">
+            <div class="queue-item"><span>Pendentes</span><strong>{{ number(data.queue.counts.pending) }}</strong></div>
+            <div class="queue-item"><span>Em processamento</span><strong>{{ number(data.queue.counts.running) }}</strong></div>
+            <div class="queue-item"><span>Aguardam autenticação</span><strong>{{ number(data.queue.counts.waiting_auth) }}</strong></div>
+            <div class="queue-item"><span>Concluídas</span><strong class="success-text">{{ number(data.queue.counts.completed) }}</strong></div>
+            <div class="queue-item"><span>Falhadas</span><strong [class.danger-text]="data.queue.counts.failed > 0">{{ number(data.queue.counts.failed) }}</strong></div>
+            <div class="queue-item"><span>Canceladas</span><strong>{{ number(data.queue.counts.cancelled) }}</strong></div>
+          </div>
+          <dl class="detail-list"><div><dt>Reservas expiradas</dt><dd>{{ number(data.queue.expiredReservations) }}</dd></div><div><dt>Pré-visualizações antigas pendentes</dt><dd>{{ number(data.queue.previewPending) }}</dd></div><div><dt>Pendente mais antiga</dt><dd>{{ formatDate(data.queue.oldestPendingAt) }}</dd></div></dl>
+          @if (data.queue.previewPending > 0 && !data.schedule.previewWorkerSupported) { <p class="panel-note notice">Existem tarefas antigas sem publicação. Cancele as execuções antigas antes de ativar os agendamentos.</p> }
+          <div class="queue-last"><span>Última conclusão</span>@if (data.queue.lastCompleted; as job) {<strong>{{ period(job.period.year, job.period.month) }} · {{ formatDate(job.finishedAt) }}</strong>} @else {<strong>Sem registo</strong>}</div>
+          <div class="queue-last"><span>Última falha</span>@if (data.queue.lastFailed; as job) {<strong>{{ period(job.period.year, job.period.month) }} · {{ formatDate(job.finishedAt) }}</strong><small class="danger-text">{{ job.failureCode || 'Sem código de erro' }}</small>} @else {<strong>Sem registo</strong>}</div>
+        </section>
+        <section class="panel" aria-labelledby="activity-title">
+          <div class="panel-heading"><div><h2 id="activity-title">Atividade · 7 dias</h2><p>Tarefas terminadas por dia (UTC).</p></div></div>
+          <div class="activity-legend"><span><i class="completed"></i>Concluídas</span><span><i class="failed"></i>Falhadas</span><span><i class="cancelled"></i>Canceladas</span></div>
+          <div class="activity-chart" role="img" aria-label="Distribuição diária das tarefas. Os valores de cada dia são apresentados na tabela abaixo.">
+            @for (day of data.activity.days; track day.date) {
+              <div class="chart-column"><span class="chart-total">{{ number(day.completed + day.failed + day.cancelled) }}</span><div class="bar-track"><div class="bar-stack" [style.height.%]="(day.completed + day.failed + day.cancelled) / chartScale() * 100">
+                @if (day.completed) {<div class="completed" [style.flex-grow]="day.completed"></div>}
+                @if (day.failed) {<div class="failed" [style.flex-grow]="day.failed"></div>}
+                @if (day.cancelled) {<div class="cancelled" [style.flex-grow]="day.cancelled"></div>}
+              </div></div><span>{{ activityDay(day.date) }}</span></div>
+            }
+          </div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Atividade diária">
+            <table class="dashboard-table compact-table activity-table"><thead><tr><th scope="col">Dia</th><th scope="col">Concl.</th><th scope="col">Falhas</th><th scope="col">Canc.</th></tr></thead><tbody>
+              @for (day of data.activity.days; track day.date) {<tr><th scope="row">{{ activityDay(day.date) }}</th><td>{{ number(day.completed) }}</td><td>{{ number(day.failed) }}</td><td>{{ number(day.cancelled) }}</td></tr>}
+            </tbody></table>
+          </div>
+          <dl class="detail-list"><div><dt>Registos processados</dt><dd>{{ number(totals().rows) }}</dd></div><div><dt>Correspondências</dt><dd>{{ number(totals().matched) }}</dd></div><div><dt>Estados determinados</dt><dd>{{ number(totals().recommended) }}</dd></div></dl>
+          <p class="panel-note">Totais acumulados das exportações, não contratos únicos.</p>
+        </section>
+      </div>
+      <section class="panel" aria-labelledby="runs-title">
+        <div class="panel-heading"><div><h2 id="runs-title">Últimas sincronizações</h2><p>Até 10 execuções.</p></div><a class="refresh-btn" routerLink="history">Ver histórico <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span></a></div>
+        @if (data.recentRuns.length === 0) { <p class="empty-state">Ainda não existem sincronizações.</p> } @else {
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Últimas sincronizações">
+            <table class="dashboard-table runs-table"><thead><tr><th scope="col">Início</th><th scope="col">Tipo</th><th scope="col">Modo</th><th scope="col">Estado</th><th scope="col">Concluídos / total</th><th scope="col">Duração</th></tr></thead><tbody>
+              @for (run of data.recentRuns; track run.id) {<tr><td><a class="history-link" routerLink="history" [queryParams]="{run: run.id}">{{ formatDate(run.createdAt) }}</a></td><td>{{ runKindLabel(run) }}</td><td>{{ modeLabel(run.mode) }}</td><td><span class="state-tag" [attr.data-tone]="run.status">{{ runLabels[run.status] || 'Desconhecido' }}</span></td><td>{{ number(run.counts.completed) }} / {{ number(run.totalJobs) }}</td><td>{{ durationLabel(run.durationMs) }}</td></tr>}
+            </tbody></table>
+          </div>
+          <p class="panel-note">Apply é o nome técnico do modo de publicação, também presente em execuções históricas de escrita. Esta lista não distingue as políticas individuais.</p>
+        }
+      </section>
+      <section class="panel" aria-labelledby="schedule-title">
+        <div class="panel-heading"><div><h2 id="schedule-title">Agendamentos</h2><p>Configuração atual · {{ data.schedule.timezone }}</p></div><span class="state-tag" [attr.data-tone]="data.schedule.schedulerEnabled ? 'online' : 'disabled'">{{ data.schedule.schedulerEnabled ? 'Scheduler ativo' : 'Scheduler desativado' }}</span></div>
+        <div class="schedule-grid">
+          @for (occurrence of data.schedule.schedules; track occurrence.kind) {
+            <div class="schedule-item"><h3>{{ occurrence.kind === 'regular' ? 'Sincronização regular' : 'Sincronização integral' }}</h3>
+              <p>{{ occurrence.kind === 'regular' ? 'A cada ' + data.schedule.regularSync.intervalMinutes + ' min · últimos ' + data.schedule.regularSync.lookbackDays + ' dias' : fullFrequencyLabel(data.schedule.fullSync) }}</p>
+              <dl class="detail-list"><div><dt>Configuração</dt><dd>{{ occurrence.enabled ? 'Ativada' : 'Desativada' }}</dd></div><div><dt>Estado</dt><dd>{{ scheduleLabel(occurrence.status) }}</dd></div><div><dt>Próxima previsão</dt><dd>{{ formatDate(occurrence.nextCalendarAt) }}</dd></div></dl>
+            </div>
+          }
+        </div>
+        <dl class="detail-list capability-list"><div><dt>Histórico integral</dt><dd>{{ data.schedule.historyStatus === 'configured' ? 'Configurado' : data.schedule.historyStatus === 'invalid' ? 'Inválido' : 'Por configurar' }}</dd></div><div><dt>Publicação manual</dt><dd>{{ data.schedule.manualPublicationSupported ? 'Disponível · até ' + data.schedule.manualApplyMaxMatches + ' correspondências/conflitos' : 'Desativada' }}</dd></div><div><dt>Publicação agendada</dt><dd>{{ data.schedule.scheduledPublicationSupported ? 'Disponível' : 'Desativada no backend' }}</dd></div><div><dt>Escrita automática em contratos</dt><dd>{{ data.schedule.contractWritesSupported ? 'Suportada pela API' : 'Não suportada' }}</dd></div></dl>
+        <p class="panel-note">As próximas ocorrências são previsões de calendário, não garantias de execução. As configurações são apenas de leitura nesta fase.</p>
+      </section>
+    }
+  </div>
+  <aside class="integration-note"><span class="material-symbols-rounded" aria-hidden="true">shield</span><div><strong>Recomendações, sem escrita automática</strong><p>Os estados e as datas recebidos do Broker são propostas. Os valores do CRM não são alterados pela sincronização.</p></div></aside>
+</section>
