@@ -7,7 +7,7 @@ import { finalize } from 'rxjs';
 import type { BrokerManualRequest, BrokerManualResponse, BrokerSettingsResponse, BrokerSettingsAudit } from '../../../../../core/models/repsol-broker-settings.model';
 import { RepsolBrokerService } from '../../../../../core/services/repsol-broker';
 import { LoadingSkeleton } from '../../../../../shared/components/loading-skeleton/loading-skeleton';
-import { buildManualRequest, buildSettingsPatch, canPublish, canSchedule, currentLisbonMonth, manualDraft, settingsChangeLabel, settingsDraft, type SettingsDraft } from './broker-settings-display';
+import { buildManualRequest, buildSettingsPatch, canPublish, canSchedule, currentLisbonMonth, manualDraft, settingsChangeLabel, settingsDraft, supportsCalendar, intervalLabel, type SettingsDraft } from './broker-settings-display';
 
 @Component({selector:'app-broker-settings',standalone:true,imports:[FormsModule,RouterLink,LoadingSkeleton],templateUrl:'./broker-settings.html',styleUrl:'./broker-settings.scss',changeDetection:ChangeDetectionStrategy.OnPush})
 export class BrokerSettingsPage implements OnInit {
@@ -29,6 +29,8 @@ export class BrokerSettingsPage implements OnInit {
   readonly historyBusy=signal(false);
   readonly canPublish=canPublish;
   readonly canSchedule=canSchedule;
+  readonly supportsCalendar=supportsCalendar;
+  readonly intervalLabel=intervalLabel;
   readonly settingsChangeLabel=settingsChangeLabel;
   readonly weekdays=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
   readonly maxMonth=currentLisbonMonth();
@@ -37,7 +39,7 @@ export class BrokerSettingsPage implements OnInit {
   private readonly df=new Intl.DateTimeFormat('pt-PT',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Lisbon'});
   formatDate(value:string|null):string {const date=new Date(value??'');return Number.isFinite(+date)?this.df.format(date):'—';}
   ngOnInit():void {this.reload();}
-  private install(data:BrokerSettingsResponse):void {this.data.set(data);this.draft=settingsDraft(data.settings);this.conflict.set(false);}
+  private install(data:BrokerSettingsResponse):void {this.data.set(data);this.draft=supportsCalendar(data.capabilities)?settingsDraft(data.settings):null;this.conflict.set(false);}
   private forbidden(e:HttpErrorResponse):boolean {if(e.status===401||e.status===403){this.data.set(null);this.draft=null;this.history.set(null);this.historyNext.set(null);this.submitted.set(null);this.error.set('Não tem permissão para gerir esta integração.');return true;}return false;}
   reload():void {
     if(this.busy()||this.historyBusy())return;

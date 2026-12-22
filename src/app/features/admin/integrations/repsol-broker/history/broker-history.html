@@ -11,7 +11,7 @@
       <section class="panel">
         <div class="heading"><div><h2>Detalhe da sincronização</h2><p>{{ formatDate(detail.run.createdAt) }} · {{ runKind(detail.run) }} · {{ modeLabel(detail.run.mode) }}</p></div><button class="action" type="button" [disabled]="loading()" (click)="backToList()">Voltar ao histórico</button></div>
         <div class="metrics"><div><span>Estado</span><strong [attr.data-tone]="detail.status">{{ runLabels[detail.status] }}</strong></div><div><span>Períodos concluídos</span><strong>{{ detail.counts.completed }} / {{ detail.totalJobs }}</strong></div><div><span>Duração total</span><strong>{{ durationLabel(detail.durationMs) }}</strong></div><div><span>Falhas</span><strong>{{ detail.counts.failed }}</strong></div></div>
-        <details><summary>Identificação da execução</summary><dl><dt>ID</dt><dd>{{ detail.run.id }}</dd><dt>Solicitado por</dt><dd>{{ detail.run.requestedBy || '—' }}</dd><dt>Fim</dt><dd>{{ formatDate(detail.run.finishedAt) }}</dd></dl></details>
+        <details><summary>Identificação da execução</summary><dl><dt>ID</dt><dd>{{ detail.run.id }}</dd><dt>Solicitado por</dt><dd>{{ detail.run.requestedBy || '—' }}</dd>@if(detail.run.calendarOccurrenceAt){<dt>Ocorrência prevista</dt><dd>{{ formatDate(detail.run.calendarOccurrenceAt) }}</dd>}<dt>Fim</dt><dd>{{ formatDate(detail.run.finishedAt) }}</dd></dl></details>
       </section>
       @if (job(); as task) {
         <section class="panel">
@@ -45,7 +45,7 @@
       </section>
     } @else {
       <section class="panel"><h2>Filtros</h2><form (ngSubmit)="applyFilters()"><fieldset [disabled]="loading()"><div class="filter-grid">
-        <label>Tipo<select name="kind" [(ngModel)]="draft.kind"><option value="">Todos</option><option value="manual">Manual</option><option value="regular">Regular</option><option value="full">Integral</option></select></label>
+        <label>Tipo<select name="kind" [(ngModel)]="draft.kind"><option value="">Todos</option><option value="manual">Manual</option><option value="regular">Regular (diária / semanal)</option><option value="full">Integral (mensal)</option></select></label>
         <label>Modo<select name="mode" [(ngModel)]="draft.mode"><option value="">Todos</option><option value="export-only">Exportação sem publicação (histórico)</option><option value="preview">Pré-visualização</option><option value="apply">Publicação (inclui histórico de escrita)</option></select></label>
         <label>Estado<select name="status" [(ngModel)]="draft.status"><option value="">Todos</option>@for(s of statuses;track s){<option [value]="s">{{ runLabels[s] }}</option>}</select></label>
         <label>Mês do relatório<input name="period" type="month" [(ngModel)]="draft.period" placeholder="AAAA-MM" min="1900-01" /></label>

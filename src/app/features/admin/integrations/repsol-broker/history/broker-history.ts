@@ -8,7 +8,7 @@ import { Observable, finalize } from 'rxjs';
 import type { BrokerAuditEvent, BrokerDecisionSnapshot, BrokerHistoryFilters, BrokerHistoryRun, BrokerJobDetail, BrokerRunDetail, BrokerRunSummary } from '../../../../../core/models/repsol-broker-history.model';
 import { RepsolBrokerService } from '../../../../../core/services/repsol-broker';
 import { LoadingSkeleton } from '../../../../../shared/components/loading-skeleton/loading-skeleton';
-import { durationLabel, modeLabel, runLabels } from '../broker-dashboard-display';
+import { durationLabel, modeLabel, runLabels, runKindLabel } from '../broker-dashboard-display';
 import { auditLabel, civilDate, coveredMetric, dateFieldLabel, emptyDraft, historyFilters, publicationLabel, simulationLabel } from './broker-history-display';
 
 @Component({ selector: 'app-broker-history', standalone: true, imports: [RouterLink, FormsModule, LoadingSkeleton, NgTemplateOutlet], templateUrl: './broker-history.html', styleUrl: './broker-history.scss', changeDetection: ChangeDetectionStrategy.OnPush })
@@ -49,7 +49,7 @@ export class BrokerHistory implements OnInit {
   number(value: number | null | undefined): string { return value == null ? '—' : this.nf.format(value); }
   formatDate(value: string | null | undefined): string { const d = new Date(value ?? ''); return Number.isFinite(+d) ? this.df.format(d) : '—'; }
   period(year: number, month: number): string { return `${String(month).padStart(2,'0')}/${year}`; }
-  runKind(run: BrokerHistoryRun): string { return run.kind === 'regular' ? 'Regular' : run.kind === 'full' ? 'Integral' : run.manualScope === 'regular' ? 'Manual · Regular' : run.manualScope === 'full' ? 'Manual · Integral' : 'Manual · Períodos'; }
+  runKind(run: BrokerHistoryRun): string { return runKindLabel(run); }
   ngOnInit(): void {
     const id = this.route.snapshot.queryParamMap.get('run');
     if (id && /^run_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) this.openRun(id);

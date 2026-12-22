@@ -42,3 +42,10 @@ dt { color:var(--app-text-muted); } dd { margin:0; overflow-wrap:anywhere; }
 @media(max-width:600px) { .panel { padding:14px; } .month-row { grid-template-columns:minmax(0,1fr) auto; } .month-row label { grid-column:1/-1; } }
 
 @media (max-width:400px) { .integration-header > .action, .actions > .action:not(.compact) { flex: 1 1 100%; } .filter-grid { grid-template-columns: minmax(0,1fr); } }
+
+.pacing-config { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); align-items:start; gap:20px; margin-top:16px; padding:16px; border:1px solid var(--app-border); border-radius:12px; }
+.pacing-config h3 { margin:0 0 6px; }
+.pacing-config .note { margin:0; }
+.pacing-config label { display:grid; gap:6px; font-size:12px; font-weight:600; color:var(--app-text-muted); min-width:0; }
+.pacing-config small { font-weight:400; }
+@media(max-width:680px) { .pacing-config { grid-template-columns:minmax(0,1fr); gap:12px; } }

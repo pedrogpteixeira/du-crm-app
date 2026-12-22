@@ -5,7 +5,7 @@ import { Subject } from 'rxjs';
 import type { RepsolBrokerDashboard, RepsolBrokerStatus } from '../../../../core/models/repsol-broker.model';
 import { RepsolBrokerService } from '../../../../core/services/repsol-broker';
 import { RepsolBroker } from './repsol-broker';
-import { activityScale, activityTotals, modeLabel, scheduleLabel, durationLabel } from './broker-dashboard-display';
+import { activityScale, activityTotals, modeLabel, scheduleLabel, durationLabel, runKindLabel, pacingLabel } from './broker-dashboard-display';
 
 const worker: RepsolBrokerStatus = {
   workerId: 'repsol-broker', provider: 'repsol', connectivity: 'offline', online: false,
@@ -66,6 +66,17 @@ describe('RepsolBroker overview', () => {
     expect(fixture.nativeElement.textContent).toContain('Ainda não existem sincronizações');
     expect(fixture.nativeElement.textContent).toContain('Scheduler desativado');
   });
+  it('renders actual occurrence coverage separately from queue eligibility', () => {
+    const fixture=TestBed.createComponent(RepsolBroker);fixture.detectChanges();
+    response.next({...dashboard,schedule:{...dashboard.schedule,
+      scheduleV2:{daily:{enabled:true,time:'07:00'},weekly:{enabled:false,dayOfWeek:0,time:'09:00'},monthly:{enabled:false,dayOfMonth:1,time:'09:00'},minimumExportIntervalSeconds:7200},
+      calendarSchedules:[{kind:'daily',enabled:true,nextCalendarAt:null,status:'scheduler-disabled',latest:{occurrenceAt:worker.serverTime,runId:null,requestedPeriods:4,createdJobs:0,reusedJobs:4,counts:{...counts,completed:2,pending:1},missingJobs:1}}],
+      pacing:{minimumExportIntervalSeconds:7200,lastReleasedAt:worker.serverTime,nextClaimNotBefore:'2026-12-15T19:30:37Z',status:'cooldown'}}});
+    response.complete();fixture.detectChanges();
+    const content=fixture.nativeElement.textContent;
+    expect(content).toContain('Diária');expect(content).toContain('2 / 4');expect(content).toContain('4 reutilizados');
+    expect(content).toContain('tarefas sem estado disponível');expect(content).toContain('A aguardar intervalo mínimo');
+  });
   it('removes previously displayed data if the refresh is forbidden', () => {
     const fixture = TestBed.createComponent(RepsolBroker);
     fixture.detectChanges();
@@ -93,6 +104,14 @@ describe('Broker dashboard display', () => {
   });
   it('does not present apply as recommendation-only without per-run evidence', () => {
     expect(modeLabel('apply')).toBe('Publicação / histórico');
+  });
+  it('labels calendar runs without mislabelling historical or manual runs',()=>{
+    expect(runKindLabel({kind:'regular',calendarKind:'daily'})).toBe('Diária');
+    expect(runKindLabel({kind:'regular',calendarKind:'weekly'})).toBe('Semanal');
+    expect(runKindLabel({kind:'full',calendarKind:'monthly'})).toBe('Mensal');
+    expect(runKindLabel({kind:'regular'})).toBe('Regular');
+    expect(runKindLabel({kind:'manual',manualScope:'regular'})).toBe('Manual · Regular');
+    expect(pacingLabel('eligible-by-time')).toBe('Intervalo mínimo cumprido');
   });
   it('handles unavailable duration and disabled schedule explicitly', () => {
     expect(durationLabel(null)).toBe('—');

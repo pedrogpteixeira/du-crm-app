@@ -1,3 +1,4 @@
+import type { BrokerCalendarKind } from './repsol-broker-settings.model';
 import type { BrokerJobCounts, BrokerJobState, BrokerPeriod, BrokerRunKind, BrokerRunMode, BrokerRunState } from './repsol-broker.model';
 
 export interface BrokerHistoryFilters {
@@ -7,6 +8,7 @@ export interface BrokerHistoryFilters {
 export interface BrokerCursorPage<T> { items: T[]; nextBefore: string | null; }
 export interface BrokerHistoryRun {
   id: string; provider: 'repsol'; kind: BrokerRunKind; mode: BrokerRunMode;
+  calendarKind?: BrokerCalendarKind | null; calendarOccurrenceAt?: string | null;
   manualScope?: 'regular' | 'full' | 'periods' | null; periods: BrokerPeriod[];
   requestedBy?: string; createdAt: string; updatedAt: string; finishedAt?: string | null;
 }

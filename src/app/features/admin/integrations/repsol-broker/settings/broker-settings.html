@@ -3,19 +3,44 @@
   @if (error()) { <section class="panel"><p class="error" role="alert">{{error()}}</p><button class="action" type="button" [disabled]="busy()" (click)="reload()">Tentar novamente</button></section> }
   @else if (data(); as cfg) {
     <aside class="integration-note"><span class="material-symbols-rounded" aria-hidden="true">shield</span><div><strong>Modo de recomendação</strong><p>Nenhum pedido desta página altera estados ou datas nos contratos. As sincronizações manuais e automáticas publicam apenas recomendações.</p></div></aside>
-    @if (draft; as form) {
-      <section class="panel" aria-labelledby="schedule-config"><div class="heading"><div><h2 id="schedule-config">Agendamentos</h2><p>Fuso horário: Portugal continental · Revisão {{cfg.settings.revision}} · Última alteração: {{formatDate(cfg.settings.updatedAt)}}</p></div><button class="action" type="button" [disabled]="busy() || historyBusy() || !!pending()" (click)="reload()">Recarregar</button></div>
-        @if(!canSchedule(cfg.capabilities)){<p class="notice">Publicação agendada desativada no backend. Pode preparar os horários ou desativar agendamentos.</p>}
-        @else {<p class="note">A primeira sincronização regular ocorre após o intervalo configurado. Desativar impede novos pedidos; os já registados continuam na fila.</p>}
-        @if(!cfg.capabilities.fullHistoryConfigured){<p class="note">Para ativar a sincronização integral, configure REPSOL_BROKER_HISTORY_START na API.</p>}
-        <form (ngSubmit)="save()"><fieldset [disabled]="busy() || historyBusy() || conflict() || !!pending()">
-          <div class="schedule-grid"><div class="schedule-card"><h3>Sincronização regular</h3><p class="note">Todos os meses abrangidos pelos últimos {{cfg.settings.regularSync.lookbackDays}} dias.</p><label class="check"><input type="checkbox" name="regularEnabled" [(ngModel)]="form.regularEnabled" [disabled]="!cfg.settings.regularSync.enabled && !canSchedule(cfg.capabilities)" /> Agendamento ativo</label><label>Intervalo (minutos)<input type="number" name="interval" [(ngModel)]="form.interval" [min]="cfg.capabilities.minIntervalMinutes" [max]="cfg.capabilities.maxIntervalMinutes" step="1" required /></label><small>Entre {{cfg.capabilities.minIntervalMinutes}} e {{cfg.capabilities.maxIntervalMinutes}} minutos.</small></div>
-          <div class="schedule-card"><h3>Sincronização integral</h3><p class="note">Todo o histórico configurado na API.</p><label class="check"><input type="checkbox" name="fullEnabled" [(ngModel)]="form.fullEnabled" [disabled]="!cfg.settings.fullSync.enabled && !canSchedule(cfg.capabilities,true)" /> Agendamento ativo</label><div class="filter-grid"><label>Frequência<select name="frequency" [(ngModel)]="form.frequency"><option value="weekly">Semanal</option><option value="monthly">Mensal</option></select></label>@if(form.frequency==='weekly'){<label>Dia da semana<select name="weekday" [(ngModel)]="form.dayOfWeek">@for(day of weekdays;track $index){<option [ngValue]="$index">{{day}}</option>}</select></label>}@else{<label>Dia do mês<input type="number" name="monthday" [(ngModel)]="form.dayOfMonth" min="1" max="28" step="1" required /></label>}<label>Hora<input type="time" name="time" [(ngModel)]="form.time" required /></label></div></div></div>
-          <div class="actions"><button class="action primary" type="submit">Guardar configurações</button></div>
-        </fieldset></form>
+    <section class="panel" aria-labelledby="schedule-config">
+      <div class="heading"><div><h2 id="schedule-config">Agendamentos</h2><p>Portugal continental · Revisão {{cfg.settings.revision}} · Última alteração: {{formatDate(cfg.settings.updatedAt)}}</p></div><button class="action" type="button" [disabled]="busy() || historyBusy() || !!pending()" (click)="reload()">Recarregar</button></div>
+      @if (draft; as form) {
+        @if(!canSchedule(cfg.capabilities)){<p class="notice">Agendamentos desativados no backend. Pode preparar os horários e desativar calendários existentes.</p>}
+        @if(!cfg.capabilities.fullHistoryConfigured){<p class="notice">O calendário mensal requer um início de histórico válido na API.</p>}
+        <form (ngSubmit)="save()">
+          <fieldset [disabled]="busy() || historyBusy() || conflict() || !!pending()">
+            <div class="schedule-grid">
+              <div class="schedule-card">
+                <h3>Diária</h3><p class="note">Meses abrangidos pelos últimos 30 dias.</p>
+                <label class="check"><input type="checkbox" name="dailyEnabled" [(ngModel)]="form.dailyEnabled" [disabled]="!form.dailyEnabled && !canSchedule(cfg.capabilities)" /> Agendamento ativo</label>
+                <label>Hora de início<input type="time" name="dailyTime" [(ngModel)]="form.dailyTime" required /></label>
+              </div>
+              <div class="schedule-card">
+                <h3>Semanal</h3><p class="note">Meses abrangidos pelos últimos 90 dias.</p>
+                <label class="check"><input type="checkbox" name="weeklyEnabled" [(ngModel)]="form.weeklyEnabled" [disabled]="!form.weeklyEnabled && !canSchedule(cfg.capabilities)" /> Agendamento ativo</label>
+                <label>Dia da semana<select name="weekday" [(ngModel)]="form.dayOfWeek">@for(day of weekdays;track $index){<option [ngValue]="$index">{{day}}</option>}</select></label>
+                <label>Hora de início<input type="time" name="weeklyTime" [(ngModel)]="form.weeklyTime" required /></label>
+              </div>
+              <div class="schedule-card">
+                <h3>Mensal</h3><p class="note">Todo o histórico configurado.</p>
+                <label class="check"><input type="checkbox" name="monthlyEnabled" [(ngModel)]="form.monthlyEnabled" [disabled]="!form.monthlyEnabled && !canSchedule(cfg.capabilities,true)" /> Agendamento ativo</label>
+                <label>Dia do mês<input type="number" name="monthday" [(ngModel)]="form.dayOfMonth" min="1" max="28" step="1" required /></label>
+                <label>Hora de início<input type="time" name="monthlyTime" [(ngModel)]="form.monthlyTime" required /></label>
+              </div>
+            </div>
+            <div class="pacing-config">
+              <div><h3>Intervalo mínimo entre relatórios</h3><p class="note">Aplicável a toda a fila, incluindo pedidos manuais. O horário determina quando são registadas tarefas, não quando todos os relatórios serão exportados. Desativar calendários não cancela tarefas existentes.</p></div>
+              <label>Intervalo (segundos)<input type="number" name="minimumExportIntervalSeconds" [(ngModel)]="form.minimumExportIntervalSeconds" [min]="cfg.capabilities.minimumExportIntervalSeconds ?? 1800" [max]="cfg.capabilities.maximumExportIntervalSeconds ?? 86400" step="1" required /><small>{{intervalLabel(form.minimumExportIntervalSeconds)}} · Mín. {{intervalLabel(cfg.capabilities.minimumExportIntervalSeconds ?? 1800)}} / Máx. {{intervalLabel(cfg.capabilities.maximumExportIntervalSeconds ?? 86400)}}</small></label>
+            </div>
+            <div class="actions"><button class="action primary" type="submit">Guardar configurações</button></div>
+          </fieldset>
+        </form>
         @if(settingsError()){<p role="alert" class="error">{{settingsError()}}</p>} @if(settingsNotice()){<p role="status" class="notice">{{settingsNotice()}}</p>}
-      </section>
-    }
+      } @else {
+        <p class="notice">Os novos calendários requerem uma versão atualizada da API. Os pedidos manuais continuam disponíveis conforme as permissões do backend.</p>
+      }
+    </section>
     <section class="panel" aria-labelledby="manual-title"><div class="heading"><div><h2 id="manual-title">Pedido manual</h2><p>Escolha o âmbito da exportação. O pedido entra na fila; não garante execução imediata.</p></div><a class="action" routerLink="/home/admin/integrations/repsol-broker/history">Ver histórico</a></div>
       <form (ngSubmit)="prepare()"><fieldset [disabled]="busy() || historyBusy() || !!pending()"><div class="filter-grid"><label>Âmbito<select name="scope" [ngModel]="manual.scope" (ngModelChange)="changeScope($event)"><option value="regular">Últimos 90 dias</option><option value="full">Histórico integral</option><option value="periods">Meses específicos</option></select></label></div>
       @if(manual.scope==='periods'){<div class="months"><h3>Meses do relatório</h3>@for(month of manual.months;track $index;let i=$index){<div class="month-row"><label [for]="'month-'+i">Mês {{i+1}}</label><input [id]="'month-'+i" type="month" min="1900-01" [max]="maxMonth" [name]="'month-'+i" [(ngModel)]="manual.months[i]" required /><button class="action compact" type="button" [disabled]="manual.months.length===1" (click)="removeMonth(i)" [attr.aria-label]="'Remover mês '+(i+1)">Remover</button></div>}<button type="button" class="action compact" [disabled]="manual.months.length>=600" (click)="addMonth()">+ Adicionar mês</button></div>}

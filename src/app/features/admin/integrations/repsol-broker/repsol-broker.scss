@@ -103,3 +103,9 @@ a.refresh-btn, a.refresh-btn:hover { text-decoration: none; }
 
 .history-link:focus-visible { @include integration-focus; }
 @media (max-width:360px) { .kpi-grid, .queue-grid { grid-template-columns:minmax(0,1fr); } }
+
+.calendar-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.pacing-summary { margin-top:12px; }
+.pacing-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:8px 16px; }
+.pacing-grid > div { min-width:0; }
+.schedule-item .history-link { display:inline-block; margin-top:8px; font-size:12px; }

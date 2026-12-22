@@ -1,3 +1,5 @@
+import type { BrokerCalendarKind, BrokerCalendarSettings } from './repsol-broker-settings.model';
+
 export type BrokerConnectivity = 'disabled' | 'never_seen' | 'offline' | 'online';
 export type BrokerAuthentication = 'unknown' | 'authenticated' | 'required';
 export type BrokerWorkerState = 'starting' | 'idle' | 'busy' | 'waiting_auth' | 'error';
@@ -40,6 +42,8 @@ export interface BrokerDashboardJob {
 export interface BrokerDashboardRun {
   id: string;
   kind: BrokerRunKind;
+  calendarKind?: BrokerCalendarKind | null;
+  calendarOccurrenceAt?: string | null;
   mode: BrokerRunMode;
   manualScope: 'regular' | 'full' | 'periods' | null;
   createdAt: string;
@@ -83,7 +87,27 @@ export interface BrokerScheduleOccurrence {
   nextCalendarAt: string | null;
   status: 'disabled' | 'scheduler-disabled' | 'publication-disabled' | 'history-unconfigured' | 'history-invalid' | 'missing-anchor' | 'calendar-forecast' | 'invalid-schedule';
 }
+export interface BrokerCalendarOccurrence {
+  kind: BrokerCalendarKind;
+  enabled: boolean;
+  nextCalendarAt: string | null;
+  status: BrokerScheduleOccurrence['status'];
+  latest: {
+    occurrenceAt: string; runId: string | null; requestedPeriods: number;
+    createdJobs: number; reusedJobs: number; counts: BrokerJobCounts; missingJobs: number;
+  } | null;
+}
+export interface BrokerQueuePacing {
+  minimumExportIntervalSeconds: number;
+  lastReleasedAt: string | null;
+  nextClaimNotBefore: string | null;
+  status: 'uninitialized' | 'cooldown' | 'eligible-by-time';
+}
 export interface BrokerDashboardSchedule {
+  scheduleV2?: BrokerCalendarSettings;
+  calendarSchedules?: BrokerCalendarOccurrence[];
+  calendarExecutionReady?: boolean;
+  pacing?: BrokerQueuePacing;
   schedulerEnabled: boolean;
   historyStatus: 'configured' | 'unconfigured' | 'invalid';
   timezone: string;

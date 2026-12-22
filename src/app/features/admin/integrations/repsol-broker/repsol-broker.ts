@@ -7,7 +7,7 @@ import type { BrokerConnectivity, BrokerWorkerState, RepsolBrokerDashboard, Reps
 import { RepsolBrokerService } from '../../../../core/services/repsol-broker';
 import { LoadingSkeleton } from '../../../../shared/components/loading-skeleton/loading-skeleton';
 
-import { activityScale, activityTotals, durationLabel, fullFrequencyLabel, modeLabel, runKindLabel, runLabels, scheduleLabel } from './broker-dashboard-display';
+import { calendarKindLabels, calendarRuleLabel, pacingLabel, activityScale, activityTotals, durationLabel, fullFrequencyLabel, modeLabel, runKindLabel, runLabels, scheduleLabel } from './broker-dashboard-display';
 
 @Component({
   selector: 'app-repsol-broker',
@@ -30,6 +30,9 @@ export class RepsolBroker implements OnInit {
   readonly durationLabel = durationLabel;
   readonly scheduleLabel = scheduleLabel;
   readonly fullFrequencyLabel = fullFrequencyLabel;
+  readonly calendarKindLabels = calendarKindLabels;
+  readonly calendarRuleLabel = calendarRuleLabel;
+  readonly pacingLabel = pacingLabel;
   private readonly numberFormat = new Intl.NumberFormat('pt-PT');
   number(value: number): string { return this.numberFormat.format(value); }
   period(year: number, month: number): string { return `${String(month).padStart(2, '0')}/${year}`; }

@@ -108,6 +108,44 @@
       </section>
       <section class="panel" aria-labelledby="schedule-title">
         <div class="panel-heading"><div><h2 id="schedule-title">Agendamentos</h2><p>Configuração atual · {{ data.schedule.timezone }}</p></div><span class="state-tag" [attr.data-tone]="data.schedule.schedulerEnabled ? 'online' : 'disabled'">{{ data.schedule.schedulerEnabled ? 'Scheduler ativo' : 'Scheduler desativado' }}</span></div>
+        @if (data.schedule.scheduleV2; as calendar) {
+          <div class="schedule-grid calendar-grid">
+            @for (occurrence of data.schedule.calendarSchedules ?? []; track occurrence.kind) {
+              <div class="schedule-item">
+                <h3>{{ calendarKindLabels[occurrence.kind] }}</h3>
+                <p>{{ calendarRuleLabel(occurrence.kind,calendar) }}</p>
+                <dl class="detail-list">
+                  <div><dt>Estado</dt><dd>{{ scheduleLabel(occurrence.status) }}</dd></div>
+                  <div><dt>Próximo agendamento</dt><dd>{{ formatDate(occurrence.nextCalendarAt) }}</dd></div>
+                  @if (occurrence.latest; as latest) {
+                    <div><dt>Última ocorrência</dt><dd>{{ formatDate(latest.occurrenceAt) }}</dd></div>
+                    <div><dt>Relatórios concluídos</dt><dd>{{ number(latest.counts.completed) }} / {{ number(latest.requestedPeriods) }}</dd></div>
+                    <div><dt>Na fila / em curso</dt><dd>{{ number(latest.counts.pending + latest.counts.running + latest.counts.waiting_auth) }}</dd></div>
+                    <div><dt>Falhados / cancelados</dt><dd>{{ number(latest.counts.failed + latest.counts.cancelled) }}</dd></div>
+                  }
+                </dl>
+                @if (occurrence.latest; as latest) {
+                  <p>{{ number(latest.createdJobs) }} novos · {{ number(latest.reusedJobs) }} reutilizados</p>
+                  @if(latest.missingJobs){<p class="notice">{{number(latest.missingJobs)}} tarefas sem estado disponível.</p>}
+                  @if(latest.runId){<a class="history-link" routerLink="history" [queryParams]="{run:latest.runId}">Consultar execução</a>}
+                } @else {<p>Sem ocorrências registadas.</p>}
+              </div>
+            } @empty { <p class="panel-note">Sem dados de calendário disponíveis.</p> }
+          </div>
+          @if (data.schedule.pacing; as pacing) {
+            <div class="schedule-item pacing-summary">
+              <h3>Intervalo global entre relatórios</h3>
+              <dl class="detail-list pacing-grid">
+                <div><dt>Intervalo mínimo</dt><dd>{{ durationLabel(pacing.minimumExportIntervalSeconds * 1000) }}</dd></div>
+                <div><dt>Estado</dt><dd>{{ pacingLabel(pacing.status) }}</dd></div>
+                <div><dt>Última libertação</dt><dd>{{ formatDate(pacing.lastReleasedAt) }}</dd></div>
+                <div><dt>Próxima reserva não antes de</dt><dd>{{ formatDate(pacing.nextClaimNotBefore) }}</dd></div>
+              </dl>
+              <p>O intervalo aplica-se à fila inteira. A disponibilidade do worker, a autenticação e outras tarefas podem atrasar a exportação.</p>
+            </div>
+          }
+        } @else {
+          <p class="panel-note">Calendários novos indisponíveis nesta versão da API. Dados do agendamento anterior:</p>
         <div class="schedule-grid">
           @for (occurrence of data.schedule.schedules; track occurrence.kind) {
             <div class="schedule-item"><h3>{{ occurrence.kind === 'regular' ? 'Sincronização regular' : 'Sincronização integral' }}</h3>
@@ -116,8 +154,9 @@
             </div>
           }
         </div>
+        }
         <dl class="detail-list capability-list"><div><dt>Histórico integral</dt><dd>{{ data.schedule.historyStatus === 'configured' ? 'Configurado' : data.schedule.historyStatus === 'invalid' ? 'Inválido' : 'Por configurar' }}</dd></div><div><dt>Publicação manual</dt><dd>{{ data.schedule.manualPublicationSupported ? 'Disponível · até ' + data.schedule.manualApplyMaxMatches + ' correspondências/conflitos' : 'Desativada' }}</dd></div><div><dt>Publicação agendada</dt><dd>{{ data.schedule.scheduledPublicationSupported ? 'Disponível' : 'Desativada no backend' }}</dd></div><div><dt>Escrita automática em contratos</dt><dd>{{ data.schedule.contractWritesSupported ? 'Suportada pela API' : 'Não suportada' }}</dd></div></dl>
-        <p class="panel-note">As próximas ocorrências são previsões de calendário, não garantias de execução. As configurações são apenas de leitura nesta fase.</p>
+        <p class="panel-note">As próximas ocorrências são previsões de calendário, não garantias de execução. Altere os horários em Configurações e pedidos.</p>
       </section>
     }
   </div>
