@@ -1149,7 +1149,7 @@ export class Autos implements OnInit {
     list('Potência', filters.powers?.map((value) => `${value} kVA`));
     const movementLabels: Record<string, string> = {
       payment: 'Pagamento',
-      refund: 'Reembolso',
+      refund: 'Retorno',
       zero: 'Sem movimento',
     };
     list(

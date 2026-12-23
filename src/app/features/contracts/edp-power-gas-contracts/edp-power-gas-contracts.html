@@ -79,8 +79,85 @@
   </div>
 
   <div class="card" *ngIf="viewMode === 'table'" [class.customized-table-card]="customizedTable">
+    <div class="contract-table-toolbar" *ngIf="!isLoadingTable && !errorMessage && totalContracts > 0 && (exportSelection.manualCount > 0 || exportSelection.mode === 'filtered')">
+      <div class="contract-export-selection-summary">
+        <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
+
+        <span *ngIf="exportSelection.mode === 'filtered'; else manualSelectionSummary">
+          <strong>Todos os {{ totalContracts }} contratos filtrados</strong> estão abrangidos pela seleção.
+        </span>
+
+        <ng-template #manualSelectionSummary>
+          <span *ngIf="exportSelection.manualCount; else noSelectionSummary">
+            <strong>{{ exportSelection.manualCount }}</strong>
+            {{ exportSelection.manualCount === 1 ? 'contrato selecionado' : 'contratos selecionados' }}.
+          </span>
+        </ng-template>
+
+        <ng-template #noSelectionSummary>
+          <span>Selecione contratos ou exporte todos os resultados dos filtros atuais.</span>
+        </ng-template>
+      </div>
+
+      <div class="contract-export-toolbar-actions">
+        <button
+          type="button"
+          class="select-filtered-action"
+          *ngIf="
+            exportSelection.mode === 'selected' &&
+            exportSelection.areAllVisibleSelected(tableRows) &&
+            totalContracts > tableRows.length
+          "
+          (click)="exportSelection.activateFiltered()"
+        >
+          Selecionar todos os {{ totalContracts }} contratos filtrados
+        </button>
+
+        <button
+          type="button"
+          *ngIf="exportSelection.manualCount || exportSelection.mode === 'filtered'"
+          (click)="exportSelection.clear()"
+        >
+          Limpar seleção
+        </button>
+
+        <details class="contract-selection-actions-menu" #selectionActionsMenu>
+          <summary class="contract-selection-actions-trigger">
+            <span class="material-symbols-rounded" aria-hidden="true">more_horiz</span>
+            Ações
+            <span class="material-symbols-rounded contract-selection-actions-chevron" aria-hidden="true">expand_more</span>
+          </summary>
+
+          <div class="contract-selection-actions-popover" role="menu">
+            <button
+              type="button"
+              class="contract-selection-menu-item"
+              role="menuitem"
+              [disabled]="totalContracts <= 0"
+              (click)="selectionActionsMenu.open = false; exportSelection.openModal()"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">download</span>
+              <span>Exportar contratos</span>
+            </button>
+
+          </div>
+        </details>
+      </div>
+    </div>
+
     <div class="table-header contract-table-grid" *ngIf="tableReady"
       [style.min-width.px]="customizedTable ? dynamicGrid.minWidth : null">
+      <label class="contract-selection-cell" title="Selecionar contratos apresentados">
+        <input
+          type="checkbox"
+          aria-label="Selecionar contratos apresentados"
+          [checked]="exportSelection.mode === 'filtered' || exportSelection.areAllVisibleSelected(tableRows)"
+          [indeterminate]="exportSelection.mode !== 'filtered' && exportSelection.isVisibleSelectionIndeterminate(tableRows)"
+          [disabled]="!tableRows.length || exportSelection.mode === 'filtered'"
+          (change)="exportSelection.toggleVisibleFromEvent(tableRows, $event)"
+        />
+      </label>
+
       <div class="contract-table-data-grid" [style.grid-template-columns]="customizedTable ? dynamicGrid.columns : null">
         @for (field of tableHeaders; track field.key) {
           <span appContractTableHeader [label]="field.label" [sortable]="field.sortable"
@@ -89,7 +166,7 @@
       </div>
     </div>
 
-    <app-loading-skeleton layout="table" label="A carregar contratos..." [rows]="8" *ngIf="isLoading && !tableRows.length" [columns]="tableHeaders.length || 8" [showHeader]="!tableReady" [gridColumns]="customizedTable ? dynamicGrid.columns : ''" [minWidth]="customizedTable ? dynamicGrid.minWidth : 1370" [contractTable]="true"/>
+    <app-loading-skeleton layout="table" label="A carregar contratos..." [rows]="8" *ngIf="isLoading && !tableRows.length" [columns]="tableHeaders.length || 8" [showHeader]="!tableReady" [gridColumns]="customizedTable ? dynamicGrid.columns : ''" [minWidth]="customizedTable ? dynamicGrid.minWidth : 1370" [contractTable]="true" [selectionColumn]="true"/>
     <p class="loading" role="status" *ngIf="isLoading && tableRows.length">A atualizar contratos...</p>
 
     <p class="error-message" *ngIf="errorMessage">
@@ -99,7 +176,23 @@
 
     @if (tableReady) {
       @if (customizedTable) {
-    <div class="contract-row contract-table-grid" [style.min-width.px]="dynamicGrid.minWidth" *ngFor="let contract of projectedTableRows; trackBy: trackTableRow">
+    <div class="contract-row contract-table-grid" [class.is-filtered-selection]="exportSelection.mode === 'filtered'" [style.min-width.px]="dynamicGrid.minWidth" *ngFor="let contract of projectedTableRows; trackBy: trackTableRow">
+      <label
+        class="contract-selection-cell"
+        [title]="exportSelection.isSelected(contract.id) ? 'Remover da seleção' : 'Selecionar contrato'"
+        (click)="$event.stopPropagation()"
+      >
+        <input
+          type="checkbox"
+          [checked]="exportSelection.mode === 'filtered' || exportSelection.isSelected(contract.id)"
+          [disabled]="exportSelection.mode === 'filtered'"
+          [attr.aria-label]="'Selecionar contrato ' + contract.id"
+          (click)="$event.stopPropagation()"
+          (change)="exportSelection.toggleFromEvent(contract.id, $event)"
+        />
+      </label>
+
+
       <a
         class="contract-row-link contract-table-data-grid" [style.grid-template-columns]="dynamicGrid.columns"
         [routerLink]="['/home/contracts/edp', contract.id]"
@@ -112,7 +205,23 @@
       </a>
     </div>
       } @else {
-    <div class="contract-row contract-table-grid" *ngFor="let contract of filteredContracts">
+    <div class="contract-row contract-table-grid" [class.is-filtered-selection]="exportSelection.mode === 'filtered'" *ngFor="let contract of filteredContracts">
+      <label
+        class="contract-selection-cell"
+        [title]="exportSelection.isSelected(contract.id) ? 'Remover da seleção' : 'Selecionar contrato'"
+        (click)="$event.stopPropagation()"
+      >
+        <input
+          type="checkbox"
+          [checked]="exportSelection.mode === 'filtered' || exportSelection.isSelected(contract.id)"
+          [disabled]="exportSelection.mode === 'filtered'"
+          [attr.aria-label]="'Selecionar contrato ' + contract.id"
+          (click)="$event.stopPropagation()"
+          (change)="exportSelection.toggleFromEvent(contract.id, $event)"
+        />
+      </label>
+
+
       <a
         class="contract-row-link contract-table-data-grid"
         [routerLink]="['/home/contracts/edp', contract.id]"
@@ -247,5 +356,18 @@
     <app-contract-table-customization-modal [provider]="tableProvider" [supplierLabel]="tableSupplierLabel"
       (close)="customizationOpen = false" />
   }
+
+  <app-contract-export-modal
+    *ngIf="viewMode === 'table' && exportSelection.modalOpen && contractFiltersUsable"
+    [provider]="tableProvider"
+    [supplierLabel]="tableSupplierLabel"
+    [manualSelectedIds]="exportSelection.selectedIdsArray"
+    [filteredTotal]="totalContracts"
+    [filters]="getExportFilters()"
+    [initialMode]="exportSelection.effectiveMode"
+    (close)="exportSelection.closeModal()"
+    (exported)="exportSelection.closeModal()"
+    (invalidFilters)="onFilteredOperationError($event)"
+  ></app-contract-export-modal>
 
 </section>

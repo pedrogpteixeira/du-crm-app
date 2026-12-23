@@ -1,3 +1,4 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { BrokerContractRecommendation } from './broker-recommendation/broker-contract-recommendation';
 import { isRepsolBrokerAdminRole } from '../../../core/config/repsol-broker-access';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
@@ -171,7 +172,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-repsol-contract-detail',
-  imports: [
+  imports: [AttachmentRenameButton, 
     LoadingSkeleton,
     BrokerContractRecommendation,
     ContractDeleteConfirmModal,
@@ -2105,6 +2106,7 @@ export class RepsolContractDetail implements OnInit {
       'Chamada Efetuada': 'status-call-done',
       'Pendente Assinatura Digital': 'status-signature',
       'Não Conformidade': 'status-non-compliance',
+      'Não Conformidade Broker': 'status-non-compliance',
       'Pendente Docs': 'status-docs',
       'Documentos Enviados': 'status-docs-sent',
 

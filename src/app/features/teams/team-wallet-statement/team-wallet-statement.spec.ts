@@ -247,7 +247,7 @@ describe('TeamWalletStatementPage — filters, pagination and financial presenta
 
 
 describe('TeamWalletStatementPage — movement details and real-time updates', () => {
-  const movement: WalletMovement = { id: 'm1', teamId: 'tea_one', autoId: 'auto_1', autoItemId: 'item_1', contractId: 'ctr_1', type: 'partial-chargeback', occurredAt: null, dateSource: 'unknown', provider: 'repsol', clientName: 'Cliente', description: 'Estorno', amount: -47.5, balanceAfter: null, chargebackDays: 0, chargebackSource: 'contract-rule', chargebackProration: { termMonths: 12, completedMonths: 3, remainingMonths: 9, baseCommission: 90, targetRefund: 67.5, previouslyRefunded: 20, refundAmount: 47.5 } };
+  const movement: WalletMovement = { id: 'm1', teamId: 'tea_one', autoId: 'auto_1', autoItemId: 'item_1', contractId: 'ctr_1', type: 'partial-chargeback', occurredAt: null, dateSource: 'unknown', provider: 'repsol', clientName: 'Cliente', description: 'Retorno', amount: -47.5, balanceAfter: null, chargebackDays: 0, chargebackSource: 'contract-rule', chargebackProration: { termMonths: 12, completedMonths: 3, remainingMonths: 9, baseCommission: 90, targetRefund: 67.5, previouslyRefunded: 20, refundAmount: 47.5 } };
   it('uses the existing Auto and contract routes, including historical providers', () => {
     expect(walletAutoRoute(movement)).toEqual(['/home/autos', 'auto_1']);
     expect(walletContractRoute(movement)).toEqual(['/home/contracts', 'repsol', 'ctr_1']);

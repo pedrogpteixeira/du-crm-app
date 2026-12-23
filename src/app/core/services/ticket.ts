@@ -8,10 +8,24 @@ import { canAccessEdp, isEdpCompany } from '../config/edp-access';
 import { Auth } from './auth';
 import { ContractCancellationReason } from '../constants/contract-cancellation-reasons';
 
+/** Match the API's final-position authorization, not team-name substrings. */
+export function isTicketDeletionAdminRole(role: unknown): boolean {
+  if (typeof role !== 'string') return false;
+  const normalized = role.trim().toLowerCase();
+  if (normalized === 'super admin') return true;
+  const separator = normalized.lastIndexOf(' - ');
+  return separator > 0 && normalized.slice(0, separator).trim().length > 0 &&
+    normalized.slice(separator + 3).trim() === 'super admin';
+}
+
 export type TicketTipo =
   'Novo Pedido de Chamada' | 'Tratamento de Pendência' | 'Pedido de Anulação';
 
-export type TicketEstado = 'Novo' | 'Em Tratamento' | 'Concluído';
+export type TicketEstado = 'Novo' | 'Concluído';
+
+export function normalizeTicketEstado(value?: TicketEstado | 'Em Tratamento'): TicketEstado {
+  return value === 'Concluído' ? 'Concluído' : 'Novo';
+}
 
 export type TicketPrioridade = 'Baixo' | 'Normal' | 'Alto' | 'Urgente';
 
@@ -169,7 +183,7 @@ export interface TicketApiModel {
   nomeClienteEmpresa?: string | null;
   nif?: number | null;
   estadoContrato?: string | null;
-  estado?: TicketEstado;
+  estado?: TicketEstado | 'Em Tratamento';
   tipo?: TicketTipo;
   prioridade?: TicketPrioridade;
   agendamento?: string | null;
@@ -221,7 +235,6 @@ export const TICKET_TYPE_OPTIONS: readonly TicketTipo[] = [
 
 export const TICKET_STATUS_OPTIONS: readonly TicketEstado[] = [
   'Novo',
-  'Em Tratamento',
   'Concluído',
 ];
 
@@ -356,6 +369,12 @@ export class TicketService {
       .pipe(map((response) => this.normalizeTicketDetail(response, ticketId)));
   }
 
+  deleteTicket(ticketId: string): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(
+      `${this.baseUrl}/${encodeURIComponent(ticketId)}`,
+    );
+  }
+
   uploadAttachments(ticketId: string, files: File[]): Observable<TicketDetail> {
     const formData = new FormData();
 
@@ -464,7 +483,7 @@ export class TicketService {
       contractId,
       companyId,
       tipo,
-      estado,
+      estado: normalizeTicketEstado(estado),
       prioridade,
       agendamento:
         payload.agendamento !== undefined
@@ -573,7 +592,7 @@ export class TicketService {
       contractId: ticket.contractId ?? '',
       companyId: ticket.companyId ?? '',
       tipo: ticket.tipo ?? 'Tratamento de Pendência',
-      estado: ticket.estado ?? 'Novo',
+      estado: normalizeTicketEstado(ticket.estado),
       prioridade: ticket.prioridade ?? 'Normal',
       agendamento: ticket.agendamento ?? null,
       descricao: ticket.descricao ?? '',
@@ -598,7 +617,7 @@ export class TicketService {
 
     return {
       ticketId,
-      estado: ticket.estado ?? 'Novo',
+      estado: normalizeTicketEstado(ticket.estado),
       tipo: ticket.tipo ?? payload.tipo,
       motivoAnulacao: ticket.motivoAnulacao ?? payload.motivoAnulacao ?? null,
       motivoAnulacaoOutras: ticket.motivoAnulacaoOutras ?? payload.motivoAnulacaoOutras ?? null,
@@ -652,7 +671,7 @@ export class TicketService {
       tipo: ticket.tipo ?? 'Tratamento de Pendência',
       motivoAnulacao: ticket.motivoAnulacao ?? null,
       motivoAnulacaoOutras: ticket.motivoAnulacaoOutras ?? null,
-      estado: ticket.estado ?? 'Novo',
+      estado: normalizeTicketEstado(ticket.estado),
       prioridade: ticket.prioridade ?? 'Normal',
       agendamento: ticket.agendamento ?? null,
       descricao: ticket.descricao ?? '',

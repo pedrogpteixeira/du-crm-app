@@ -1041,11 +1041,12 @@
               >
                 <button
                   type="button"
-                  class="attachment-download"
-                  [disabled]="isDeletingAttachment(document)"
-                  (click)="downloadDocument(document)"
+                  [disabled]="(isDeletingAttachment(document)) || !canPreviewDocument(document)"
+                  [attr.title]="canPreviewDocument(document) ? 'Pré-visualizar ficheiro' : 'Pré-visualização indisponível. Utilize as ações para descarregar.'"
+                  class="attachment-download attachment-preview-primary"
+                  (click)="previewDocument(document)"
                 >
-                  <div class="file-icon">{{ getFileIcon(document.mimetype) }}</div>
+                  <div class="file-icon"><span class="material-symbols-rounded" aria-hidden="true">{{ document.mimetype?.startsWith('image/') ? 'image' : document.mimetype?.startsWith('audio/') ? 'audio_file' : 'description' }}</span></div>
 
                   <div class="attachment-info">
                     <strong>{{ document.originalName }}</strong>
@@ -1056,29 +1057,9 @@
                   </div>
                 </button>
 
-                <button
-                  *ngIf="canPreviewDocument(document)"
-                  type="button"
-                  class="attachment-preview-button"
-                  [disabled]="isDeletingAttachment(document)"
-                  [attr.aria-label]="'Pré-visualizar ' + document.originalName"
-                  [attr.title]="'Pré-visualizar ' + document.originalName"
-                  (click)="previewDocument(document)"
-                >
-                  <span class="material-symbols-rounded" aria-hidden="true">visibility</span>
-                </button>
-
-                <button
-                  *ngIf="isEditing && canEditContract"
-                  type="button"
-                  class="delete-attachment-button"
-                  [disabled]="isDeletingAttachment(document)"
-                  [attr.aria-label]="'Remover ' + document.originalName"
-                  [attr.title]="'Remover ' + document.originalName"
-                  (click)="deleteAttachment(document)"
-                >
-                  {{ isDeletingAttachment(document) ? '…' : '🗑️' }}
-                </button>
+                <app-attachment-rename-button kind="portulogos" [entityId]="contractId" [fileName]="document.fileName" [originalName]="document.originalName" [disabled]="isDeletingAttachment(document)" (renamed)="document.originalName = $event" 
+                  [canPreview]="canPreviewDocument(document)" [canDownload]="true" [canRename]="isEditing && canEditContract" [canRemove]="isEditing && canEditContract"
+                  (previewRequested)="previewDocument(document)" (downloadRequested)="downloadDocument(document)" (removeRequested)="deleteAttachment(document)" />
               </div>
             </div>
 

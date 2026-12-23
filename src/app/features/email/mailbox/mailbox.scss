@@ -1591,3 +1591,9 @@ select:focus-visible,
     margin-left: 0;
   }
 }
+
+.thread-message-attachment-item { cursor:default; gap:4px; }
+.thread-attachment-primary { display:flex; flex:1; min-width:0; align-items:center; gap:9px; text-align:left; color:inherit; background:transparent; border:0; font:inherit; padding:0; cursor:pointer; }
+.thread-attachment-primary > .material-symbols-rounded { flex:none; color:var(--app-accent); font-size:19px; }
+.thread-attachment-primary .thread-message-attachment-copy { flex:1; }
+.thread-message-attachment-item app-attachment-rename-button { margin-inline-end:0; }

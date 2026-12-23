@@ -1,3 +1,4 @@
+import { MAX_ACCENT_SEARCH_LENGTH } from './search-text';
 import type { ContractFilterDateRange, ContractFilterDefinition, ContractFilterOperator, ContractFilterScalar, ContractFilterSelection, ContractFilterValue } from '../models/contract-filter.model';
 import type { ContractTableCatalogue } from '../models/contract-table.model';
 import type { ContractApiFilters } from './contract-kanban';
@@ -86,6 +87,11 @@ function scalar(field: ContractFilterDefinition, value: ContractFilterScalar, op
   }
   if (typeof value !== 'string' || !value.trim()) throw new Error('Introduza um valor válido.');
   const text = value.trim();
+  if (text.length > MAX_ACCENT_SEARCH_LENGTH &&
+      ((op === 'contains' && field.type !== 'identifier') ||
+        (field.type === 'string' && /[a-z]/i.test(text.normalize('NFD'))))) {
+    throw new Error(`A pesquisa de texto não pode exceder ${MAX_ACCENT_SEARCH_LENGTH} caracteres.`);
+  }
   if ((field.digitsOnly || isNif(field)) && !/^\d+$/.test(text)) throw new Error('Introduza apenas algarismos.');
   if (isNif(field) && (text.length > 9 || (op !== 'contains' && text.length !== 9))) {
     throw new Error('O NIF deve ter nove algarismos para uma pesquisa exata, ou até nove para uma pesquisa parcial.');

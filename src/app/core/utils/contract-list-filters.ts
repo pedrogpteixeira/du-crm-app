@@ -1,3 +1,4 @@
+import { normalizeSearchText } from './search-text';
 import { CONTRACT_CANCELLATION_REASONS } from '../constants/contract-cancellation-reasons';
 import { ContractApiFilters } from './contract-kanban';
 
@@ -506,11 +507,7 @@ export function normalizeContractFilterText(value: unknown): string {
     return '';
   }
 
-  return String(value)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLocaleLowerCase('pt');
+  return normalizeSearchText(value).trim();
 }
 
 export interface ContractFilterFieldContext {

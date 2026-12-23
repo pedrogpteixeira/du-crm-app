@@ -245,6 +245,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
       'Pendente de Assinatura Digital': 'status-validation',
 
       'Não Conformidade': 'status-non-compliance',
+      'Não Conformidade Plataforma 3M': 'status-non-compliance',
 
       'Documentos Enviados': 'status-docs-sent',
 

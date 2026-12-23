@@ -13,7 +13,7 @@ const statement: TeamWalletStatement = {
   filteredTotals: { credits: 0, debits: 90, net: -90, count: 1 },
   reconciliation: { status: 'unreconciled', difference: 10, undatedCount: 1, excludedUnfinalizedCount: 0, orphanedPaymentCount: 0 },
   page: 1, limit: 50, total: 1,
-  items: [{ id: 'm1', type: 'chargeback', occurredAt: null, dateSource: 'unknown', teamId: 'tea_test', autoId: 'a1', autoItemId: 'i1', contractId: 'c1', provider: 'edp', clientName: 'Cliente teste', description: 'Estorno', amount: -90, balanceAfter: null, chargebackDays: 0, chargebackProration: { termMonths: 12, completedMonths: 0, remainingMonths: 12, baseCommission: 90, targetRefund: 90, previouslyRefunded: 0, refundAmount: 90 } }],
+  items: [{ id: 'm1', type: 'chargeback', occurredAt: null, dateSource: 'unknown', teamId: 'tea_test', autoId: 'a1', autoItemId: 'i1', contractId: 'c1', provider: 'edp', clientName: 'Cliente teste', description: 'Retorno', amount: -90, balanceAfter: null, chargebackDays: 0, chargebackProration: { termMonths: 12, completedMonths: 0, remainingMonths: 12, baseCommission: 90, targetRefund: 90, previouslyRefunded: 0, refundAmount: 90 } }],
 };
 
 function setup(initialRole = 'Super Admin - Financeiro') {

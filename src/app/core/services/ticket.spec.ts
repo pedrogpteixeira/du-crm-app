@@ -5,7 +5,10 @@ import {
   prepareTicketCreatePayload,
   prepareTicketUpdatePayload,
   TicketDetail,
+  normalizeTicketEstado,
+  TICKET_STATUS_OPTIONS,
 } from './ticket';
+import { parseObservationHistory } from '../utils/observation-history';
 
 describe('Ticket request rules', () => {
   const createBase: CreateTicketRequest = {
@@ -113,5 +116,23 @@ describe('Ticket request rules', () => {
     ).toBe(
       'Motivo da anulação: Cliente mudou de comercializadora.',
     );
+  });
+});
+
+describe('Ticket status and initial observations', () => {
+  it('only offers Novo and Concluído and handles legacy tickets', () => {
+    expect(TICKET_STATUS_OPTIONS).toEqual(['Novo', 'Concluído']);
+    expect(normalizeTicketEstado('Em Tratamento')).toBe('Novo');
+    expect(normalizeTicketEstado('Concluído')).toBe('Concluído');
+    expect(normalizeTicketEstado()).toBe('Novo');
+  });
+
+  it('renders the server-formatted initial observation with its author and date', () => {
+    const [entry] = parseObservationHistory('Maria Silva - 23/12/2026 00:02 - teste obs');
+    expect(entry.author).toBe('Maria Silva');
+    expect(entry.timestamp).toBe('23/12/2026 00:02');
+    expect(entry.message).toBe('teste obs');
+    expect(entry.isStructured).toBeTrue();
+    expect(parseObservationHistory('Histórico antigo')[0].author).toBe('Registo anterior');
   });
 });

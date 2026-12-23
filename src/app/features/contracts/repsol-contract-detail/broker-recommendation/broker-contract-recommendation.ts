@@ -63,7 +63,7 @@ export class BrokerContractRecommendation implements OnChanges, OnDestroy {
   get stateStatus() { const value = this.response(); return value ? stateComparison(this.contract,value) : 'review'; }
   get productChanged() { const value = this.response(); return value ? !productMatches(this.contract,value) : false; }
   get differences() { return Number(this.stateStatus === 'different') + this.rows.filter(row=>row.status==='different').length; }
-  get needsReview() { const detail = this.response()?.recommendation.detail; return this.stateStatus==='review' || this.rows.some(row=>row.status==='review') || Boolean(detail?.dateWarnings.length || detail?.normalizationWarnings.length); }
+  get needsReview() { const detail = this.response()?.recommendation.detail; return Boolean(this.response()?.matrixOutdated) || this.stateStatus==='review' || this.rows.some(row=>row.status==='review') || Boolean(detail?.dateWarnings.length || detail?.normalizationWarnings.length); }
   get eligible(): {field:BrokerAcceptanceField;label:string;current:string;proposed:string}[] {
     const result=this.response();const detail=result?.recommendation.detail;
     if(!this.allowed||!this.canAccept||this.reloadRequired()||!result?.acceptanceReady||!detail||result.recommendation.publicationMode!=='recommendation-only'||detail.hasDateReview||this.needsReview||!this.contract.updatedAt||!Number.isFinite(Date.parse(this.contract.updatedAt)))return [];

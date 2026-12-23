@@ -1,3 +1,4 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
 import {
@@ -166,7 +167,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-galp-power-gas-contract-detail',
-  imports: [
+  imports: [AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
@@ -2055,6 +2056,7 @@ export class GalpPowerGasContractDetail implements OnInit {
       'Em validação': 'status-validation',
       'Pendente de Assinatura Digital': 'status-signature',
       'Não Conformidade': 'status-non-compliance',
+      'Não Conformidade Plataforma 3M': 'status-non-compliance',
       'Documentos Enviados': 'status-docs-sent',
       'Sem Registo': 'status-call-done',
       'Registo Plataforma Galp': 'status-signature',

@@ -3,6 +3,7 @@ import type { BrokerDecisionSnapshot } from './repsol-broker-history.model';
 export interface BrokerContractRecommendationResponse {
   currentState: string;
   acceptanceReady?: boolean;
+  matrixOutdated?: boolean;
   recommendation: {
     provider: 'repsol'; contractId: string; idRegisto: string;
     observedAt: string; sourceStateAt: string | null;

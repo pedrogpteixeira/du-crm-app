@@ -166,7 +166,7 @@ export class AutoItemsTable {
     }
 
     if (type === 'refund') {
-      return 'Reembolso';
+      return 'Retorno';
     }
 
     return 'Sem movimento';
@@ -343,17 +343,17 @@ export class AutoItemsTable {
 
     if (item.paymentBlockReason === 'refunded') {
       return {
-        paymentLabel: 'Reembolsado',
+        paymentLabel: 'Com retorno',
         paymentStatus: 'refunded',
-        paymentHint: 'O backend indica que esta comissão já foi reembolsada.',
+        paymentHint: 'Já foi registado um retorno para esta comissão.',
       };
     }
 
     if (item.paymentBlockReason === 'refund-pending') {
       return {
-        paymentLabel: 'Reembolso pendente',
+        paymentLabel: 'Retorno pendente',
         paymentStatus: 'refund-pending',
-        paymentHint: 'O backend indica que existe um reembolso pendente.',
+        paymentHint: 'Existe um retorno pendente para esta comissão.',
       };
     }
 
@@ -402,7 +402,7 @@ export class AutoItemsTable {
       return null;
     }
 
-    return 'Reembolso de comissão anterior';
+    return 'Retorno de comissão anterior';
   }
 
   paymentStatusClass(status: AutoItemPaymentViewStatus): string {

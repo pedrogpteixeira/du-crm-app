@@ -184,7 +184,7 @@ export class AutoGenerationFilters implements OnInit, OnChanges {
     label: string;
   }> = [
     { value: 'payment', label: 'Pagamento' },
-    { value: 'refund', label: 'Reembolso' },
+    { value: 'refund', label: 'Retorno' },
     { value: 'zero', label: 'Sem movimento' },
   ];
 

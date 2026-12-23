@@ -266,7 +266,7 @@ describe('Repsol SVA — Excel export', () => {
       { provide: Auth, useValue: {} }, { provide: ToastService, useValue: {} },
       { provide: ContractExportService, useValue: {
         getFields: () => of({ provider: 'repsol', fields: [{ key: 'id', label: 'ID', type: 'string' }, { key: 'tipoSVA', label: 'Tipo de SVA', type: 'enum' }] }),
-        getFieldPreference: () => undefined, exportContracts,
+        getFieldPreference: () => undefined, exportContracts, session$: of(1),
       } },
     ] });
     try {

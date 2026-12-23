@@ -1,3 +1,5 @@
+import { DocumentPreviewService } from '../../../core/services/document-preview';
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -25,12 +27,13 @@ interface SystemNoticeDraft {
 
 @Component({
   selector: 'app-system-notice-admin',
-  imports: [LoadingSkeleton, CommonModule, FormsModule],
+  imports: [AttachmentRenameButton, LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './system-notice-admin.html',
   styleUrl: './system-notice-admin.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class SystemNoticeAdmin implements OnInit, OnDestroy {
+  private readonly documentPreview = inject(DocumentPreviewService);
   private readonly notices = inject(SystemNoticeService);
   private readonly toast = inject(ToastService);
 
@@ -46,6 +49,26 @@ export class SystemNoticeAdmin implements OnInit, OnDestroy {
   selectedImage: File | null = null;
   imagePreviewUrl: string | null = null;
   imageValidationMessage = '';
+
+  previewNoticeImage(notice: SystemNotice): void {
+    if (!notice.image || !this.documentPreview.canPreview(notice.image)) return;
+    this.documentPreview.preview(notice.image, () => this.notices.loadImage(notice.id))
+      .subscribe({error: () => this.toast.error('Não foi possível pré-visualizar a imagem.')});
+  }
+  downloadNoticeImage(notice: SystemNotice): void {
+    if (!notice.image) return;
+    const filename = notice.image.originalName;
+    this.notices.loadImage(notice.id).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = filename;
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => this.toast.error('Não foi possível descarregar a imagem.'),
+    });
+  }
 
   ngOnInit(): void {
     this.loadActiveNotices();

@@ -1,3 +1,5 @@
+import { ContractExportSelection } from '../../../core/utils/contract-export';
+import { ContractExportModalComponent } from '../../../shared/components/contract-export-modal/contract-export-modal';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
@@ -38,12 +40,17 @@ import { ContractListFiltersComponent } from '../../../shared/components/contrac
 @Component({
   selector: 'app-nossa-energia-b2b-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
+  imports: [ContractExportModalComponent, LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
   templateUrl: './nossa-energia-b2b-contracts.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './nossa-energia-b2b-contracts.scss',
 })
 export class NossaEnergiaB2BContracts extends ContractTableHost<NossaEnergiaB2BContractList> implements OnInit {
+  readonly exportSelection = new ContractExportSelection();
+  protected override get tableSelection() { return this.exportSelection; }
+
+  getExportFilters(): ContractApiFilters { return this.catalogueApiFilters; }
+
   readonly tableProvider = 'nossa-energia-b2b' as const;
   readonly tableSupplierLabel = 'Nossa Energia B2B';
   protected override get tableLegacyService() { return this.nossaEnergiaB2BContractService; }

@@ -172,10 +172,15 @@
                 {{ typeLabel(notice.type) }}
               </span>
               <span class="notice-audience-badge">{{ audienceLabel(notice.audience) }}</span>
-              <span class="notice-image-badge" *ngIf="notice.image">
-                <span class="material-symbols-rounded" aria-hidden="true">image</span>
-                Imagem
-              </span>
+              <div class="notice-file-actions" *ngIf="notice.image as image">
+                <button type="button" class="notice-image-badge attachment-preview-primary" [title]="image.originalName" (click)="previewNoticeImage(notice)">
+                  <span class="material-symbols-rounded" aria-hidden="true">image</span>
+                  Imagem
+                </button>
+                <app-attachment-rename-button kind="system-notice" [entityId]="notice.id" [fileName]="image.fileName"
+                  [originalName]="image.originalName" [canPreview]="true" [canDownload]="true"
+                  (previewRequested)="previewNoticeImage(notice)" (downloadRequested)="downloadNoticeImage(notice)" (renamed)="image.originalName = $event" />
+              </div>
             </div>
 
             <p>{{ notice.message }}</p>

@@ -1,3 +1,4 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
 import {
@@ -178,7 +179,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-meo-energias-contract-detail',
-  imports: [
+  imports: [AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,

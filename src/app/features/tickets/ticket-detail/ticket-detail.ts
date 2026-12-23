@@ -1,10 +1,11 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, finalize, map, merge, Observable, of, switchMap } from 'rxjs';
 
 import { ToastService } from '../../../core/services/toast';
@@ -20,6 +21,7 @@ import { DocumentPreviewService } from '../../../core/services/document-preview'
 import { SocketService, TicketSocketEvent } from '../../../core/services/socket';
 import {
   hasRequiredDocuments,
+  isTicketDeletionAdminRole,
   isDocumentConfirmationApiError,
   prepareTicketUpdatePayload,
   TICKET_PRIORITY_OPTIONS,
@@ -38,6 +40,7 @@ import {
   canMutateContractByBusinessRule,
   isRequiredContractTeamMember,
 } from '../../../core/utils/contract-mutation-access';
+import { ContractDeleteConfirmModal } from '../../../shared/components/contract-delete-confirm-modal/contract-delete-confirm-modal';
 import { FileDropzone } from '../../../shared/components/file-dropzone/file-dropzone';
 import { ObservationsThread } from '../../../shared/components/observations-thread/observations-thread';
 import { VisibleAttachmentsPipe } from '../../../shared/pipes/visible-attachments.pipe';
@@ -69,8 +72,9 @@ interface SaveTicketResult {
 
 @Component({
   selector: 'app-ticket-detail',
-  imports: [
+  imports: [AttachmentRenameButton, 
     LoadingSkeleton,
+    ContractDeleteConfirmModal,
     CommonModule,
     ReactiveFormsModule,
     RouterLink,
@@ -84,6 +88,7 @@ interface SaveTicketResult {
 })
 export class TicketDetail implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly auth = inject(Auth);
   private readonly fileAccess = inject(FileAccessService);
   private readonly documentPreview = inject(DocumentPreviewService);
@@ -93,6 +98,7 @@ export class TicketDetail implements OnInit {
   private readonly ticketService = inject(TicketService);
 
   private currentUserId = '';
+  private deletedTicketId = '';
   private suppressNextOwnSocketUpdate = false;
   private ownSocketSuppressionTimer: ReturnType<typeof setTimeout> | null = null;
   private originalEditSnapshot: TicketEditSnapshot | null = null;
@@ -106,6 +112,8 @@ export class TicketDetail implements OnInit {
 
   isLoading = false;
   isSaving = false;
+  showDeleteTicketConfirm = false;
+  isDeletingTicket = false;
   isEditing = false;
   isUploadingAttachments = false;
   isTransferringAttachments = false;
@@ -164,7 +172,10 @@ export class TicketDetail implements OnInit {
     this.resolveAuthenticatedUser();
 
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      this.ticketId = params.get('id') ?? '';
+      this.showDeleteTicketConfirm = false;
+      const nextId = params.get('id') ?? '';
+      if (nextId !== this.ticketId) this.deletedTicketId = '';
+      this.ticketId = nextId;
 
       if (!this.ticketId) {
         this.loadError = 'Não foi possível identificar o Ticket.';
@@ -179,7 +190,78 @@ export class TicketDetail implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleTicketUpdated(event));
 
+    this.socketService.listenTicketDeleted()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.handleTicketDeleted(event));
+
     this.observeAssociatedContractUpdates();
+  }
+
+  get isTicketDeleted(): boolean {
+    return !!this.ticketId && this.deletedTicketId === this.ticketId;
+  }
+
+  get canDeleteTicket(): boolean {
+    const currentUser = this.auth.getCurrentUser();
+    return !this.isTicketDeleted && !!this.ticket && this.ticket.id === this.ticketId &&
+      !!currentUser?.id && currentUser.id === this.currentUserId &&
+      currentUser.active === true && isTicketDeletionAdminRole(currentUser.role);
+  }
+
+  get ticketDeletionBusy(): boolean {
+    return this.isLoading || this.isSaving || this.isEditing || this.isDeletingTicket ||
+      this.isUploadingAttachments || this.isTransferringAttachments ||
+      this.isSubmittingObservation || this.deletingAttachmentFileNames.size > 0;
+  }
+
+  requestDeleteTicket(): void {
+    if (!this.canDeleteTicket || this.ticketDeletionBusy) return;
+    this.showDeleteTicketConfirm = true;
+  }
+
+  cancelDeleteTicket(): void {
+    if (!this.isDeletingTicket) this.showDeleteTicketConfirm = false;
+  }
+
+  confirmDeleteTicket(): void {
+    if (!this.showDeleteTicketConfirm || !this.canDeleteTicket || this.ticketDeletionBusy) return;
+    const id = this.ticketId;
+    this.isDeletingTicket = true;
+    this.ticketService.deleteTicket(id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => { this.isDeletingTicket = false; }),
+      )
+      .subscribe({
+        next: () => {
+          this.toast.success('Ticket eliminado com sucesso.');
+          if (this.ticketId === id) this.leaveDeletedTicket();
+        },
+        error: (error: HttpErrorResponse) => {
+          if (error.status === 404 && this.ticketId === id) {
+            this.toast.info('Este ticket já não existe.');
+            this.leaveDeletedTicket();
+            return;
+          }
+          this.showError(error.error?.message || 'Não foi possível eliminar o ticket.');
+        },
+      });
+  }
+
+  private handleTicketDeleted(event: TicketSocketEvent): void {
+    if (this.getSocketTicketId(event) !== this.ticketId || this.isDeletingTicket || this.isTicketDeleted) return;
+    this.toast.info('Este ticket foi eliminado.');
+    this.leaveDeletedTicket();
+  }
+
+  private leaveDeletedTicket(): void {
+    this.deletedTicketId = this.ticketId;
+    this.showDeleteTicketConfirm = false;
+    this.ticket = null;
+    this.canEditTicket = false;
+    this.isEditing = false;
+    this.loadError = 'Este ticket já não existe.';
+    void this.router.navigate(['/home/tickets'], { replaceUrl: true });
   }
 
   get currentUserName(): string {
@@ -278,9 +360,10 @@ export class TicketDetail implements OnInit {
 
     this.ticketService
       .getTicketById(ticketId)
-      .pipe(finalize(() => (this.isLoading = false)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => (this.isLoading = false)))
       .subscribe({
         next: (ticket) => {
+          if (this.ticketId !== ticketId || this.isTicketDeleted) return;
           this.ticket = ticket;
           this.pruneTransferAttachmentSelection(ticket);
 
@@ -291,6 +374,7 @@ export class TicketDetail implements OnInit {
           this.applyContractAccessFromTicket(ticket);
         },
         error: (error: HttpErrorResponse) => {
+          if (this.ticketId !== ticketId || this.isTicketDeleted) return;
           this.ticket = null;
           this.loadError =
             error.status === 404
@@ -763,7 +847,6 @@ export class TicketDetail implements OnInit {
   getTicketStatusClass(status: TicketEstado): string {
     return {
       Novo: 'ticket-status-new',
-      'Em Tratamento': 'ticket-status-progress',
       Concluído: 'ticket-status-completed',
     }[status];
   }
@@ -1030,7 +1113,7 @@ export class TicketDetail implements OnInit {
 
   private handleTicketUpdated(event: TicketSocketEvent): void {
     const eventTicketId = this.getSocketTicketId(event);
-    if (!eventTicketId || eventTicketId !== this.ticketId) {
+    if (!eventTicketId || eventTicketId !== this.ticketId || this.isTicketDeleted) {
       return;
     }
 

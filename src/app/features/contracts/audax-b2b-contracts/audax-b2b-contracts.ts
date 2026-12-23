@@ -1,3 +1,5 @@
+import { ContractExportSelection } from '../../../core/utils/contract-export';
+import { ContractExportModalComponent } from '../../../shared/components/contract-export-modal/contract-export-modal';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { ContractTableHeader } from '../../../shared/components/contract-table-header/contract-table-header';
@@ -38,12 +40,17 @@ import { ContractListFiltersComponent } from '../../../shared/components/contrac
 @Component({
   selector: 'app-audax-b2b-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
+  imports: [ContractExportModalComponent, LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
   templateUrl: './audax-b2b-contracts.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './audax-b2b-contracts.scss',
 })
 export class AudaxB2BContracts extends ContractTableHost<AudaxB2BContractList> implements OnInit {
+  readonly exportSelection = new ContractExportSelection();
+  protected override get tableSelection() { return this.exportSelection; }
+
+  getExportFilters(): ContractApiFilters { return this.catalogueApiFilters; }
+
   readonly tableProvider = 'audax-b2b' as const;
   readonly tableSupplierLabel = 'Audax B2B';
   protected override get tableLegacyService() { return this.audaxB2BContractService; }

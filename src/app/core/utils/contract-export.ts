@@ -12,7 +12,14 @@ export type ContractExportProvider =
   | 'yes-energy'
   | 'meo-energias'
   | 'wallbox'
-  | 'vodafone';
+  | 'vodafone'
+  | 'edp'
+  | 'portulogos-b2b'
+  | 'ezu-b2b'
+  | 'nossa-energia-b2b'
+  | 'audax-b2b'
+  | 'plenitude-b2b'
+  | 'endesa-b2b';
 
 export type ContractExportMode = 'selected' | 'filtered';
 

@@ -12,6 +12,16 @@ export class ContractDeleteConfirmModal {
   @Input() open = false;
   @Input() isDeleting = false;
   @Input() contractName = '';
+  @Input() resource: 'contract' | 'ticket' = 'contract';
+  @Input() ticketId = '';
+
+  get resourceLabel(): string {
+    return this.resource === 'ticket' ? 'ticket' : 'contrato';
+  }
+
+  get resourceName(): string {
+    return this.resource === 'ticket' ? (this.ticketId || 'este ticket') : (this.contractName || 'este contrato');
+  }
 
   @Output() cancel = new EventEmitter<void>();
   @Output() confirm = new EventEmitter<void>();

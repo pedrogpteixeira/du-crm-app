@@ -194,10 +194,10 @@
       </label>
   </ng-template>
 
-  <ng-template autoFilterField="refundOutsideChargeback" fieldLabel="Reembolso fora do chargeback" fieldGroup="Movimentos e cálculo" [available]="provider !== 'vodafone'">
+  <ng-template autoFilterField="refundOutsideChargeback" fieldLabel="Retorno fora do chargeback" fieldGroup="Movimentos e cálculo" [available]="provider !== 'vodafone'">
       <label class="filter-field compact">
 
-        <select aria-label="Reembolso fora do chargeback" [(ngModel)]="draftFilters.refundOutsideChargeback">
+        <select aria-label="Retorno fora do chargeback" [(ngModel)]="draftFilters.refundOutsideChargeback">
           <option value="all">Todos</option>
           <option value="yes">Sim</option>
           <option value="no">Não</option>

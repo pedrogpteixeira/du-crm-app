@@ -454,22 +454,21 @@
                   class="thread-message-attachment-list"
                   *ngIf="!isLoadingThreadMessageAttachments(message.id) && !getThreadMessageAttachmentError(message.id) && getThreadMessageAttachments(message.id).length"
                 >
-                  <button
-                    type="button"
-                    class="thread-message-attachment-item"
-                    *ngFor="let attachment of getThreadMessageAttachments(message.id); trackBy: trackByAttachmentIndex"
-                    [disabled]="isDownloadingThreadMessageAttachment(message.id, attachment.index)"
-                    (click)="downloadThreadMessageAttachment(message, attachment); $event.stopPropagation()"
-                  >
-                    <span class="material-symbols-rounded">description</span>
-                    <span class="thread-message-attachment-copy">
-                      <strong>{{ attachment.filename }}</strong>
-                      <small>{{ formatBytes(attachment.size) }}</small>
-                    </span>
-                    <span class="material-symbols-rounded">
-                      {{ isDownloadingThreadMessageAttachment(message.id, attachment.index) ? 'progress_activity' : 'download' }}
-                    </span>
-                  </button>
+                  <div class="thread-message-attachment-item" *ngFor="let attachment of getThreadMessageAttachments(message.id); trackBy: trackByAttachmentIndex">
+                    <button type="button" class="thread-attachment-primary attachment-preview-primary"
+                      [disabled]="isDownloadingThreadMessageAttachment(message.id, attachment.index) || !canPreviewThreadAttachment(attachment)"
+                      [attr.title]="canPreviewThreadAttachment(attachment) ? 'Pré-visualizar ficheiro' : 'Pré-visualização indisponível. Utilize as ações para descarregar.'"
+                      (click)="previewThreadAttachment(message, attachment); $event.stopPropagation()">
+                      <span class="material-symbols-rounded" aria-hidden="true">description</span>
+                      <span class="thread-message-attachment-copy">
+                        <strong>{{ attachment.filename }}</strong>
+                        <small>{{ formatBytes(attachment.size) }}</small>
+                      </span>
+                    </button>
+                    <app-attachment-rename-button [originalName]="attachment.filename" [canRename]="false" [canDownload]="true"
+                      [canPreview]="canPreviewThreadAttachment(attachment)" [disabled]="isDownloadingThreadMessageAttachment(message.id, attachment.index)"
+                      (previewRequested)="previewThreadAttachment(message, attachment)" (downloadRequested)="downloadThreadMessageAttachment(message, attachment)" />
+                  </div>
                 </div>
 
                 <p

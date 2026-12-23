@@ -72,6 +72,12 @@ describe('Catalogue-driven contract filter engine v2', () => {
   it('retains decimal commas in enum equality and literal text', () => {
     expect(compile([{key:'potencia',value:'6,9'},{key:'nome',operator:'contains',value:'Ação, Lda.'}])).toEqual({potencia__eq:'6,9',nome__contains:'Ação, Lda.'});
   });
+  it('bounds expanded text searches and preserves the original filter text', () => {
+    expect(compile([{key:'nome',operator:'contains',value:'Luís'}])).toEqual({nome__contains:'Luís'});
+    expect(compile([{key:'nome',operator:'contains',value:'a'.repeat(256)}])).toEqual({nome__contains:'a'.repeat(256)});
+    invalid([{key:'nome',operator:'contains',value:'a'.repeat(257)}]);
+    invalid([{key:'nome',operator:'eq',value:'a'.repeat(257)}]);
+  });
   it('handles the same field key differently across provider catalogues', () => {
     expect(compile([{key:'escalao',value:'0'}])).toEqual({escalao__eq:0});
     expect(compile([{key:'escalao',value:'Escalão 1'}],{...catalogue,provider:'edp',filters:[def('escalao','enum',['eq'],{options:['Escalão 1']})]})).toEqual({escalao__eq:'Escalão 1'});

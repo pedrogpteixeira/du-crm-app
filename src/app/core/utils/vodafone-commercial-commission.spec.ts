@@ -94,13 +94,13 @@ describe('Vodafone commercial commission', () => {
     expect(received).toBeFalse();
     expect(subscription.closed).toBeTrue();
   });
-  it('loads Vodafone export fields fresh and removes restricted selections', () => {
+  it('reloads Vodafone export fields on role change and clears previous selections', () => {
     const { exports, calls, users } = setup('Super Admin');
     exports.getFields('vodafone').subscribe(value => expect(value.fields.length).toBe(2));
     exports.setFieldPreference('vodafone', ['id', 'comissaoComercial']);
     users.next({ id: 'usr_test', role: 'DU - Backoffice' });
     exports.getFields('vodafone').subscribe(value => expect(value.fields.map(field => field.key)).toEqual(['id']));
-    expect(exports.getFieldPreference('vodafone')).toEqual(['id']);
+    expect(exports.getFieldPreference('vodafone')).toBeNull();
     exports.exportContracts('vodafone', { mode: 'selected', ids: ['vdf_test'], fields: ['id', 'comissaoComercial'] }).subscribe();
     expect(calls.filter(call => call.method === 'GET').length).toBe(2);
     expect(calls[2].body).toEqual({ mode: 'selected', ids: ['vdf_test'], fields: ['id'] });

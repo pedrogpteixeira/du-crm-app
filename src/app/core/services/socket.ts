@@ -478,6 +478,10 @@ export class SocketService {
     return this.createEventObservable<TicketSocketEvent>('ticket:updated');
   }
 
+  listenTicketDeleted(): Observable<TicketSocketEvent> {
+    return this.createEventObservable<TicketSocketEvent>('ticket:deleted');
+  }
+
   listenEmailSyncCompleted(): Observable<EmailSyncCompletedEvent> {
     return this.createEventObservable<EmailSyncCompletedEvent>('email:sync-completed');
   }

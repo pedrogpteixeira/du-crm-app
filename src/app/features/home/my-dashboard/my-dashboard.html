@@ -12,6 +12,10 @@
       <span class="material-symbols-rounded" aria-hidden="true">warning</span>
       <div><span>Não Conformidade</span><strong>{{ loading() ? '—' : nonComplianceCount }}</strong></div>
     </article>
+    <article class="summary-card non-compliance">
+      <span class="material-symbols-rounded" aria-hidden="true">sync_problem</span>
+      <div><span>Não Conformidade Broker</span><strong>{{ loading() ? '—' : brokerNonComplianceCount }}</strong></div>
+    </article>
     <article class="summary-card pending-docs">
       <span class="material-symbols-rounded" aria-hidden="true">description</span>
       <div><span>Pendente Docs</span><strong>{{ loading() ? '—' : pendingDocsCount }}</strong></div>

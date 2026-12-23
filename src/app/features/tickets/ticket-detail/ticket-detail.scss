@@ -987,3 +987,20 @@ textarea[aria-invalid='true'] {
   border-color: #dc2626 !important;
   box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.1);
 }
+
+.delete-ticket-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--app-danger, #b91c1c);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--app-danger, #b91c1c) 30%, var(--app-border, #e2e8f0));
+
+  .material-symbols-rounded { font-size: 19px; }
+
+  &:hover:not(:disabled) {
+    background: var(--app-danger-soft, #fee2e2);
+    color: var(--app-danger, #b91c1c);
+  }
+}

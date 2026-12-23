@@ -101,7 +101,7 @@
         <div>Contratos</div>
         <div title="Valor que ainda falta pagar.">A pagar</div>
         <div title="Valor já efetivamente pago.">Pago</div>
-        <div title="Valor correspondente a reembolsos.">A devolver</div>
+        <div title="Valor correspondente a retornos.">A devolver</div>
         <div>Líquido</div>
         <div>Estado</div>
         <div>Criado em</div>
@@ -406,7 +406,7 @@
 
           <div class="selection-financial" *ngIf="previewFinancialSummaryReliable; else previewFinancialUnavailable">
             <span>Pagamentos <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.paymentCount : previewSelectionSummary.paymentCount }}</strong></span>
-            <span *ngIf="currentPreview.provider !== 'vodafone'">Reembolsos <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.refundCount : previewSelectionSummary.refundCount }}</strong></span>
+            <span *ngIf="currentPreview.provider !== 'vodafone'">Retornos <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.refundCount : previewSelectionSummary.refundCount }}</strong></span>
             <span>Sem movimento <strong>{{ previewSelectedCount === previewTotalCount ? currentPreview.zeroCount : previewSelectionSummary.zeroCount }}</strong></span>
             <span>A pagar <strong>{{ formatCurrency(previewSelectedCount === previewTotalCount ? currentPreview.totalPositive : previewSelectionSummary.totalPositive) }}</strong></span>
             <span>A devolver <strong>{{ formatCurrency(previewSelectedCount === previewTotalCount ? currentPreview.totalNegative : previewSelectionSummary.totalNegative) }}</strong></span>

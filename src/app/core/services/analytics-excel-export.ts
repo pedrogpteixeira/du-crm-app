@@ -1,3 +1,4 @@
+import { reportStyles, reportXml, ReportCell } from '../utils/excelReport';
 import { Injectable } from '@angular/core';
 
 import {
@@ -45,9 +46,7 @@ interface ExcelChartDefinition {
 interface ExcelSheetDefinition {
   name: string;
   rows: ExcelCellValue[][];
-  headerRows?: readonly number[];
-  titleRows?: readonly number[];
-  freezeHeader?: boolean;
+  context?: string;
   charts?: readonly ExcelChartDefinition[];
 }
 
@@ -106,19 +105,7 @@ export class AnalyticsExcelExportService {
 
     const summarySheet: ExcelSheetDefinition = {
       name: 'Resumo',
-      titleRows: [1],
-      headerRows: [8],
       rows: [
-        ['Dashboard Analytics'],
-        [],
-        ['Comercializadora', payload.providerLabel],
-        ['Período', payload.periodLabel],
-        [statesTotalLabel, payload.statesTotal],
-        ['Gerado em', new Intl.DateTimeFormat('pt-PT', {
-          dateStyle: 'short',
-          timeStyle: 'short',
-        }).format(new Date())],
-        [],
         ['Indicador', 'Quantidade', 'Percentagem (%)'],
         [statesTotalLabel, payload.statesTotal, null],
         ['Contratos com Débito Direto', directDebitTotal, directDebitPercentage],
@@ -152,8 +139,6 @@ export class AnalyticsExcelExportService {
     );
     const directDebitSheet: ExcelSheetDefinition = {
       name: 'Débito Direto',
-      headerRows: [1],
-      freezeHeader: true,
       rows: [
         [
           'Nome Registo C.U.',
@@ -205,26 +190,25 @@ export class AnalyticsExcelExportService {
 
     const chartSheet: ExcelSheetDefinition = {
       name: 'Gráficos',
-      titleRows: [1],
-      rows: [
-        ['Dashboard Analytics · Visualização gráfica'],
-        ['Comercializadora', payload.providerLabel],
-        ['Período', payload.periodLabel],
-        ['Nota', 'Os gráficos usam os mesmos dados exportados nas folhas detalhadas.'],
-      ],
+      rows: [],
       charts: this.buildCharts(payload),
     };
 
     return [
       summarySheet,
-      chartSheet,
+      ...(chartSheet.charts?.length ? [chartSheet] : []),
       statesSheet,
       registrationNamesSheet,
       productsSheet,
       segmentsSheet,
       directDebitSheet,
       svaSheet,
-    ];
+    ].map(sheet => ({
+      ...sheet,
+      context: [payload.providerLabel, payload.periodLabel, new Intl.DateTimeFormat('pt-PT', {
+        dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Lisbon',
+      }).format(new Date())].join('   /   '),
+    }));
   }
 
   private buildCharts(payload: AnalyticsExcelExportPayload): ExcelChartDefinition[] {
@@ -363,8 +347,6 @@ export class AnalyticsExcelExportService {
   ): ExcelSheetDefinition {
     return {
       name,
-      headerRows: [1],
-      freezeHeader: true,
       rows: [
         [labelHeader, 'Quantidade', 'Percentagem (%)'],
         ...items.map((item) => [
@@ -460,7 +442,7 @@ export class AnalyticsExcelExportService {
         name: 'xl/_rels/workbook.xml.rels',
         data: this.encode(this.workbookRelationshipsXml(sheets.length)),
       },
-      { name: 'xl/styles.xml', data: this.encode(this.stylesXml()) },
+      { name: 'xl/styles.xml', data: this.encode(reportStyles()) },
       ...sheets.map((sheet, index) => ({
         name: `xl/worksheets/sheet${index + 1}.xml`,
         data: this.encode(
@@ -586,77 +568,29 @@ export class AnalyticsExcelExportService {
       `</Relationships>`;
   }
 
-  private stylesXml(): string {
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-      `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-      `<fonts count="3">` +
-      `<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>` +
-      `<font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/><family val="2"/></font>` +
-      `<font><b/><color rgb="FF243646"/><sz val="16"/><name val="Calibri"/><family val="2"/></font>` +
-      `</fonts>` +
-      `<fills count="4">` +
-      `<fill><patternFill patternType="none"/></fill>` +
-      `<fill><patternFill patternType="gray125"/></fill>` +
-      `<fill><patternFill patternType="solid"><fgColor rgb="FF008DB1"/><bgColor indexed="64"/></patternFill></fill>` +
-      `<fill><patternFill patternType="solid"><fgColor rgb="FFE5F5F9"/><bgColor indexed="64"/></patternFill></fill>` +
-      `</fills>` +
-      `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
-      `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-      `<cellXfs count="3">` +
-      `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
-      `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment vertical="center"/></xf>` +
-      `<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
-      `</cellXfs>` +
-      `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
-      `</styleSheet>`;
-  }
-
-  private worksheetXml(
-    sheet: ExcelSheetDefinition,
-    hasDrawing = false,
-  ): string {
-    const widths = this.calculateColumnWidths(sheet.rows);
-    const columns = widths
-      .map(
-        (width, index) =>
-          `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`,
-      )
-      .join('');
-
-    const rows = sheet.rows
-      .map((row, rowIndex) => {
-        const excelRow = rowIndex + 1;
-        const style = sheet.titleRows?.includes(excelRow)
-          ? 2
-          : sheet.headerRows?.includes(excelRow)
-            ? 1
-            : 0;
-        const cells = row
-          .map((value, columnIndex) =>
-            this.cellXml(value, excelRow, columnIndex + 1, style),
-          )
-          .join('');
-
-        return `<row r="${excelRow}">${cells}</row>`;
-      })
-      .join('');
-
-    const freezePane = sheet.freezeHeader
-      ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
-      : `<sheetViews><sheetView workbookViewId="0"/></sheetViews>`;
-
-    const drawing = hasDrawing ? `<drawing r:id="rId1"/>` : '';
-    const relationshipsNamespace = hasDrawing
-      ? ` xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
-      : '';
-
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${relationshipsNamespace}>` +
-      freezePane +
-      `<cols>${columns}</cols>` +
-      `<sheetData>${rows}</sheetData>` +
-      drawing +
-      `</worksheet>`;
+  private worksheetXml(sheet: ExcelSheetDefinition, hasDrawing: boolean): string {
+    if (hasDrawing) {
+      // Equal-width chart anchors, independent of the length of the provider label.
+      return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+        <sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>
+        <cols><col min="1" max="15" width="13" customWidth="1"/></cols>
+        <sheetData>
+          <row r="2" ht="32" customHeight="1"><c r="A2" s="1" t="inlineStr"><is><t>Distribuição dos contratos</t></is></c></row>
+          <row r="3" ht="32" customHeight="1"><c r="A3" s="2" t="inlineStr"><is><t>${this.escapeXmlText(sheet.context ?? '')}   /   Até 12 categorias por gráfico</t></is></c></row>
+        </sheetData>
+        <mergeCells count="2"><mergeCell ref="A2:O2"/><mergeCell ref="A3:O3"/></mergeCells>
+        <drawing r:id="rId1"/></worksheet>`;
+    }
+    const summary = sheet.name === 'Resumo';
+    const rows = sheet.rows.map((row, i) => row.map((value, j): ReportCell => {
+      const rate = sheet.name === 'Débito Direto' ? j >= 3 : j === 2;
+      if (i && rate && typeof value === 'number') return { value: value / 100, format: 'percent' };
+      return { value };
+    }));
+    return reportXml({
+      name: sheet.name, title: summary ? 'Resumo de contratos' : sheet.name,
+      context: sheet.context ?? '', summary, rows,
+    });
   }
 
   private worksheetDrawingRelationshipsXml(drawingIndex: number): string {
@@ -687,8 +621,8 @@ export class AnalyticsExcelExportService {
         const rowGroup = Math.floor(index / 2);
         const fromCol = columnGroup === 0 ? 0 : 8;
         const toCol = columnGroup === 0 ? 7 : 15;
-        const fromRow = 5 + rowGroup * 18;
-        const toRow = fromRow + 16;
+        const fromRow = 5 + rowGroup * 23;
+        const toRow = fromRow + 21;
         const chartIndex = context.chartStartIndex + index;
 
         return `<xdr:twoCellAnchor>` +
@@ -779,51 +713,13 @@ export class AnalyticsExcelExportService {
       `</c:ser>`;
   }
 
-  private cellXml(
-    value: ExcelCellValue,
-    row: number,
-    column: number,
-    style: number,
-  ): string {
-    if (value === null || value === undefined) {
-      return '';
-    }
-
-    const reference = `${this.columnName(column)}${row}`;
-    const styleAttribute = style > 0 ? ` s="${style}"` : '';
-
-    if (typeof value === 'number') {
-      const safeValue = Number.isFinite(value) ? value : 0;
-      return `<c r="${reference}"${styleAttribute}><v>${safeValue}</v></c>`;
-    }
-
-    if (typeof value === 'boolean') {
-      return `<c r="${reference}" t="b"${styleAttribute}><v>${value ? 1 : 0}</v></c>`;
-    }
-
-    return `<c r="${reference}" t="inlineStr"${styleAttribute}><is><t xml:space="preserve">${this.escapeXmlText(value)}</t></is></c>`;
-  }
-
-  private calculateColumnWidths(rows: readonly ExcelCellValue[][]): number[] {
-    const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 0);
-
-    return Array.from({ length: columnCount }, (_, columnIndex) => {
-      const maxLength = rows.reduce((max, row) => {
-        const value = row[columnIndex];
-        const length = value === null || value === undefined ? 0 : String(value).length;
-        return Math.max(max, length);
-      }, 0);
-
-      return Math.min(42, Math.max(12, maxLength + 2));
-    });
-  }
-
   private sanitizeSheetName(name: string): string {
     return name.replace(/[\\/*?:[\]]/g, ' ').trim().slice(0, 31) || 'Sheet';
   }
 
   private escapeXmlText(value: string): string {
     return value
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
@@ -833,19 +729,6 @@ export class AnalyticsExcelExportService {
     return this.escapeXmlText(value)
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&apos;');
-  }
-
-  private columnName(column: number): string {
-    let result = '';
-    let current = column;
-
-    while (current > 0) {
-      current -= 1;
-      result = String.fromCharCode(65 + (current % 26)) + result;
-      current = Math.floor(current / 26);
-    }
-
-    return result;
   }
 
   private encode(value: string): Uint8Array {

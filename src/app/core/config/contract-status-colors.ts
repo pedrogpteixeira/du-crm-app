@@ -38,6 +38,8 @@ const CONTRACT_STATUS_COLORS: Readonly<Record<string, string>> = {
   'Em fornecimento': '#0f766e',
 
   'Não Conformidade': '#b45309',
+  'Não Conformidade Broker': '#b45309',
+  'Não Conformidade Plataforma 3M': '#b45309',
   'Não conformidade': '#b45309',
   'Pendente Docs': '#b45309',
   'Pendente': '#b45309',

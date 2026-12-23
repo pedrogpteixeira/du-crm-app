@@ -1,3 +1,5 @@
+import { DocumentPreviewService } from '../../../core/services/document-preview';
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
@@ -28,7 +30,7 @@ export interface EmailComposerSentEvent {
 @Component({
   selector: 'app-email-composer',
   standalone: true,
-  imports: [LoadingSkeleton, CommonModule, FormsModule],
+  imports: [AttachmentRenameButton, LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './email-composer.html',
   styleUrl: './email-composer.scss',
 })
@@ -37,6 +39,7 @@ export class EmailComposer implements OnChanges {
   private static readonly maxFileBytes = 5 * 1024 * 1024;
   private static readonly maxTotalBytes = 6 * 1024 * 1024;
 
+  private readonly documentPreview = inject(DocumentPreviewService);
   private readonly emailService = inject(EmailService);
   private readonly toast = inject(ToastService);
   private readonly templateService = inject(EmailTemplateService);
@@ -126,6 +129,12 @@ export class EmailComposer implements OnChanges {
     return this.files.reduce((total, file) => total + file.size, 0) + this.persistedAttachments.reduce((total, file) => total + file.size, 0);
   }
 
+  renamePendingFile(index: number, name: string): void {
+    const file = this.files[index];
+    if (!file || this.isBusy) return;
+    this.files = this.files.map((current,i) => i === index ? new File([file],name,{type:file.type,lastModified:file.lastModified}) : current);
+  }
+
   trackByAccountId(_: number, account: EmailAccountSummary): string { return account.id; }
   trackByTemplateId(_: number, template: EmailTemplate): string { return template.id; }
   trackByFile(index: number, file: File): string { return `${file.name}:${file.size}:${file.lastModified}:${index}`; }
@@ -201,6 +210,27 @@ export class EmailComposer implements OnChanges {
       error: (error: unknown) => this.toast.error(this.errorMessage(error, 'Não foi possível remover o anexo.')),
     });
   }
+
+  canPreviewDraftAttachment(attachment: EmailDraftAttachment): boolean {
+    return this.documentPreview.canPreview({ originalName: attachment.filename, mimetype: attachment.contentType ?? undefined });
+  }
+
+  previewDraftAttachment(attachment: EmailDraftAttachment): void {
+    if (!this.draftId || !this.accountId || this.downloadingAttachmentId || !this.canPreviewDraftAttachment(attachment)) return;
+    this.downloadingAttachmentId = attachment.id;
+    this.documentPreview.preview({ originalName: attachment.filename, mimetype: attachment.contentType ?? undefined },
+      () => this.emailService.downloadDraftAttachment(this.accountId, this.draftId!, attachment.id))
+      .pipe(finalize(() => (this.downloadingAttachmentId = null)), takeUntilDestroyed(this.destroyRef))
+      .subscribe({error: () => this.toast.error('Não foi possível pré-visualizar o anexo.')});
+  }
+
+  canPreviewPendingFile(file: File): boolean { return this.documentPreview.canPreview(file); }
+  previewPendingFile(file: File): void {
+    if (!this.canPreviewPendingFile(file)) return;
+    this.documentPreview.preview(file, () => of(file)).pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({error: () => this.toast.error('Não foi possível pré-visualizar o anexo.')});
+  }
+  downloadPendingFile(file: File): void { this.saveBlob(file, file.name); }
 
   downloadPersistedAttachment(attachment: EmailDraftAttachment): void {
     if (!this.draftId || !this.accountId || this.downloadingAttachmentId) return;

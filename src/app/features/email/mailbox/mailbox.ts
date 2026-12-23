@@ -1,3 +1,5 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
+import { DocumentPreviewService } from '../../../core/services/document-preview';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
@@ -46,7 +48,7 @@ type MailboxPageResult =
 
 @Component({
   selector: 'app-mailbox',
-  imports: [LoadingSkeleton, CommonModule, EmailComposer, EmailRelationModal],
+  imports: [AttachmentRenameButton, LoadingSkeleton, CommonModule, EmailComposer, EmailRelationModal],
   templateUrl: './mailbox.html',
   styleUrl: './mailbox.scss',
   changeDetection: ChangeDetectionStrategy.Default,
@@ -55,6 +57,7 @@ export class Mailbox {
   private static readonly pageSize = 25;
   private static readonly selectedAccountStorageKey = 'crm.email.selectedAccountId';
 
+  private readonly documentPreview = inject(DocumentPreviewService);
   private readonly emailService = inject(EmailService);
   private readonly relationService = inject(EmailCrmRelationService);
   private readonly destroyRef = inject(DestroyRef);
@@ -438,6 +441,22 @@ export class Mailbox {
     this.threadMessageAttachmentsLoaded.delete(message.id);
     this.loadThreadMessageAttachments(message);
   }
+  canPreviewThreadAttachment(attachment: EmailAttachmentSummary): boolean {
+    return this.documentPreview.canPreview({originalName:attachment.filename, mimetype:attachment.contentType});
+  }
+
+  previewThreadAttachment(message: EmailThreadMessage, attachment: EmailAttachmentSummary): void {
+    const account = this.selectedAccount;
+    if (!account || !this.canPreviewThreadAttachment(attachment)) return;
+    const key = `${message.id}:${attachment.index}`;
+    if (this.downloadingThreadAttachmentKeys.has(key)) return;
+    this.downloadingThreadAttachmentKeys.add(key);
+    this.documentPreview.preview({originalName:attachment.filename, mimetype:attachment.contentType},
+      () => this.emailService.downloadAttachment(account.id, message.id, attachment.index))
+      .pipe(finalize(() => this.downloadingThreadAttachmentKeys.delete(key)), takeUntilDestroyed(this.destroyRef))
+      .subscribe({error: () => this.toast.error('Não foi possível pré-visualizar o anexo.')});
+  }
+
   downloadThreadMessageAttachment(message: EmailThreadMessage, attachment: EmailAttachmentSummary): void {
     const account = this.selectedAccount;
     if (!account) return;

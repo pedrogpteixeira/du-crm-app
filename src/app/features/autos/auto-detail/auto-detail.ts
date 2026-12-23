@@ -1,3 +1,4 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
@@ -84,7 +85,7 @@ import { hasChargebackInformation, providedChargebackInformation, CHARGEBACK_RUL
 
 @Component({
   selector: 'app-auto-detail',
-  imports: [LoadingSkeleton, CommonModule, ReactiveFormsModule, RouterLink, AutoItemsTable, AutoItemsFilters, FileDropzone, AutoChargebackSummary],
+  imports: [AttachmentRenameButton, LoadingSkeleton, CommonModule, ReactiveFormsModule, RouterLink, AutoItemsTable, AutoItemsFilters, FileDropzone, AutoChargebackSummary],
   templateUrl: './auto-detail.html',
   styleUrl: './auto-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -187,14 +187,17 @@ export class ContractActivityPanel implements OnChanges {
     };
   }
 
+  getTicketStatusLabel(status: string): string {
+    return status === 'Em Tratamento' ? 'Novo' : status;
+  }
+
   getTicketStatusClass(status: string): string {
     const classes: Record<string, string> = {
       Novo: 'ticket-status-new',
-      'Em Tratamento': 'ticket-status-progress',
       Concluído: 'ticket-status-completed',
     };
 
-    return classes[status] ?? 'ticket-status-default';
+    return classes[this.getTicketStatusLabel(status)] ?? 'ticket-status-default';
   }
 
   getTicketPriorityClass(priority: string): string {

@@ -28,6 +28,7 @@ export type RepsolContractStatus =
   | 'Chamada Efetuada'
   | 'Pendente Assinatura Digital'
   | 'Não Conformidade'
+  | 'Não Conformidade Broker'
   | 'Pendente Docs'
   | 'Documentos Enviados'
   | 'Processos sem DDc - A validar'
@@ -46,6 +47,7 @@ export const REPSOL_CONTRACT_STATUSES: readonly RepsolContractStatus[] = [
   'Chamada Efetuada',
   'Pendente Assinatura Digital',
   'Não Conformidade',
+  'Não Conformidade Broker',
   'Pendente Docs',
   'Documentos Enviados',
   'Processos sem DDc - A validar',

@@ -26,6 +26,7 @@ export type GalpPowerGasContractStatus =
   | 'Em validação'
   | 'Pendente de Assinatura Digital'
   | 'Não Conformidade'
+  | 'Não Conformidade Plataforma 3M'
   | 'Pendente Docs'
   | 'Documentos Enviados'
   | 'Sem Registo'
@@ -41,6 +42,7 @@ export const GALP_POWER_GAS_STATUSES: GalpPowerGasContractStatus[] = [
   'Em validação',
   'Pendente de Assinatura Digital',
   'Não Conformidade',
+  'Não Conformidade Plataforma 3M',
   'Pendente Docs',
   'Documentos Enviados',
   'Sem Registo',

@@ -6,19 +6,23 @@
     aria-labelledby="delete-contract-title"
     (click)="$event.stopPropagation()"
   >
-    <h2 id="delete-contract-title">Eliminar contrato</h2>
+    <h2 id="delete-contract-title">Eliminar {{ resourceLabel }}</h2>
     <p>
       Tem a certeza de que pretende eliminar
-      <strong>{{ contractName || 'este contrato' }}</strong>?
+      <strong>{{ resourceName }}</strong>?
     </p>
-    <p class="delete-contract-warning">Esta ação só será concluída depois da confirmação do servidor.</p>
+    <p class="delete-contract-warning" *ngIf="resource === 'contract'">Esta ação só será concluída depois da confirmação do servidor.</p>
+    <p class="delete-contract-warning" *ngIf="resource === 'ticket'">
+      O ticket e o respetivo histórico deixam de estar disponíveis. Esta ação é irreversível.
+      O contrato, os documentos associados e as alterações já efetuadas no contrato serão preservados.
+    </p>
 
     <div class="delete-contract-actions">
       <button type="button" class="secondary-button" [disabled]="isDeleting" (click)="cancel.emit()">
         Cancelar
       </button>
       <button type="button" class="danger-button" [disabled]="isDeleting" (click)="confirm.emit()">
-        {{ isDeleting ? 'A eliminar...' : 'Eliminar contrato' }}
+        {{ isDeleting ? 'A eliminar...' : 'Eliminar ' + resourceLabel }}
       </button>
     </div>
   </section>

@@ -1,13 +1,12 @@
+import { normalizeSearchText } from './search-text';
+
 interface SearchEntry {
   normalized: string;
   compact: string;
 }
 
 function normalizeSearchValue(value: unknown): string {
-  return String(value ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
+  return normalizeSearchText(value)
     .replace(/\s+/g, ' ')
     .trim();
 }

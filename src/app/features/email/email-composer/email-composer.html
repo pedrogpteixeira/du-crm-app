@@ -118,42 +118,34 @@
 
     <app-loading-skeleton layout="compact" label="A carregar anexos do rascunho..." [rows]="1" *ngIf="isLoadingDraftAttachments"/>
     <div class="attachments" *ngIf="persistedAttachments.length">
-      <div
-        class="attachment-chip"
-        *ngFor="let attachment of persistedAttachments; trackBy: trackByPersistedAttachment"
-      >
-        <span class="material-symbols-rounded">attach_file</span
-        ><span
-          ><strong>{{ attachment.filename }}</strong
-          ><small>Guardado · {{ formatBytes(attachment.size) }}</small></span
-        >
-        <button
-          type="button"
-          aria-label="Descarregar anexo"
-          [disabled]="!!downloadingAttachmentId"
-          (click)="downloadPersistedAttachment(attachment)"
-        >
-          <span class="material-symbols-rounded">download</span>
+      <div class="attachment-chip" *ngFor="let attachment of persistedAttachments; trackBy: trackByPersistedAttachment">
+        <button type="button" class="email-attachment-primary attachment-preview-primary"
+          [disabled]="!!downloadingAttachmentId || !canPreviewDraftAttachment(attachment)"
+          [attr.title]="canPreviewDraftAttachment(attachment) ? 'Pré-visualizar ficheiro' : 'Pré-visualização indisponível. Utilize as ações para descarregar.'"
+          (click)="previewDraftAttachment(attachment)">
+          <span class="material-symbols-rounded" aria-hidden="true">description</span>
+          <span class="email-attachment-copy"><strong>{{ attachment.filename }}</strong><small>Guardado · {{ formatBytes(attachment.size) }}</small></span>
         </button>
-        <button
-          type="button"
-          aria-label="Remover anexo"
-          [disabled]="!!deletingAttachmentId"
-          (click)="removePersistedAttachment(attachment)"
-        >
-          <span class="material-symbols-rounded">close</span>
-        </button>
+        <app-attachment-rename-button kind="email-draft" [accountId]="accountId" [entityId]="draftId"
+          [fileName]="attachment.id" [originalName]="attachment.filename" [disabled]="isBusy || !!deletingAttachmentId || !!downloadingAttachmentId"
+          [canPreview]="canPreviewDraftAttachment(attachment)" [canDownload]="true" [canRemove]="true"
+          (previewRequested)="previewDraftAttachment(attachment)" (downloadRequested)="downloadPersistedAttachment(attachment)"
+          (removeRequested)="removePersistedAttachment(attachment)" (renamed)="attachment.filename = $event" />
       </div>
     </div>
     <div class="attachments" *ngIf="files.length">
       <div class="attachment-chip" *ngFor="let file of files; let i = index; trackBy: trackByFile">
-        <span class="material-symbols-rounded">attach_file</span
-        ><span
-          ><strong>{{ file.name }}</strong
-          ><small>Pendente · {{ formatBytes(file.size) }}</small></span
-        ><button type="button" aria-label="Remover anexo" (click)="removeFile(i)">
-          <span class="material-symbols-rounded">close</span>
+        <button type="button" class="email-attachment-primary attachment-preview-primary"
+          [disabled]="!canPreviewPendingFile(file)"
+          [attr.title]="canPreviewPendingFile(file) ? 'Pré-visualizar ficheiro' : 'Pré-visualização indisponível. Utilize as ações para descarregar.'"
+          (click)="previewPendingFile(file)">
+          <span class="material-symbols-rounded" aria-hidden="true">description</span>
+          <span class="email-attachment-copy"><strong>{{ file.name }}</strong><small>Pendente · {{ formatBytes(file.size) }}</small></span>
         </button>
+        <app-attachment-rename-button [local]="true" [originalName]="file.name" [disabled]="isBusy"
+          [canPreview]="canPreviewPendingFile(file)" [canDownload]="true" [canRemove]="true"
+          (previewRequested)="previewPendingFile(file)" (downloadRequested)="downloadPendingFile(file)"
+          (removeRequested)="removeFile(i)" (renamed)="renamePendingFile(i, $event)" />
       </div>
     </div>
 

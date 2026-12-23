@@ -1,3 +1,4 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
 import { isContractDuplicateAllowed, storeContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
@@ -170,7 +171,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-edp-power-gas-contract-detail',
-  imports: [
+  imports: [AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,

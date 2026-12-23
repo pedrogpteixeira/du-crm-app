@@ -137,10 +137,12 @@
             >
               <button
                 type="button"
-                class="attachment-link"
-                (click)="downloadAttachment(attachment)"
+                  [disabled]="(deletingAttachmentFileName === attachment.fileName) || !canPreviewAttachment(attachment)"
+                  [attr.title]="canPreviewAttachment(attachment) ? 'Pré-visualizar ficheiro' : 'Pré-visualização indisponível. Utilize as ações para descarregar.'"
+                class="attachment-link attachment-preview-primary"
+                (click)="previewAttachment(attachment)"
               >
-                <div class="file-icon">📎</div>
+                <div class="file-icon"><span class="material-symbols-rounded" aria-hidden="true">description</span></div>
 
                 <div>
                   <strong>
@@ -153,28 +155,9 @@
                 </div>
               </button>
 
-              <button
-                *ngIf="canPreviewAttachment(attachment)"
-                type="button"
-                class="attachment-preview-button"
-                [attr.aria-label]="'Pré-visualizar ' + attachment.originalName"
-                [attr.title]="'Pré-visualizar ' + attachment.originalName"
-                (click)="previewAttachment(attachment)"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">visibility</span>
-              </button>
-
-              <button
-                *ngIf="isEditing"
-                type="button"
-                class="delete-attachment-btn"
-                [disabled]="deletingAttachmentFileName === attachment.fileName"
-                (click)="deleteAttachment(attachment.fileName)"
-              >
-                {{
-                  deletingAttachmentFileName === attachment.fileName ? 'A eliminar...' : 'Eliminar'
-                }}
-              </button>
+              <app-attachment-rename-button kind="knowledge" [entityId]="articleId" [fileName]="attachment.fileName" [originalName]="attachment.originalName" [disabled]="deletingAttachmentFileName === attachment.fileName" (renamed)="attachment.originalName = $event" 
+                  [canPreview]="canPreviewAttachment(attachment)" [canDownload]="true" [canRename]="isEditing && canManageKnowledgeBase" [canRemove]="isEditing && canManageKnowledgeBase"
+                  (previewRequested)="previewAttachment(attachment)" (downloadRequested)="downloadAttachment(attachment)" (removeRequested)="deleteAttachment(attachment.fileName)" />
             </div>
           </div>
 

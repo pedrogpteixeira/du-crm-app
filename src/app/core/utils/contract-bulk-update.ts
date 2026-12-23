@@ -1,7 +1,7 @@
 import { ContractExportProvider, ContractExportMode } from './contract-export';
 import { ContractApiFilters } from './contract-kanban';
 
-export type ContractBulkUpdateProvider = ContractExportProvider;
+export type ContractBulkUpdateProvider = Exclude<ContractExportProvider, 'edp' | 'portulogos-b2b' | 'ezu-b2b' | 'nossa-energia-b2b' | 'audax-b2b' | 'plenitude-b2b' | 'endesa-b2b'>;
 export type ContractBulkUpdateMode = ContractExportMode;
 export type ContractBulkUpdateFieldType = 'string' | 'enum' | 'boolean' | 'number' | 'teams' | 'user';
 export type ContractBulkUpdateOperation = 'set' | 'add' | 'remove' | 'replace';

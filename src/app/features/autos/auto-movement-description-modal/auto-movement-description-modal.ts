@@ -60,7 +60,7 @@ export class AutoMovementDescriptionModal implements AfterViewInit {
     }
 
     if (this.movementType === 'refund') {
-      return 'Reembolso';
+      return 'Retorno';
     }
 
     return 'Sem movimento';

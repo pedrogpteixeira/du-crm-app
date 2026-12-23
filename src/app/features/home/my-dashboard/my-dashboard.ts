@@ -39,6 +39,7 @@ export class MyDashboard {
   }
 
   get nonComplianceCount(): number { return this.stateCount('Não Conformidade'); }
+  get brokerNonComplianceCount(): number { return this.stateCount('Não Conformidade Broker'); }
   get pendingDocsCount(): number { return this.stateCount('Pendente Docs'); }
   get totalPending(): number { return this.data()?.totals.contracts ?? 0; }
 

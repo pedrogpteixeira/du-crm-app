@@ -4,14 +4,12 @@ import { isInvalidContractFilter } from '../../../core/services/contract-filter-
 import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnInit, Output, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnInit, Output, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { distinctUntilChanged, finalize, map, skip } from 'rxjs';
+import { Observable, finalize, skip } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Auth } from '../../../core/services/auth';
-import { commissionSessionKey } from '../../../core/utils/vodafone-commercial-commission';
 
-import { ContractExportService } from '../../../core/services/contract-export';
+import { ContractExportService, ExportTemplate } from '../../../core/services/contract-export';
 import { ToastService } from '../../../core/services/toast';
 import {
   ContractExportField,
@@ -46,7 +44,6 @@ export class ContractExportModalComponent implements OnInit {
 
   private readonly exportService = inject(ContractExportService);
   private readonly toast = inject(ToastService);
-  private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
 
   fields: ContractExportField[] = [];
@@ -59,15 +56,159 @@ export class ContractExportModalComponent implements OnInit {
   fieldsError = '';
   exportError = '';
 
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  templates: ExportTemplate[] = [];
+  activeTemplate?: ExportTemplate;
+  templateAction: 'create' | 'update' | 'delete' | null = null;
+  templateName = '';
+  templateError = '';
+  loadingTemplates = false;
+  savingTemplate = false;
+  private manualFields?: Set<string>;
+
+  draggingKey: string | null = null;
+  dropIndex: number | null = null;
+
+  // Set preserves insertion order. Use the same sequence for templates and Excel.
+  get orderedFields(): ContractExportField[] {
+    const catalogue = new Map(this.fields.map(field => [field.key, field]));
+    return Array.from(this.selectedFieldKeys, key => catalogue.get(key))
+      .filter((field): field is ContractExportField => !!field);
+  }
+
+  moveColumn(from: number, to: number): void {
+    const keys = [...this.selectedFieldKeys];
+    if (this.isExporting || this.savingTemplate || from === to ||
+        from < 0 || from >= keys.length || to < 0 || to >= keys.length) return;
+    const [key] = keys.splice(from, 1);
+    keys.splice(to, 0, key);
+    this.selectedFieldKeys = new Set(keys);
+  }
+
+  startColumnDrag(event: DragEvent, key: string): void {
+    if (!event.dataTransfer || this.isExporting || this.savingTemplate) return;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', key);
+    this.draggingKey = key;
+  }
+
+  overColumn(event: DragEvent, index: number): void {
+    if (!this.draggingKey) return;
+    event.preventDefault();
+    this.dropIndex = index;
+  }
+
+  dropColumn(event: DragEvent, index: number): void {
+    event.preventDefault();
+    if (this.draggingKey) this.moveColumn([...this.selectedFieldKeys].indexOf(this.draggingKey), index);
+    this.endColumnDrag();
+  }
+
+  endColumnDrag(): void {
+    this.draggingKey = null;
+    this.dropIndex = null;
+  }
+
+  get templateChanged(): boolean {
+    const keys = this.activeTemplate?.fields;
+    if (!keys) return false;
+    const selected = [...this.selectedFieldKeys];
+    return keys.length !== selected.length || keys.some((key, index) => selected[index] !== key);
+  }
+
+  private visibleTemplate(item: ExportTemplate): ExportTemplate {
+    const allowed = new Set(this.fields.map(f => f.key));
+    const fields = item.fields.filter(key => allowed.has(key));
+    return { ...item, fields, unavailableCount: item.unavailableCount + item.fields.length - fields.length };
+  }
+
+  loadTemplates(): void {
+    this.loadingTemplates = true;
+    this.cancelTemplate();
+    this.activeTemplate = undefined;
+    this.manualFields = undefined;
+    this.templates = [];
+    this.exportService.getTemplates(this.provider).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.loadingTemplates = false;
+        this.changeDetector.markForCheck();
+      }),
+    ).subscribe({
+      next: items => {
+        this.templates = items.map(t => this.visibleTemplate(t)).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+      },
+      error: () => this.templateError = 'Não foi possível carregar os modelos. Pode continuar com a seleção manual.',
+    });
+  }
+
+  selectTemplate(id: string): void {
+    const item = this.templates.find(t => t.id === id);
+    if (!this.activeTemplate) this.manualFields = new Set(this.selectedFieldKeys);
+    this.activeTemplate = item;
+    this.selectedFieldKeys = new Set(item?.fields ?? this.manualFields);
+    this.searchTerm = '';
+    this.exportError = '';
+    this.cancelTemplate();
+  }
+
+  editTemplate(action: 'create' | 'update' | 'delete'): void {
+    this.templateAction = action;
+    this.templateName = action === 'create' ? '' : this.activeTemplate?.name ?? '';
+    this.templateError = '';
+  }
+
+  cancelTemplate(): void {
+    this.templateAction = null;
+    this.templateError = '';
+    this.templateName = '';
+  }
+
+  confirmTemplate(): void {
+    const action = this.templateAction;
+    const current = this.activeTemplate;
+    if (!action || this.savingTemplate || this.isExporting || (action !== 'create' && !current)) return;
+    if (action !== 'delete' && (!this.templateName.trim() || !this.selectedFieldCount)) return;
+    const fields = this.orderedFields.map(field => field.key);
+    const request: Observable<ExportTemplate | void> = action === 'delete'
+      ? this.exportService.deleteTemplate(this.provider, current!)
+      : this.exportService.saveTemplate(this.provider, this.templateName.trim(), fields, action === 'update' ? current : undefined);
+    this.savingTemplate = true;
+    this.templateError = '';
+    request.pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.savingTemplate = false;
+        this.changeDetector.markForCheck();
+      }),
+    ).subscribe({
+      next: saved => {
+        if (saved) {
+          if (!current) this.manualFields = new Set(fields);
+          this.activeTemplate = this.visibleTemplate(saved);
+          this.templates = [...this.templates.filter(t => t.id !== saved.id), this.activeTemplate]
+            .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+        } else {
+          this.templates = this.templates.filter(t => t.id !== current?.id);
+          this.activeTemplate = undefined;
+          this.manualFields = undefined;
+        }
+        this.cancelTemplate();
+        this.toast.success(saved ? 'Modelo guardado.' : 'Modelo eliminado.');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.templateError = error.error?.message || 'Não foi possível concluir a operação.';
+      },
+    });
+  }
+
   ngOnInit(): void {
-    if (this.provider === 'vodafone') {
-      this.auth.currentUser$.pipe(map(commissionSessionKey), distinctUntilChanged(), skip(1), takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => {
-          this.fields = [];
-          this.selectedFieldKeys = new Set<string>();
-          this.close.emit();
-        });
-    }
+    this.exportService.session$.pipe(skip(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.fields = [];
+        this.selectedFieldKeys = new Set<string>();
+        this.close.emit();
+      });
     this.exportMode = this.resolveInitialMode();
     this.loadFields();
   }
@@ -81,7 +222,7 @@ export class ContractExportModalComponent implements OnInit {
   }
 
   get canExport(): boolean {
-    if (this.isLoadingFields || this.isExporting || !this.selectedFieldKeys.size) {
+    if (this.isLoadingFields || this.isExporting || this.savingTemplate || this.templateAction || !this.selectedFieldKeys.size) {
       return false;
     }
 
@@ -126,6 +267,7 @@ export class ContractExportModalComponent implements OnInit {
         next: (response) => {
           this.fields = (response.fields ?? []).filter(field => this.provider !== 'meo-energias' || !isMeoRemovedGasField(field.key));
           this.applyInitialFieldSelection();
+          if (this.fields.length) this.loadTemplates();
 
           if (!this.fields.length) {
             this.fieldsError = 'Não existem campos disponíveis para exportação.';
@@ -170,7 +312,7 @@ export class ContractExportModalComponent implements OnInit {
   }
 
   selectAllFields(): void {
-    this.selectedFieldKeys = new Set(this.fields.map((field) => field.key));
+    this.selectedFieldKeys = new Set([...this.selectedFieldKeys, ...this.fields.map(field => field.key)]);
   }
 
   clearFieldSelection(): void {
@@ -178,7 +320,7 @@ export class ContractExportModalComponent implements OnInit {
   }
 
   closeModal(): void {
-    if (!this.isExporting) {
+    if (!this.isExporting && !this.savingTemplate) {
       this.close.emit();
     }
   }
@@ -194,9 +336,7 @@ export class ContractExportModalComponent implements OnInit {
       return;
     }
 
-    const fields = this.fields
-      .filter((field) => this.selectedFieldKeys.has(field.key))
-      .map((field) => field.key);
+    const fields = this.orderedFields.map(field => field.key);
 
     const payload: ContractExportRequest =
       this.exportMode === 'selected'
@@ -281,7 +421,7 @@ export class ContractExportModalComponent implements OnInit {
       addIfAvailable('dataContrato');
     }
 
-    this.selectedFieldKeys = new Set(defaults.length ? defaults : this.fields.slice(0, 6).map((field) => field.key));
+    this.selectedFieldKeys = new Set(defaults.length ? [...available].filter(key => defaults.includes(key)) : [...available].slice(0, 6));
   }
 
   private getFieldGroup(field: ContractExportField): string {

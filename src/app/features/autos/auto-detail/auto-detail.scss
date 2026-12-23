@@ -1093,3 +1093,10 @@ button:disabled { cursor: not-allowed; opacity: .58; }
   .items-load-actions button { width: 100%; }
   .selection-confirm-summary { grid-template-columns: 1fr; }
 }
+
+/* Attachment actions: keep filename and overflow menu on the same row. */
+.payment-proof-card { grid-template-columns: minmax(0, 1fr) auto; gap:6px; }
+.payment-proof-primary { display:flex; align-items:center; gap:10px; min-width:0; width:100%; text-align:left; font:inherit; border:0; background:transparent; color:inherit; cursor:pointer; padding:0; }
+.payment-proof-primary .payment-proof-icon { flex:none; }
+.payment-proof-primary .payment-proof-info { flex:1; }
+.payment-proof-primary:disabled { cursor:default; }

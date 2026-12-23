@@ -196,7 +196,7 @@
                             @if (item.periodicity) { <div><dt>Periodicidade</dt><dd>{{ item.periodicity === 'weekly' ? 'Semanal' : 'Mensal' }}</dd></div> }
                             @if (item.type === 'payment' || item.paymentMethod) { <div><dt>Método de pagamento</dt><dd>{{ item.paymentMethod || '-' }}</dd></div> }
                             @if (item.paymentId) { <div><dt>Identificador do pagamento</dt><dd>{{ item.paymentId }}</dd></div> }
-                            @if (item.refundOfAutoItemId) { <div><dt>Item original do estorno</dt><dd>{{ item.refundOfAutoItemId }}</dd></div> }
+                            @if (item.refundOfAutoItemId) { <div><dt>Item original do retorno</dt><dd>{{ item.refundOfAutoItemId }}</dd></div> }
                           </dl>
                           @if (chargebackInfo(item); as info) {
                             <app-auto-chargeback-summary [info]="info" />

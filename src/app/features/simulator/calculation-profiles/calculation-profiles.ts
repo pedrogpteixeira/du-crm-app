@@ -1,5 +1,6 @@
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
+import { normalizeSearchText } from '../../../core/utils/search-text';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
@@ -193,7 +194,7 @@ export class CalculationProfiles implements OnInit {
   }
 
   applyFilters(): void {
-    const familyCode = this.filters.familyCode.trim().toLocaleLowerCase('pt-PT');
+    const familyCode = normalizeSearchText(this.filters.familyCode.trim());
     const version = this.filters.version.trim();
 
     this.filteredProfiles = this.profiles.filter((profile) => {
@@ -208,7 +209,7 @@ export class CalculationProfiles implements OnInit {
         return false;
       }
 
-      if (familyCode && !profile.familyCode.toLocaleLowerCase('pt-PT').includes(familyCode)) {
+      if (familyCode && !normalizeSearchText(profile.familyCode).includes(familyCode)) {
         return false;
       }
 

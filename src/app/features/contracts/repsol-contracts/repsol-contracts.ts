@@ -248,6 +248,7 @@ export class RepsolContracts extends ContractTableHost<RepsolContractList> imple
       'Chamada Efetuada': 'status-call-done',
       'Pendente Assinatura Digital': 'status-signature',
       'Não Conformidade': 'status-non-compliance',
+      'Não Conformidade Broker': 'status-non-compliance',
       'Pendente Docs': 'status-docs',
       'Documentos Enviados': 'status-docs-sent',
       'Processos sem DDc - A validar': 'status-validation',

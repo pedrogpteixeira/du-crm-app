@@ -533,10 +533,7 @@
 
 @include contractListFilters.styles;
 
-/* B2B does not expose export/bulk selection until the API confirms those operations. */
-.contract-table-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
+
 
 @include contractListDensity.styles;
 

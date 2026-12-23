@@ -102,7 +102,7 @@
       </article>
       <article>
         <div class="summary-icon negative" aria-hidden="true"><span class="material-symbols-rounded">undo</span></div>
-        <div class="summary-copy"><span>Reembolsos</span><strong class="negative">{{ formatCurrency(currentAuto.totalNegative) }}</strong></div>
+        <div class="summary-copy"><span>Retornos</span><strong class="negative">{{ formatCurrency(currentAuto.totalNegative) }}</strong></div>
       </article>
       <article class="net-summary">
         <div class="summary-icon net" aria-hidden="true"><span class="material-symbols-rounded">account_balance_wallet</span></div>
@@ -552,61 +552,24 @@
 
         <div class="payment-proof-list" *ngIf="payment.attachments.length; else noPaymentAttachments">
           <article class="payment-proof-card" *ngFor="let attachment of payment.attachments">
-            <div class="payment-proof-icon" aria-hidden="true">
-              <span class="material-symbols-rounded">{{ paymentAttachmentIcon(attachment) }}</span>
-            </div>
-
-            <div class="payment-proof-info">
-              <strong [title]="paymentAttachmentDisplayName(attachment)">
-                {{ paymentAttachmentDisplayName(attachment) }}
-              </strong>
-              <span *ngIf="attachment.size !== undefined">
-                {{ formatFileSize(attachment.size) }}
+            <button type="button" class="payment-proof-primary attachment-preview-primary"
+              [disabled]="isPaymentAttachmentBusy(attachment) || !canPreviewPaymentAttachment(attachment)"
+              [attr.title]="canPreviewPaymentAttachment(attachment) ? 'Pré-visualizar ficheiro' : 'Pré-visualização indisponível. Utilize as ações para descarregar.'"
+              (click)="previewPaymentAttachment(attachment)">
+              <span class="payment-proof-icon" aria-hidden="true">
+                <span class="material-symbols-rounded">{{ paymentAttachmentIcon(attachment) }}</span>
               </span>
-            </div>
-
-            <div class="payment-proof-actions">
-              <button
-                *ngIf="canPreviewPaymentAttachment(attachment)"
-                type="button"
-                class="payment-proof-action preview"
-                [disabled]="isPaymentAttachmentBusy(attachment)"
-                [attr.aria-label]="'Pré-visualizar ' + paymentAttachmentDisplayName(attachment)"
-                [attr.title]="'Pré-visualizar ' + paymentAttachmentDisplayName(attachment)"
-                (click)="previewPaymentAttachment(attachment)"
-              >
-                <span
-                  class="spinner small"
-                  *ngIf="previewingPaymentAttachment === paymentAttachmentRequestName(attachment)"
-                ></span>
-                <span
-                  class="material-symbols-rounded"
-                  *ngIf="previewingPaymentAttachment !== paymentAttachmentRequestName(attachment)"
-                  aria-hidden="true"
-                >visibility</span>
-                <span>Pré-visualizar</span>
-              </button>
-
-              <button
-                type="button"
-                class="payment-proof-action download"
-                [disabled]="isPaymentAttachmentBusy(attachment)"
-                [attr.aria-label]="'Descarregar ' + paymentAttachmentDisplayName(attachment)"
-                [attr.title]="'Descarregar ' + paymentAttachmentDisplayName(attachment)"
-                (click)="downloadPaymentAttachment(attachment)"
-              >
-                <span
-                  class="spinner small"
-                  *ngIf="downloadingPaymentAttachment === paymentAttachmentRequestName(attachment)"
-                ></span>
-                <span
-                  class="material-symbols-rounded"
-                  *ngIf="downloadingPaymentAttachment !== paymentAttachmentRequestName(attachment)"
-                  aria-hidden="true"
-                >download</span>
-                <span>Descarregar</span>
-              </button>
-            </div>
+              <span class="payment-proof-info">
+                <strong [title]="paymentAttachmentDisplayName(attachment)">{{ paymentAttachmentDisplayName(attachment) }}</strong>
+                <span *ngIf="attachment.size !== undefined">{{ formatFileSize(attachment.size) }}</span>
+              </span>
+            </button>
+            <app-attachment-rename-button kind="auto-payment" [entityId]="payment.autoItemId"
+              [fileName]="attachment.fileName" [originalName]="paymentAttachmentDisplayName(attachment)"
+              [disabled]="isPaymentAttachmentBusy(attachment)" [canRename]="isSuperAdmin"
+              [canPreview]="canPreviewPaymentAttachment(attachment)" [canDownload]="true"
+              (previewRequested)="previewPaymentAttachment(attachment)" (downloadRequested)="downloadPaymentAttachment(attachment)"
+              (renamed)="attachment.originalName = $event" />
           </article>
         </div>
 

@@ -25,7 +25,8 @@
   <div #threadBody class="thread-body" [class.empty]="!messageCount && !isLoadingMessages">
     <ng-container *ngIf="messageCount; else emptyThread">
       <article
-        class="thread-entry legacy-entry"
+        class="thread-entry"
+        [class.legacy-entry]="hasApiMessages || !entry.isStructured"
         *ngFor="let entry of legacyEntries"
         [class.own-entry]="isOwnLegacyEntry(entry)"
       >
@@ -40,7 +41,7 @@
           </div>
 
           <p>{{ entry.message }}</p>
-          <small class="legacy-label">Histórico anterior</small>
+          <small *ngIf="hasApiMessages || !entry.isStructured" class="legacy-label">Histórico anterior</small>
         </div>
       </article>
 

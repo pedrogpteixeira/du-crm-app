@@ -36,9 +36,9 @@ import { chargebackPeriodLabel, chargebackRuleLabel, chargebackSourceLabel } fro
             <div><dt>Comissão base</dt><dd>{{ formatAmount(proration.baseCommission) }}</dd></div>
             <div><dt>Meses completos de atividade</dt><dd>{{ proration.completedMonths }}</dd></div>
             <div><dt>Meses por cumprir</dt><dd>{{ proration.remainingMonths }}</dd></div>
-            <div><dt>Estorno total calculado (acumulado)</dt><dd>{{ formatAmount(proration.targetRefund) }}</dd></div>
-            <div><dt>Montante anteriormente estornado</dt><dd>{{ formatAmount(proration.previouslyRefunded) }}</dd></div>
-            <div class="applied-refund"><dt>Estorno aplicado neste Auto</dt><dd>{{ formatAmount(proration.refundAmount) }}</dd></div>
+            <div><dt>Retorno total calculado (acumulado)</dt><dd>{{ formatAmount(proration.targetRefund) }}</dd></div>
+            <div><dt>Retornos anteriores</dt><dd>{{ formatAmount(proration.previouslyRefunded) }}</dd></div>
+            <div class="applied-refund"><dt>Retorno aplicado neste Auto</dt><dd>{{ formatAmount(proration.refundAmount) }}</dd></div>
           </dl>
           <p>Montantes positivos informados pelo backend. O movimento financeiro efetivo mantém o sinal apresentado no cabeçalho.</p>
         </div>

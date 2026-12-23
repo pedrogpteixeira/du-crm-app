@@ -730,3 +730,7 @@ select:focus {
     color: #ffffff;
   }
 }
+
+.notice-file-actions { display:inline-flex; align-items:center; gap:2px; }
+.notice-file-actions .notice-image-badge { cursor:pointer; border:0; font-family:inherit; }
+.notice-file-actions app-attachment-rename-button { margin-inline-end:0; }

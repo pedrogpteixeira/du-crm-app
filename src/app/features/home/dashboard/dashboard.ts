@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { normalizeSearchText } from '../../../core/utils/search-text';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -1111,12 +1112,12 @@ export class Dashboard {
   }
 
   private filterLabelsBySearch(labels: readonly string[], search: string): string[] {
-    const normalized = search.trim().toLocaleLowerCase('pt-PT');
+    const normalized = normalizeSearchText(search.trim());
     if (!normalized) {
       return [...labels];
     }
 
-    return labels.filter((label) => label.toLocaleLowerCase('pt-PT').includes(normalized));
+    return labels.filter((label) => normalizeSearchText(label).includes(normalized));
   }
 
   private countBreakdownActiveFilters(filters: BreakdownChartFilters): number {

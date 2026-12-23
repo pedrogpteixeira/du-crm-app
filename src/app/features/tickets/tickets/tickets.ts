@@ -79,9 +79,11 @@ export class Tickets implements OnInit {
   private currentUserId = '';
   private hasLoadedTickets = false;
   private readonly pendingSocketEvents: Array<{
-    type: 'created' | 'updated';
+    type: 'created' | 'updated' | 'deleted';
     event: TicketSocketEvent;
   }> = [];
+
+  private readonly deletedTicketIds = new Set<string>();
 
   tickets: TicketListItem[] = [];
   filteredTickets: TicketListItem[] = [];
@@ -214,8 +216,6 @@ export class Tickets implements OnInit {
     switch (estado) {
       case 'Novo':
         return 'status-new';
-      case 'Em Tratamento':
-        return 'status-progress';
       case 'Concluído':
         return 'status-done';
       default:
@@ -257,7 +257,7 @@ export class Tickets implements OnInit {
       )
       .subscribe({
         next: (tickets) => {
-          this.tickets = this.sortTickets(tickets);
+          this.tickets = this.sortTickets(tickets.filter(ticket => !this.deletedTicketIds.has(ticket.id)));
           this.buildFilterOptions();
           this.applyFilters();
           this.finishInitialLoad();
@@ -284,24 +284,33 @@ export class Tickets implements OnInit {
       .listenTicketUpdated()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleTicketSocketEvent('updated', event));
+
+    this.socketService.listenTicketDeleted()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.handleTicketSocketEvent('deleted', event));
   }
 
   private handleTicketSocketEvent(
-    type: 'created' | 'updated',
+    type: 'created' | 'updated' | 'deleted',
     event: TicketSocketEvent,
   ): void {
     if (!this.currentUserId) {
       return;
     }
 
-    if (!this.hasLoadedTickets) {
-      this.pendingSocketEvents.push({ type, event });
+    const ticketId = this.getSocketTicketId(event);
+    if (!ticketId) return;
+
+    if (type === 'deleted') {
+      // Also suppress late responses from pending requests or initial loading.
+      this.deletedTicketIds.add(ticketId);
+      this.removeTicket(ticketId);
       return;
     }
+    if (this.deletedTicketIds.has(ticketId)) return;
 
-    const ticketId = this.getSocketTicketId(event);
-
-    if (!ticketId) {
+    if (!this.hasLoadedTickets) {
+      this.pendingSocketEvents.push({ type, event });
       return;
     }
 
@@ -382,6 +391,7 @@ export class Tickets implements OnInit {
   }
 
   private upsertTicket(ticket: TicketListItem): void {
+    if (this.deletedTicketIds.has(ticket.id)) return;
     const existingIndex = this.tickets.findIndex(
       (current) => current.id === ticket.id,
     );

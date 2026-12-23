@@ -1,3 +1,4 @@
+import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { commissionSessionKey, parseVodafoneCommission, vodafoneCommissionPatchPayload, VODAFONE_COMMISSION_ERROR } from '../../../core/utils/vodafone-commercial-commission';
 import { commissionInputValue, formatVodafoneCommission, withoutVodafoneCommission } from '../../../core/utils/vodafone-commercial-commission';
@@ -142,7 +143,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-vodafone-contract-detail',
-  imports: [
+  imports: [AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,

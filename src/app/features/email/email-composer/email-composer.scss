@@ -532,3 +532,9 @@
     display: none;
   }
 }
+
+.attachment-chip { min-width:0; max-width:min(100%, 300px); }
+.attachment-chip .email-attachment-primary { display:flex; flex:1; min-width:0; width:auto; height:auto; gap:7px; align-items:center; text-align:left; background:transparent; color:inherit; border:0; font:inherit; padding:0; }
+.email-attachment-primary > .material-symbols-rounded { color:var(--app-text-muted); font-size:19px; flex:none; }
+.email-attachment-copy { display:grid; min-width:0; flex:1; gap:2px; }
+.attachment-chip app-attachment-rename-button { margin-inline-end:0; }

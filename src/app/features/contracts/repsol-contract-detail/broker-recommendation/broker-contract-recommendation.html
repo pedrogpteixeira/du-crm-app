@@ -47,7 +47,9 @@
                   }
                 </tbody></table>
               </div>
-              @if (canAccept && differences && !result.acceptanceReady) {
+              @if (result.matrixOutdated) {
+                <p class="message" role="status">Esta recomendação utiliza uma matriz anterior. Aguarde uma nova sincronização com o Broker para aplicar as regras atuais.</p>
+              } @else if (canAccept && differences && !result.acceptanceReady) {
                 <p class="message">Para aceitar recomendações, publique novamente o relatório e confirme que a identidade do fornecimento continua válida.</p>
               }
               @if (canAccept && detail.recommendedState === 'Cancelado' && stateStatus === 'different') {

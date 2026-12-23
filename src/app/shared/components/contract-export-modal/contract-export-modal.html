@@ -16,7 +16,7 @@
         type="button"
         class="contract-export-close"
         aria-label="Fechar exportação"
-        [disabled]="isExporting"
+        [disabled]="isExporting || savingTemplate"
         (click)="closeModal()"
       >
         <span class="material-symbols-rounded" aria-hidden="true">close</span>
@@ -46,7 +46,7 @@
               name="contract-export-scope"
               value="selected"
               [checked]="exportMode === 'selected'"
-              [disabled]="!manualSelectedIds.length || isExporting"
+              [disabled]="!manualSelectedIds.length || isExporting || savingTemplate"
               (change)="setExportMode('selected')"
             />
             <span class="scope-option-icon material-symbols-rounded" aria-hidden="true">checklist</span>
@@ -71,7 +71,7 @@
               name="contract-export-scope"
               value="filtered"
               [checked]="exportMode === 'filtered'"
-              [disabled]="filteredTotal <= 0 || isExporting"
+              [disabled]="filteredTotal <= 0 || isExporting || savingTemplate"
               (change)="setExportMode('filtered')"
             />
             <span class="scope-option-icon material-symbols-rounded" aria-hidden="true">select_all</span>
@@ -86,6 +86,48 @@
       </section>
 
       <section class="contract-export-fields">
+        <div class="export-presets" *ngIf="fields.length">
+          <div class="preset-line">
+            <label for="export-preset">Os meus modelos</label>
+            <select id="export-preset" [ngModel]="activeTemplate?.id ?? ''"
+              (ngModelChange)="selectTemplate($event)"
+              [disabled]="loadingTemplates || isExporting || !!templateAction || !templates.length">
+              <option value="">{{ loadingTemplates ? 'A carregar modelos…' : 'Seleção manual' }}</option>
+              <option *ngFor="let item of templates" [value]="item.id">{{ item.name }} ({{ item.fields.length }})</option>
+            </select>
+            <ng-container *ngIf="!templateAction">
+              <button type="button" class="accent" [disabled]="isExporting || loadingTemplates || !selectedFieldCount"
+                (click)="editTemplate('create')">{{ activeTemplate ? 'Guardar como novo' : 'Guardar como modelo' }}</button>
+              <ng-container *ngIf="activeTemplate">
+                <button type="button" [disabled]="isExporting || !selectedFieldCount" (click)="editTemplate('update')">Atualizar</button>
+                <button type="button" class="danger" [disabled]="isExporting" (click)="editTemplate('delete')">Eliminar</button>
+              </ng-container>
+            </ng-container>
+          </div>
+          <small *ngIf="activeTemplate?.unavailableCount" role="status">
+            Campos indisponíveis no modelo ({{ activeTemplate?.unavailableCount }}). Se o atualizar, estes campos serão removidos.
+          </small>
+          <small *ngIf="templateChanged && !templateAction">A seleção ou a ordem mudou. Clique em «Atualizar» para guardar as alterações no modelo.</small>
+          <div *ngIf="templateAction" class="preset-line">
+            <ng-container *ngIf="templateAction !== 'delete'; else confirmDelete">
+              <label for="export-preset-name">Nome do modelo</label>
+              <input id="export-preset-name" type="text" [(ngModel)]="templateName" maxlength="70"
+                placeholder="Ex. Controlo mensal" [disabled]="savingTemplate" (keydown.enter)="confirmTemplate()" />
+              <button type="button" class="accent" [disabled]="savingTemplate || !templateName.trim() || !selectedFieldCount"
+                (click)="confirmTemplate()">{{ templateAction === 'create' ? 'Guardar' : 'Guardar alterações' }} ({{ selectedFieldCount }})</button>
+            </ng-container>
+            <ng-template #confirmDelete>
+              <strong>Eliminar o modelo «{{ activeTemplate?.name }}»?</strong>
+              <button type="button" class="danger" [disabled]="savingTemplate" (click)="confirmTemplate()">Sim, eliminar</button>
+            </ng-template>
+            <button type="button" [disabled]="savingTemplate" (click)="cancelTemplate()">Cancelar</button>
+          </div>
+          <div *ngIf="templateError" role="alert" class="preset-line danger">
+            {{ templateError }}
+            <button type="button" [disabled]="isExporting || savingTemplate" (click)="loadTemplates()">Recarregar modelos</button>
+          </div>
+        </div>
+
         <div class="fields-toolbar">
           <div class="section-heading">
             <div>
@@ -98,14 +140,40 @@
           </div>
 
           <div class="fields-actions">
-            <button type="button" [disabled]="isLoadingFields || !fields.length || allFieldsSelected || isExporting" (click)="selectAllFields()">
+            <button type="button" [disabled]="isLoadingFields || !fields.length || allFieldsSelected || isExporting || savingTemplate" (click)="selectAllFields()">
               Selecionar todos
             </button>
-            <button type="button" [disabled]="!selectedFieldCount || isExporting" (click)="clearFieldSelection()">
+            <button type="button" [disabled]="!selectedFieldCount || isExporting || savingTemplate" (click)="clearFieldSelection()">
               Limpar
             </button>
           </div>
         </div>
+
+        <details class="column-order" *ngIf="selectedFieldCount">
+          <summary>Ordem das colunas no Excel ({{ selectedFieldCount }})</summary>
+          <p>Arraste os campos ou use as setas. A primeira posição corresponde à coluna A.</p>
+          <ol>
+            @for (field of orderedFields; track field.key; let i = $index) {
+              <li [class.drop-target]="dropIndex === i && draggingKey !== field.key"
+                  [class.dragging]="draggingKey === field.key"
+                  [draggable]="!savingTemplate && !isExporting"
+                  (dragstart)="startColumnDrag($event, field.key)" (dragend)="endColumnDrag()"
+                  (dragover)="overColumn($event, i)" (drop)="dropColumn($event, i)">
+                <span class="material-symbols-rounded" aria-hidden="true">drag_indicator</span>
+                <span class="position">{{ i + 1 }}</span>
+                <span class="column-label">{{ field.label }}</span>
+                <button type="button" [attr.aria-label]="'Subir ' + field.label" title="Subir"
+                        [disabled]="$first || savingTemplate || isExporting" (click)="moveColumn(i, i - 1)">
+                  <span class="material-symbols-rounded" aria-hidden="true">arrow_upward</span>
+                </button>
+                <button type="button" [attr.aria-label]="'Descer ' + field.label" title="Descer"
+                        [disabled]="$last || savingTemplate || isExporting" (click)="moveColumn(i, i + 1)">
+                  <span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span>
+                </button>
+              </li>
+            }
+          </ol>
+        </details>
 
         <label class="field-search">
           <span class="material-symbols-rounded" aria-hidden="true">search</span>
@@ -114,7 +182,7 @@
             [(ngModel)]="searchTerm"
             placeholder="Pesquisar campos..."
             autocomplete="off"
-            [disabled]="isLoadingFields || isExporting"
+            [disabled]="isLoadingFields || isExporting || savingTemplate"
           />
         </label>
 
@@ -135,7 +203,7 @@
                 <input
                   type="checkbox"
                   [checked]="selectedFieldKeys.has(field.key)"
-                  [disabled]="isExporting"
+                  [disabled]="isExporting || savingTemplate"
                   (change)="toggleField(field, $event)"
                 />
                 <span>
@@ -164,7 +232,7 @@
       </div>
 
       <div class="footer-actions">
-        <button type="button" class="secondary" [disabled]="isExporting" (click)="closeModal()">
+        <button type="button" class="secondary" [disabled]="isExporting || savingTemplate" (click)="closeModal()">
           Cancelar
         </button>
         <button type="button" class="primary" [disabled]="!canExport" (click)="export()">

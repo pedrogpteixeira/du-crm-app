@@ -8,7 +8,7 @@
     Atualizado automaticamente às {{ lastSocketUpdate }}
   </span>
 
-  <ng-container *ngIf="ticket">
+  <ng-container *ngIf="ticket && !isTicketDeleted">
     <div class="breadcrumb">
       <a routerLink="/home/tickets">Tickets</a>
       <span>›</span>
@@ -17,7 +17,7 @@
 
     <header class="page-header">
       <div>
-        <h1>{{ ticket.nomeClienteEmpresa || 'Cliente sem nome' }}</h1>
+        <h1>Ticket - {{ ticket.nomeClienteEmpresa || 'Cliente sem nome' }}</h1>
         <p>NIF: {{ ticket.nif ?? '—' }}</p>
       </div>
 
@@ -30,6 +30,17 @@
           <span class="material-symbols-rounded" aria-hidden="true">description</span>
           Ver contrato
         </a>
+
+        <button
+          *ngIf="canDeleteTicket && !isEditing"
+          type="button"
+          class="secondary-button delete-ticket-action-button"
+          [disabled]="ticketDeletionBusy"
+          (click)="requestDeleteTicket()"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+          Eliminar
+        </button>
 
         <ng-container *ngIf="canEditTicket">
           <button
@@ -287,11 +298,12 @@
 
               <button
                 type="button"
-                class="attachment-download"
-                [disabled]="isDeletingAttachment(document)"
-                (click)="downloadDocument(document)"
+                  [disabled]="(isDeletingAttachment(document) || isTransferringAttachments) || !canPreviewDocument(document)"
+                  [attr.title]="canPreviewDocument(document) ? 'Pré-visualizar ficheiro' : 'Pré-visualização indisponível. Utilize as ações para descarregar.'"
+                class="attachment-download attachment-preview-primary"
+                (click)="previewDocument(document)"
               >
-                <div class="file-icon">{{ getFileIcon(document.mimetype) }}</div>
+                <div class="file-icon"><span class="material-symbols-rounded" aria-hidden="true">{{ document.mimetype?.startsWith('image/') ? 'image' : document.mimetype?.startsWith('audio/') ? 'audio_file' : 'description' }}</span></div>
 
                 <div class="attachment-info">
                   <strong>{{ document.originalName }}</strong>
@@ -304,28 +316,9 @@
                 </div>
               </button>
 
-              <button
-                *ngIf="canPreviewDocument(document)"
-                type="button"
-                class="attachment-preview-button"
-                [disabled]="isDeletingAttachment(document) || isTransferringAttachments"
-                [attr.aria-label]="'Pré-visualizar ' + document.originalName"
-                [attr.title]="'Pré-visualizar ' + document.originalName"
-                (click)="previewDocument(document)"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">visibility</span>
-              </button>
-
-              <button
-                *ngIf="isEditing && canEditTicket"
-                type="button"
-                class="delete-attachment-button"
-                [disabled]="isDeletingAttachment(document)"
-                [attr.aria-label]="'Remover ' + document.originalName"
-                (click)="deleteAttachment(document)"
-              >
-                {{ isDeletingAttachment(document) ? '…' : '🗑️' }}
-              </button>
+              <app-attachment-rename-button kind="ticket" [entityId]="ticketId" [fileName]="document.fileName" [originalName]="document.originalName" [disabled]="isDeletingAttachment(document) || isTransferringAttachments" (renamed)="document.originalName = $event" 
+                  [canPreview]="canPreviewDocument(document)" [canDownload]="true" [canRename]="isEditing && canEditTicket" [canRemove]="isEditing && canEditTicket"
+                  (previewRequested)="previewDocument(document)" (downloadRequested)="downloadDocument(document)" (removeRequested)="deleteAttachment(document)" />
             </div>
           </div>
 
@@ -443,4 +436,13 @@
       </aside>
     </form>
   </ng-container>
+  <app-contract-delete-confirm-modal
+    resource="ticket"
+    [open]="showDeleteTicketConfirm && canDeleteTicket"
+    [isDeleting]="isDeletingTicket"
+    [ticketId]="ticketId"
+    (cancel)="cancelDeleteTicket()"
+    (confirm)="confirmDeleteTicket()"
+  />
+
 </section>
