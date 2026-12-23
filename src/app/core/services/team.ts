@@ -3,6 +3,9 @@ import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   BehaviorSubject,
+  Subject,
+  takeUntil,
+  filter,
   Observable,
   catchError,
   debounceTime,
@@ -92,6 +95,7 @@ export class TeamService {
 
   readonly teamsState$ = this.teamsStateSubject.asObservable();
 
+  private readonly directoryReset$ = new Subject<void>();
   private teamsRequest$: Observable<Team[]> | null = null;
   private readonly teamUsersRequests = new Map<string, Observable<TeamDetailResponse>>();
   private refreshTeamsAfterCurrentRequest = false;
@@ -160,6 +164,9 @@ export class TeamService {
 
   clearTeamsCache(): void {
     this.refreshTeamsAfterCurrentRequest = false;
+    this.directoryReset$.next();
+    this.teamsRequest$ = null;
+    this.teamUsersRequests.clear();
     this.teamsStateSubject.next({ ...INITIAL_TEAMS_STATE });
   }
 
@@ -175,6 +182,7 @@ export class TeamService {
         `${this.apiUrl}/api/team-users/team/${encodeURIComponent(normalizedTeamId)}`,
       )
       .pipe(
+        takeUntil(this.directoryReset$),
         tap((response) => this.normalizeTeamDetailResponse(response)),
         finalize(() => {
           this.teamUsersRequests.delete(normalizedTeamId);
@@ -265,6 +273,7 @@ export class TeamService {
     });
 
     const request$ = this.http.get<Team[]>(`${this.apiUrl}/api/teams`).pipe(
+      takeUntil(this.directoryReset$),
       tap((teams) => {
         this.teamsStateSubject.next({
           teams: Array.isArray(teams) ? teams.map((team) => this.normalizeTeam(team)) : [],
@@ -342,7 +351,7 @@ export class TeamService {
       .listenTeamsChanged()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
-        if (!this.auth.isAuthenticated() || !event?.teamId) {
+        if (!this.auth.isAuthenticated() || !this.auth.roleIncludes('Super Admin') || !event?.teamId) {
           return;
         }
 
@@ -368,7 +377,13 @@ export class TeamService {
   private observeTeamsInvalidation(): void {
     this.socketService
       .listenTeamsInvalidated()
-      .pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        filter(event => !this.shouldIgnoreLegacyInvalidation(event)),
+        tap(event => {
+          if (event.reason === 'directory-scope' && this.auth.isAuthenticated()) this.clearTeamsCache();
+        }),
+        debounceTime(300), takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe((event) => {
         if (!this.auth.isAuthenticated()) {
           return;
@@ -386,7 +401,7 @@ export class TeamService {
   private shouldIgnoreLegacyInvalidation(event: TeamsInvalidationEvent): boolean {
     const reason = (event?.reason ?? '').toLowerCase();
 
-    if (/(import|bulk|wallet|balance|commission|reconcile)/.test(reason)) {
+    if (reason === 'directory-scope' || /(import|bulk|wallet|balance|commission|reconcile)/.test(reason)) {
       return false;
     }
 
@@ -412,7 +427,8 @@ export class TeamService {
 
         // A reconnect may mean an invalidation event was missed while the
         // browser was offline or suspended. Force one silent refresh.
-        this.invalidateTeamsCache();
+        if (!this.auth.roleIncludes('Super Admin')) this.clearTeamsCache();
+        else this.invalidateTeamsCache();
         this.refreshTeamsInBackground();
       });
   }

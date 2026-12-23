@@ -243,6 +243,7 @@ export class IberdrolaSolarContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
 
     debitoDireto: false,
 
@@ -952,6 +953,9 @@ export class IberdrolaSolarContractCreate implements OnInit {
       baterias: this.contractForm.baterias,
 
       faturaEletronica: this.contractForm.faturaEletronica,
+      emailFaturaEletronica: this.contractForm.faturaEletronica
+        ? this.contractForm.emailFaturaEletronica.trim()
+        : '',
 
       debitoDireto: this.contractForm.debitoDireto,
     };

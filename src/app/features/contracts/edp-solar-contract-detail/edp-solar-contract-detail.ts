@@ -100,6 +100,7 @@ interface EditableContractForm {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   debitoDireto: boolean;
   nib: string;
 
@@ -808,6 +809,7 @@ export class EdpSolarContractDetail implements OnInit {
 
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
+    { originalElectronicInvoice: this.originalEditForm },
     );
 
     if (fieldValidationError) {
@@ -1415,6 +1417,7 @@ export class EdpSolarContractDetail implements OnInit {
       moradaFaturacao: contract.moradaFaturacao ?? '',
 
       faturaEletronica: Boolean(contract.faturaEletronica),
+      emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
       debitoDireto: Boolean(contract.debitoDireto),
       nib: contract.nib ?? '',
 
@@ -1573,6 +1576,12 @@ export class EdpSolarContractDetail implements OnInit {
       this.editForm.faturaEletronica,
       this.originalEditForm.faturaEletronica,
     );
+    const invoiceEmail = this.editForm.faturaEletronica
+      ? this.editForm.emailFaturaEletronica.trim()
+      : '';
+    if (invoiceEmail !== this.originalEditForm.emailFaturaEletronica) {
+      payload.emailFaturaEletronica = invoiceEmail;
+    }
     this.assignChangedValue(
       payload,
       'debitoDireto',
@@ -1696,6 +1705,7 @@ export class EdpSolarContractDetail implements OnInit {
       moradaFaturacao: '',
 
       faturaEletronica: false,
+      emailFaturaEletronica: '',
       debitoDireto: false,
       nib: '',
 

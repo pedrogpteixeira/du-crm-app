@@ -123,6 +123,7 @@ interface EditableContractForm {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   sva: boolean;
   tipoSVA: RepsolSvaType | null;
   debitoDireto: boolean;
@@ -1024,6 +1025,7 @@ export class RepsolContractDetail implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
       {
+        originalElectronicInvoice: this.originalEditForm,
         validateCpe: this.shouldShowLuzFields(),
         validateCui: this.shouldShowGasFields(),
         ibanMode: 'international',
@@ -1677,6 +1679,7 @@ export class RepsolContractDetail implements OnInit {
         moradaFaturacao: contract.moradaFaturacao ?? '',
 
         faturaEletronica: Boolean(contract.faturaEletronica),
+        emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
         sva: Boolean(contract.sva),
         tipoSVA: normalizeRepsolSvaType(Boolean(contract.sva), contract.tipoSVA),
         debitoDireto: Boolean(contract.debitoDireto),
@@ -1916,6 +1919,12 @@ export class RepsolContractDetail implements OnInit {
       this.editForm.faturaEletronica,
       this.originalEditForm.faturaEletronica,
     );
+    const invoiceEmail = this.editForm.faturaEletronica
+      ? this.editForm.emailFaturaEletronica.trim()
+      : '';
+    if (invoiceEmail !== this.originalEditForm.emailFaturaEletronica) {
+      payload.emailFaturaEletronica = invoiceEmail;
+    }
     Object.assign(payload, buildRepsolSvaPatch(this.editForm, this.originalEditForm));
     this.assignChangedValue(
       payload,
@@ -2063,6 +2072,7 @@ export class RepsolContractDetail implements OnInit {
       moradaFaturacao: '',
 
       faturaEletronica: false,
+      emailFaturaEletronica: '',
       sva: false,
       tipoSVA: null,
       debitoDireto: false,

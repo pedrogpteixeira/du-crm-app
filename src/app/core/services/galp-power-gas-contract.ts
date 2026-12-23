@@ -172,6 +172,7 @@ export interface GalpPowerGasContractDetail {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   sva: boolean;
   debitoDireto: boolean;
   iban: string;
@@ -244,6 +245,7 @@ export interface CreateGalpPowerGasContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   sva?: boolean;
   debitoDireto?: boolean;
   iban?: string;

@@ -196,6 +196,7 @@ export interface MeoEnergiasContractDetail extends MeoHistoricalAssignment {
   moradaFaturacao?: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   tarifaSocial: boolean;
   iban?: string;
@@ -258,6 +259,7 @@ export interface CreateMeoEnergiasContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   tarifaSocial?: boolean;
   iban?: string;

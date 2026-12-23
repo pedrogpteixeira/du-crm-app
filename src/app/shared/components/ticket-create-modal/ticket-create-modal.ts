@@ -69,6 +69,7 @@ export class TicketCreateModal implements OnInit {
 
   @Input({ required: true }) contractId = '';
   @Input({ required: true }) companyId = '';
+  @Input({ required: true }) creationBlockedReason: string | null = 'Não tens permissão para criar tickets neste estado do contrato.';
 
   @Output() closed = new EventEmitter<void>();
   @Output() created = new EventEmitter<TicketCreateModalResult>();
@@ -284,6 +285,11 @@ export class TicketCreateModal implements OnInit {
 
     if (this.createdTicketPendingAttachments) {
       this.retryAttachmentUpload();
+      return;
+    }
+
+    if (this.creationBlockedReason) {
+      this.errorMessage = this.creationBlockedReason;
       return;
     }
 

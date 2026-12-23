@@ -81,10 +81,6 @@ export const routes: Routes = [
       },
       {
         path: 'teams',
-        canActivate: [roleIncludesGuard],
-        data: {
-          allowedRoles: ['Super Admin'],
-        },
         loadComponent: () => import('./features/teams/teams').then((m) => m.Teams),
       },
       {

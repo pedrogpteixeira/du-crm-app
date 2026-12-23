@@ -119,6 +119,7 @@ interface YesEnergyContractCreateForm {
   moradaFaturacaoPais: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   debitoDireto: boolean;
   sva: boolean;
   iban: string;
@@ -349,6 +350,7 @@ export class YesEnergyContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
     debitoDireto: false,
     sva: false,
     iban: '',
@@ -1239,6 +1241,9 @@ export class YesEnergyContractCreate implements OnInit {
       teams: this.resolveContractTeams(),
 
       faturaEletronica: this.contractForm.faturaEletronica,
+      emailFaturaEletronica: this.contractForm.faturaEletronica
+        ? this.contractForm.emailFaturaEletronica.trim()
+        : '',
 
       debitoDireto: this.contractForm.debitoDireto,
 

@@ -159,6 +159,7 @@ export interface PlenitudeB2BContractDetail {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   iban: string;
 
@@ -236,6 +237,7 @@ export interface CreatePlenitudeB2BContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   iban?: string;
 

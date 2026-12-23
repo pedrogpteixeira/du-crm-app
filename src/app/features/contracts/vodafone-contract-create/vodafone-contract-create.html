@@ -393,6 +393,11 @@
           </select>
         </label>
 
+        <label *ngIf="contractForm.faturaEletronica">
+          Email para envio da fatura *
+          <input type="email" [(ngModel)]="contractForm.emailFaturaEletronica" required maxlength="254" autocomplete="email" />
+        </label>
+
         <label>
           Débito Direto
 

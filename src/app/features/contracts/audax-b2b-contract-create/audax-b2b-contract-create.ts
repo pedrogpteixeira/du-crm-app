@@ -284,6 +284,7 @@ export class AudaxB2BContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
     debitoDireto: false,
     iban: '',
 
@@ -1185,6 +1186,9 @@ export class AudaxB2BContractCreate implements OnInit {
     this.addIfFilled(payload, 'contactoResponsavel', this.contractForm.contactoResponsavel);
 
     this.addBoolean(payload, 'faturaEletronica', this.contractForm.faturaEletronica);
+    payload.emailFaturaEletronica = this.contractForm.faturaEletronica
+      ? this.contractForm.emailFaturaEletronica.trim()
+      : '';
 
     this.addBoolean(payload, 'debitoDireto', this.contractForm.debitoDireto);
 

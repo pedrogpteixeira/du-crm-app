@@ -99,6 +99,7 @@ interface EditableContractForm {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   debitoDireto: boolean;
   iban: string;
 
@@ -796,7 +797,7 @@ export class VodafoneContractDetail implements OnInit {
 
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
-      { ibanMode: 'international' },
+      { originalElectronicInvoice: this.originalEditForm, ibanMode: 'international' },
     );
 
     if (fieldValidationError) {
@@ -1561,6 +1562,7 @@ export class VodafoneContractDetail implements OnInit {
         moradaFaturacao: contract.moradaFaturacao ?? '',
 
         faturaEletronica: Boolean(contract.faturaEletronica),
+        emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
 
         debitoDireto: Boolean(contract.debitoDireto),
 
@@ -1782,6 +1784,12 @@ export class VodafoneContractDetail implements OnInit {
       this.editForm.faturaEletronica,
       this.originalEditForm.faturaEletronica,
     );
+    const invoiceEmail = this.editForm.faturaEletronica
+      ? this.editForm.emailFaturaEletronica.trim()
+      : '';
+    if (invoiceEmail !== this.originalEditForm.emailFaturaEletronica) {
+      payload.emailFaturaEletronica = invoiceEmail;
+    }
 
     this.assignChangedValue(
       payload,
@@ -1902,6 +1910,7 @@ export class VodafoneContractDetail implements OnInit {
       moradaFaturacao: '',
 
       faturaEletronica: false,
+      emailFaturaEletronica: '',
       debitoDireto: false,
       iban: '',
 

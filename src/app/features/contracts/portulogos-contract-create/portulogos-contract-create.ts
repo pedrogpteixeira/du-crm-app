@@ -274,6 +274,7 @@ export class PortulogosContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
     sva: false,
     debitoDireto: false,
     iban: '',
@@ -1151,6 +1152,9 @@ export class PortulogosContractCreate implements OnInit {
     this.addIfFilled(payload, 'telefone', this.contractForm.telefone);
 
     this.addBoolean(payload, 'faturaEletronica', this.contractForm.faturaEletronica);
+    payload.emailFaturaEletronica = this.contractForm.faturaEletronica
+      ? this.contractForm.emailFaturaEletronica.trim()
+      : '';
 
     this.addBoolean(payload, 'sva', this.contractForm.sva);
 

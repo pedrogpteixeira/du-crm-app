@@ -1,7 +1,7 @@
 <section class="user-detail-page">
   <header class="profile-header">
     <div>
-      <a class="breadcrumb" routerLink="/home/users">Utilizadores ›</a>
+      <a class="breadcrumb" [routerLink]="isSuperAdmin ? '/home/users' : '/home/teams'">{{ isSuperAdmin ? 'Utilizadores' : 'Equipas' }} ›</a>
       <h1>{{ user?.name || 'Utilizador' }}</h1>
     </div>
 

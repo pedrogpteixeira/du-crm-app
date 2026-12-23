@@ -207,6 +207,7 @@ export interface YesEnergyContractDetail {
   moradaFaturacao?: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   sva: boolean;
   iban?: string;
@@ -284,6 +285,7 @@ export interface CreateYesEnergyContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   sva?: boolean;
   iban?: string;

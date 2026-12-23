@@ -145,6 +145,7 @@ export interface VodafoneContractDetail {
   moradaFaturacao?: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   iban?: string;
 
@@ -199,6 +200,7 @@ export interface CreateVodafoneContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   iban?: string;
 

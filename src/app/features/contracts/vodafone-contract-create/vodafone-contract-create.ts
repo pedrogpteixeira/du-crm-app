@@ -96,6 +96,7 @@ interface VodafoneContractCreateForm {
   moradaFaturacaoPais: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   debitoDireto: boolean;
   iban: string;
 
@@ -264,6 +265,7 @@ export class VodafoneContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
     debitoDireto: false,
     iban: '',
 
@@ -975,6 +977,9 @@ export class VodafoneContractCreate implements OnInit {
       teams: this.resolveContractTeams(),
 
       faturaEletronica: this.contractForm.faturaEletronica,
+      emailFaturaEletronica: this.contractForm.faturaEletronica
+        ? this.contractForm.emailFaturaEletronica.trim()
+        : '',
 
       debitoDireto: this.contractForm.debitoDireto,
     };

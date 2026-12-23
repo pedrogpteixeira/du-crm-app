@@ -132,6 +132,7 @@ export interface IberdrolaSolarContract {
   moradaFaturacao?: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   nib?: string;
 
@@ -201,6 +202,7 @@ export interface CreateIberdrolaSolarContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   nib?: string;
 

@@ -120,6 +120,7 @@ interface IberdrolaContractCreateForm {
   moradaFaturacaoPais: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   debitoDireto: boolean;
   PEL: boolean;
   PELPlus: boolean;
@@ -354,6 +355,7 @@ export class IberdrolaContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
     debitoDireto: false,
     PEL: false,
     PELPlus: false,
@@ -1290,6 +1292,9 @@ export class IberdrolaContractCreate implements OnInit {
       teams: this.resolveContractTeams(),
 
       faturaEletronica: this.contractForm.faturaEletronica,
+      emailFaturaEletronica: this.contractForm.faturaEletronica
+        ? this.contractForm.emailFaturaEletronica.trim()
+        : '',
 
       debitoDireto: this.contractForm.debitoDireto,
 

@@ -174,6 +174,7 @@ export interface RepsolContractDetail {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   sva: boolean;
   tipoSVA?: RepsolSvaType | null;
   debitoDireto: boolean;
@@ -247,6 +248,7 @@ export interface CreateRepsolContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   sva?: boolean;
   tipoSVA?: RepsolSvaType | null;
   debitoDireto?: boolean;

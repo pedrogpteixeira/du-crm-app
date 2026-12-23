@@ -159,6 +159,7 @@ export interface EdpPowerGasContractDetail {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   iban: string;
 
@@ -236,6 +237,7 @@ export interface CreateEdpPowerGasContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   iban?: string;
 

@@ -122,6 +122,7 @@ export interface EdpSolarContract {
   moradaInstalacao?: string;
   moradaFaturacao?: string;
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   nib?: string;
   tipoPainel: string;
@@ -177,6 +178,7 @@ export interface CreateEdpSolarContractRequest {
   moradaInstalacao?: string;
   moradaFaturacao?: string;
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   nib?: string;
   tipoPainel: string;

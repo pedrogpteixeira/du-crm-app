@@ -18,7 +18,10 @@ import {
 import {
   Observable,
   finalize,
-  forkJoin,
+  debounceTime,
+  filter,
+  merge,
+  tap,
 } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
@@ -104,17 +107,28 @@ export class UserDetail implements OnInit {
   }
 
   ngOnInit(): void {
-    const userId = this.route.snapshot.paramMap.get('id');
-
-    if (!userId) {
-      void this.router.navigateByUrl('/error');
-      return;
-    }
-
-    this.targetUserId = userId;
     this.isSuperAdmin = this.auth.isSuperAdmin();
-    this.observeCachedUser(userId);
-    this.validateUserAccess(userId);
+    this.observeCachedUser();
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const userId = params.get('id');
+      if (!userId) {
+        this.user = null;
+        void this.router.navigateByUrl('/home/teams');
+        return;
+      }
+      this.targetUserId = userId;
+      this.user = null;
+      this.validateUserAccess(userId);
+    });
+    merge(
+      this.socketService.listenTeamsInvalidated().pipe(filter(event => event.reason === 'directory-scope')),
+      this.socketService.listenConnected(),
+    ).pipe(
+      filter(() => !this.auth.isSuperAdmin()),
+      tap(() => { this.user = null; this.userAccessGeneration++; }),
+      debounceTime(300),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => this.validateUserAccess(this.targetUserId));
   }
 
   openEditUserModal(): void {
@@ -423,65 +437,13 @@ export class UserDetail implements OnInit {
     this.feedbackMessage = '';
   }
 
+  private userAccessGeneration = 0;
+
   private validateUserAccess(targetUserId: string): void {
-    const authenticatedUser = this.auth.getCurrentUser();
-
-    if (!authenticatedUser?.id) {
-      void this.router.navigateByUrl('/error');
-      return;
-    }
-
-    if (this.auth.roleIncludes('Super Admin')) {
-      this.loadUserFromCacheOrApi(targetUserId);
-      return;
-    }
-
-    if (authenticatedUser.id === targetUserId) {
-      this.loadUserFromCacheOrApi(targetUserId);
-      return;
-    }
-
-    this.isLoading = true;
-    this.errorMessage = '';
-
-    forkJoin({
-      currentUser: this.userService.getUserById(authenticatedUser.id),
-      targetUser: this.userService.getUserById(targetUserId),
-    })
-      .pipe(
-        finalize(() => {
-          this.isLoading = false;
-        }),
-      )
-      .subscribe({
-        next: ({ currentUser, targetUser }) => {
-          if (!this.usersShareTeam(currentUser, targetUser)) {
-            void this.router.navigateByUrl('/error');
-            return;
-          }
-
-          this.setUser(targetUser);
-        },
-        error: () => {
-          void this.router.navigateByUrl('/error');
-        },
-      });
+    this.loadUser(targetUserId);
   }
 
-  private loadUserFromCacheOrApi(userId: string): void {
-    const cachedUser = this.userService
-      .getUsersSnapshot()
-      .find((user) => user.id === userId);
-
-    if (cachedUser) {
-      this.setUser(cachedUser);
-      return;
-    }
-
-    this.loadUser(userId);
-  }
-
-  private observeCachedUser(userId: string): void {
+  private observeCachedUser(): void {
     this.userService.usersState$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((state) => {
@@ -490,45 +452,13 @@ export class UserDetail implements OnInit {
         }
 
         const cachedUser = state.users.find(
-          (user) => user.id === userId,
+          (user) => user.id === this.targetUserId,
         );
 
-        if (cachedUser) {
+        if (cachedUser && this.user?.id === this.targetUserId && this.auth.isSuperAdmin()) {
           this.setUser(cachedUser);
         }
       });
-  }
-
-  private usersShareTeam(
-    currentUser: ProfileUser,
-    targetUser: ProfileUser,
-  ): boolean {
-    const currentUserTeamIds = this.getUserTeamIds(currentUser);
-    const targetUserTeamIds = this.getUserTeamIds(targetUser);
-
-    if (!currentUserTeamIds.size || !targetUserTeamIds.size) {
-      return false;
-    }
-
-    return Array.from(currentUserTeamIds).some((teamId) =>
-      targetUserTeamIds.has(teamId),
-    );
-  }
-
-  private getUserTeamIds(user: ProfileUser): Set<string> {
-    const teamIds = new Set<string>();
-
-    user.teams?.forEach((team) => {
-      if (team?.id) {
-        teamIds.add(team.id);
-      }
-    });
-
-    if (user.defaultTeam?.id) {
-      teamIds.add(user.defaultTeam.id);
-    }
-
-    return teamIds;
   }
 
   loadUser(userId = this.targetUserId): void {
@@ -536,22 +466,27 @@ export class UserDetail implements OnInit {
       return;
     }
 
+    const generation = ++this.userAccessGeneration;
     this.isLoading = true;
     this.errorMessage = '';
 
     this.userService
       .getUserById(userId)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
+          if (generation !== this.userAccessGeneration) return;
           this.isLoading = false;
         }),
       )
       .subscribe({
         next: (user) => {
-          this.setUser(user);
+          if (generation === this.userAccessGeneration) this.setUser(user);
         },
         error: () => {
-          void this.router.navigateByUrl('/error');
+          if (generation !== this.userAccessGeneration) return;
+          this.user = null;
+          void this.router.navigateByUrl('/home/teams');
         },
       });
   }

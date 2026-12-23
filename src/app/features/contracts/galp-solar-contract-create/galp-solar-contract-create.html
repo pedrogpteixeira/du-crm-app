@@ -270,6 +270,11 @@
             <option [ngValue]="true">Sim</option>
           </select></label
         >
+
+        <label *ngIf="contractForm.faturaEletronica">
+          Email para envio da fatura *
+          <input type="email" [(ngModel)]="contractForm.emailFaturaEletronica" required maxlength="254" autocomplete="email" />
+        </label>
         <label
           >Débito Direto<select [(ngModel)]="contractForm.debitoDireto">
             <option [ngValue]="false">Não</option>

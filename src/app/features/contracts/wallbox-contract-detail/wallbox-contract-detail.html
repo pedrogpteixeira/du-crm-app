@@ -839,6 +839,7 @@
           [contractId]="contract.id"
           [companyId]="contract.companyId"
           [statusOptions]="estadoOptions"
+          [contractState]="contract.estado"
           [canCreateTicket]="canMutateContract"
           (contractCancellationReasonUpdated)="onContractCancellationReasonUpdated($event)"
         ></app-contract-activity-panel>

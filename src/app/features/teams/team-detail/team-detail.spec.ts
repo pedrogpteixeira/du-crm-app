@@ -51,7 +51,7 @@ function withComponent(test: (component: TeamDetail, state: {
   const injector = createEnvironmentInjector([
     { provide: ActivatedRoute, useValue: { paramMap: EMPTY } }, { provide: Router, useValue: {} },
     { provide: TeamService, useValue: { teamsState$: EMPTY, getTeamsSnapshot: () => teams, ensureTeamsLoaded: () => of(teams) } },
-    { provide: UserService, useValue: {} }, { provide: SocketService, useValue: { listenTeamMembershipChanged: () => EMPTY, listenUsersChanged: () => EMPTY } },
+    { provide: UserService, useValue: {} }, { provide: SocketService, useValue: { listenTeamMembershipChanged: () => EMPTY, listenUsersChanged: () => EMPTY, listenTeamsInvalidated: () => EMPTY, listenConnected: () => EMPTY } },
     { provide: TeamCommissionService, useValue: service }, { provide: FormBuilder, useValue: new FormBuilder() },
     { provide: Auth, useValue: { roleIncludes: (role: string) => state.authorized && role === 'Super Admin' } },
     { provide: ChangeDetectorRef, useValue: { detectChanges: () => {}, markForCheck: () => {} } },
@@ -490,4 +490,32 @@ describe('TeamDetail — Tarifários fixos e indexados', () => {
     c.commissionForm.controls.indexed.setValue(true); c.saveCommission();
     expect(s.bulk.length).toBe(0);
   }));
+});
+
+describe('TeamDetail — directory authorization', () => {
+  it('clears previously visible members and leaves an unauthorized direct team URL', () => {
+    const navigations: string[] = [];
+    const injector = createEnvironmentInjector([
+      { provide: ActivatedRoute, useValue: { paramMap: EMPTY } },
+      { provide: Router, useValue: { navigateByUrl: (url: string) => { navigations.push(url); return Promise.resolve(true); } } },
+      { provide: TeamService, useValue: { teamsState$: EMPTY, getTeamsSnapshot: () => [], getTeamUsers: () => throwError(() => ({ status: 404 })) } },
+      { provide: UserService, useValue: {} },
+      { provide: SocketService, useValue: { listenTeamMembershipChanged: () => EMPTY, listenUsersChanged: () => EMPTY, listenTeamsInvalidated: () => EMPTY, listenConnected: () => EMPTY } },
+      { provide: TeamCommissionService, useValue: {} },
+      { provide: FormBuilder, useValue: new FormBuilder() },
+      { provide: Auth, useValue: { roleIncludes: () => false } },
+      { provide: ChangeDetectorRef, useValue: { detectChanges: () => {}, markForCheck: () => {} } },
+      { provide: ToastService, useValue: {} },
+    ], null!);
+    try {
+      const component = runInInjectionContext(injector, () => new TeamDetail());
+      component.teamId = 'tea_external';
+      component.team = makeTeam(component.teamId);
+      component.users = [{ id: 'outside', name: 'External member', positionIndex: 0, position: 'Comercial' }];
+      component.loadTeam(component.teamId);
+      expect(component.team).toBeNull();
+      expect(component.users).toEqual([]);
+      expect(navigations).toEqual(['/home/teams']);
+    } finally { injector.destroy(); }
+  });
 });

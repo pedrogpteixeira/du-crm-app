@@ -131,6 +131,7 @@ interface EditableContractForm {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   PEL: boolean;
   PELPlus: boolean;
   MGI: boolean;
@@ -1122,6 +1123,7 @@ export class IberdrolaContractDetail implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
       {
+        originalElectronicInvoice: this.originalEditForm,
         validateCpe: this.shouldShowLuzFields(),
         validateCui: this.shouldShowGasFields(),
         ibanMode: 'international',
@@ -1964,6 +1966,7 @@ export class IberdrolaContractDetail implements OnInit {
         moradaFaturacao: contract.moradaFaturacao ?? '',
 
         faturaEletronica: Boolean(contract.faturaEletronica),
+        emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
 
         PEL:
           (contract.tipoProduto === 'Luz' || contract.tipoProduto === 'Luz + Gás') &&
@@ -2255,6 +2258,12 @@ export class IberdrolaContractDetail implements OnInit {
       this.editForm.faturaEletronica,
       this.originalEditForm.faturaEletronica,
     );
+    const invoiceEmail = this.editForm.faturaEletronica
+      ? this.editForm.emailFaturaEletronica.trim()
+      : '';
+    if (invoiceEmail !== this.originalEditForm.emailFaturaEletronica) {
+      payload.emailFaturaEletronica = invoiceEmail;
+    }
 
     this.assignChangedValue(payload, 'PEL', this.editForm.PEL, this.originalEditForm.PEL);
 
@@ -2448,6 +2457,7 @@ export class IberdrolaContractDetail implements OnInit {
       moradaFaturacao: '',
 
       faturaEletronica: false,
+      emailFaturaEletronica: '',
       PEL: false,
       PELPlus: false,
       MGI: false,

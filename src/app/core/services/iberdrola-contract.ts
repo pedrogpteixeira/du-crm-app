@@ -214,6 +214,7 @@ export interface IberdrolaContractDetail {
   moradaFaturacao?: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   PEL?: boolean;
   PELPlus?: boolean;
@@ -285,6 +286,7 @@ export interface CreateIberdrolaContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   PEL?: boolean;
   PELPlus?: boolean;

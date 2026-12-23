@@ -5,6 +5,7 @@ export interface ContractFormValidationOptions {
   validateCpe?: boolean;
   validateCui?: boolean;
   ibanMode?: 'portuguese' | 'international';
+  originalElectronicInvoice?: { faturaEletronica?: boolean; emailFaturaEletronica?: string };
 }
 
 const CPE_PREFIX = 'PT';
@@ -189,8 +190,8 @@ function hasValue(value: unknown): boolean {
 
 /**
  * Validação transversal dos campos de identificação/contacto usados nos
- * formulários de contratos. Todos os campos são opcionais aqui; a obrigação
- * de preenchimento continua a ser responsabilidade de cada comercializadora.
+ * formulários de contratos. A obrigatoriedade do email da fatura é transversal; as restantes
+ * regras específicas continuam a ser responsabilidade de cada comercializadora.
  */
 export function getContractFormValidationError(
   form: Record<string, unknown>,
@@ -202,6 +203,18 @@ export function getContractFormValidationError(
 
   if (hasValue(form['email']) && !isValidEmail(form['email'])) {
     return 'Indique um email válido.';
+  }
+
+  if (form['faturaEletronica'] === true) {
+    const invoiceEmail = String(form['emailFaturaEletronica'] ?? '').trim();
+    const previous = options.originalElectronicInvoice;
+    const required = !previous?.faturaEletronica || hasValue(previous.emailFaturaEletronica);
+    if (!invoiceEmail && required) {
+      return 'Indique o email para envio da fatura eletrónica.';
+    }
+    if (invoiceEmail && (invoiceEmail.length > 254 || !isValidEmail(invoiceEmail))) {
+      return 'Indique um email válido para envio da fatura eletrónica.';
+    }
   }
 
   if (hasValue(form['crc']) && !isValidCrc(form['crc'])) {

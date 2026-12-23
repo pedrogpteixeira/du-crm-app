@@ -574,6 +574,12 @@
                 </ng-template>
               </label>
 
+              <label *ngIf="isEditing ? editForm.faturaEletronica : contract.faturaEletronica">
+                Email para envio da fatura{{ isEditing && (!originalEditForm.faturaEletronica || originalEditForm.emailFaturaEletronica) ? ' *' : '' }}
+                <input *ngIf="isEditing; else emailFaturaEletronicaView" type="email" [(ngModel)]="editForm.emailFaturaEletronica" [required]="!originalEditForm.faturaEletronica || !!originalEditForm.emailFaturaEletronica" maxlength="254" autocomplete="email" />
+                <ng-template #emailFaturaEletronicaView><strong>{{ getValue(contract.emailFaturaEletronica) }}</strong></ng-template>
+              </label>
+
               <label>
                 Débito Direto
 

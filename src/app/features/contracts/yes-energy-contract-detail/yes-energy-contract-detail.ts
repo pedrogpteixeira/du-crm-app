@@ -130,6 +130,7 @@ interface EditableContractForm {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   sva: boolean;
   debitoDireto: boolean;
   iban: string;
@@ -1080,6 +1081,7 @@ export class YesEnergyContractDetail implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
       {
+        originalElectronicInvoice: this.originalEditForm,
         validateCpe: this.shouldShowLuzFields(),
         validateCui: this.shouldShowGasFields(),
         ibanMode: 'international',
@@ -1926,6 +1928,7 @@ export class YesEnergyContractDetail implements OnInit {
         moradaFaturacao: contract.moradaFaturacao ?? '',
 
         faturaEletronica: Boolean(contract.faturaEletronica),
+        emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
 
         sva: Boolean(contract.sva),
 
@@ -2200,6 +2203,12 @@ export class YesEnergyContractDetail implements OnInit {
       this.editForm.faturaEletronica,
       this.originalEditForm.faturaEletronica,
     );
+    const invoiceEmail = this.editForm.faturaEletronica
+      ? this.editForm.emailFaturaEletronica.trim()
+      : '';
+    if (invoiceEmail !== this.originalEditForm.emailFaturaEletronica) {
+      payload.emailFaturaEletronica = invoiceEmail;
+    }
 
     this.assignChangedValue(payload, 'sva', this.editForm.sva, this.originalEditForm.sva);
 
@@ -2382,6 +2391,7 @@ export class YesEnergyContractDetail implements OnInit {
       moradaFaturacao: '',
 
       faturaEletronica: false,
+      emailFaturaEletronica: '',
       sva: false,
       debitoDireto: false,
       iban: '',

@@ -235,6 +235,7 @@ export class GalpSolarContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
 
     debitoDireto: false,
 
@@ -926,6 +927,9 @@ export class GalpSolarContractCreate implements OnInit {
       baterias: this.contractForm.baterias,
 
       faturaEletronica: this.contractForm.faturaEletronica,
+      emailFaturaEletronica: this.contractForm.faturaEletronica
+        ? this.contractForm.emailFaturaEletronica.trim()
+        : '',
 
       debitoDireto: this.contractForm.debitoDireto,
     };

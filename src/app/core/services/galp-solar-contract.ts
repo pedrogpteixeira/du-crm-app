@@ -122,6 +122,7 @@ export interface GalpSolarContract {
   moradaInstalacao?: string;
   moradaFaturacao?: string;
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   nib?: string;
   tipoPainel: string;
@@ -177,6 +178,7 @@ export interface CreateGalpSolarContractRequest {
   moradaInstalacao?: string;
   moradaFaturacao?: string;
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   nib?: string;
   tipoPainel: string;

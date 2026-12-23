@@ -371,11 +371,9 @@ export class Teams implements OnInit {
         this.isLoading = state.loading && !state.teams.length;
         this.errorMessage = state.error ?? '';
 
-        if (state.loaded || state.teams.length) {
-          this.teams = state.teams;
-          this.buildFilterOptions();
-          this.applyFilters();
-        }
+        this.teams = state.teams;
+        this.buildFilterOptions();
+        this.applyFilters();
 
         this.cdr.detectChanges();
       });

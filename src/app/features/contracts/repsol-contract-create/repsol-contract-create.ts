@@ -281,6 +281,7 @@ export class RepsolContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
     sva: false,
     tipoSVA: null as RepsolSvaType | null,
     debitoDireto: false,
@@ -1249,6 +1250,9 @@ export class RepsolContractCreate implements OnInit {
     this.addIfFilled(payload, 'telefone', this.contractForm.telefone);
 
     this.addBoolean(payload, 'faturaEletronica', this.contractForm.faturaEletronica);
+    payload.emailFaturaEletronica = this.contractForm.faturaEletronica
+      ? this.contractForm.emailFaturaEletronica.trim()
+      : '';
 
     this.addBoolean(payload, 'sva', this.contractForm.sva);
     payload.tipoSVA = normalizeRepsolSvaType(this.contractForm.sva, this.contractForm.tipoSVA);

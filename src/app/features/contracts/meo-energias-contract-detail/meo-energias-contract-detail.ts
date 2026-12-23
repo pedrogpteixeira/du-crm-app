@@ -126,6 +126,7 @@ interface EditableContractForm {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   tarifaSocial: boolean;
   debitoDireto: boolean;
   iban: string;
@@ -1058,6 +1059,7 @@ export class MeoEnergiasContractDetail implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
       {
+        originalElectronicInvoice: this.originalEditForm,
         validateCpe: true,
         validateCui: false,
         ibanMode: 'international',
@@ -1895,6 +1897,7 @@ export class MeoEnergiasContractDetail implements OnInit {
         moradaFaturacao: contract.moradaFaturacao ?? '',
 
         faturaEletronica: Boolean(contract.faturaEletronica),
+        emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
 
         tarifaSocial: Boolean(contract.tarifaSocial),
 
@@ -2135,6 +2138,12 @@ export class MeoEnergiasContractDetail implements OnInit {
       this.editForm.faturaEletronica,
       this.originalEditForm.faturaEletronica,
     );
+    const invoiceEmail = this.editForm.faturaEletronica
+      ? this.editForm.emailFaturaEletronica.trim()
+      : '';
+    if (invoiceEmail !== this.originalEditForm.emailFaturaEletronica) {
+      payload.emailFaturaEletronica = invoiceEmail;
+    }
 
     this.assignChangedValue(
       payload,
@@ -2287,6 +2296,7 @@ export class MeoEnergiasContractDetail implements OnInit {
       moradaFaturacao: '',
 
       faturaEletronica: false,
+      emailFaturaEletronica: '',
       tarifaSocial: false,
       debitoDireto: false,
       iban: '',

@@ -4,6 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import {
   BehaviorSubject,
+  Subject,
+  takeUntil,
+  filter,
   Observable,
   catchError,
   debounceTime,
@@ -136,6 +139,8 @@ export class UserService {
 
   readonly assignableUsersState$ = this.assignableUsersStateSubject.asObservable();
 
+  private readonly directoryReset$ = new Subject<void>();
+  private refreshScopedUsers = false;
   private usersRequest$: Observable<ProfileUser[]> | null = null;
   private readonly userByIdRequests = new Map<string, Observable<ProfileUser>>();
   private assignableUsersRequest$: Observable<ProfileUser[]> | null = null;
@@ -163,6 +168,7 @@ export class UserService {
     }
 
     const request$ = this.http.get<ProfileUser>(`${this.apiUrl}/${userId}`).pipe(
+      takeUntil(this.directoryReset$),
       tap((user) => this.normalizeUserInPlace(user)),
       finalize(() => {
         this.userByIdRequests.delete(userId);
@@ -394,6 +400,7 @@ export class UserService {
     });
 
     const request$ = this.http.get<ProfileUser[]>(this.apiUrl).pipe(
+      takeUntil(this.directoryReset$),
       tap((users) => {
         this.usersStateSubject.next({
           users: Array.isArray(users) ? users.map((user) => this.normalizeUser(user)) : [],
@@ -461,6 +468,7 @@ export class UserService {
     });
 
     const request$ = this.http.get<ProfileUser[]>(`${this.apiUrl}/assignable`).pipe(
+      takeUntil(this.directoryReset$),
       tap((users) => {
         this.assignableUsersStateSubject.next({
           users: Array.isArray(users) ? users.map((user) => this.normalizeUser(user)) : [],
@@ -536,8 +544,8 @@ export class UserService {
 
       if (state === 'unauthenticated') {
         this.hasObservedAuthenticatedSocketConnection = false;
-        this.clearAssignableUsersCache();
-        this.clearUsersCache();
+        this.resetDirectoryCaches();
+        this.refreshScopedUsers = false;
       }
     });
   }
@@ -750,27 +758,37 @@ export class UserService {
       });
   }
 
+  private resetDirectoryCaches(): void {
+    this.refreshUsersAfterCurrentRequest = false;
+    this.refreshAssignableUsersAfterCurrentRequest = false;
+    this.directoryReset$.next();
+    this.usersRequest$ = null;
+    this.assignableUsersRequest$ = null;
+    this.userByIdRequests.clear();
+    this.clearUsersCache();
+    this.clearAssignableUsersCache();
+  }
+
   private observeTeamsInvalidation(): void {
     this.socketService
       .listenTeamsInvalidated()
-      .pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef))
-      .subscribe((event) => {
-        if (!this.auth.isAuthenticated()) {
-          return;
-        }
-
-        if (this.shouldIgnoreTeamsInvalidation(event)) {
-          return;
-        }
-
-        this.refreshAssignableUsers().subscribe({
-          error: () => undefined,
-        });
-
-        if (this.usersStateSubject.value.loaded || this.usersRequest$) {
-          this.refreshUsers().subscribe({
-            error: () => undefined,
-          });
+      .pipe(
+        filter(event => !this.shouldIgnoreTeamsInvalidation(event)),
+        tap(event => {
+          if (event.reason === 'directory-scope' && this.auth.isAuthenticated()) {
+            this.refreshScopedUsers ||= this.usersStateSubject.value.loaded || !!this.usersRequest$;
+            this.resetDirectoryCaches();
+          }
+        }),
+        debounceTime(300),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        if (!this.auth.isAuthenticated()) return;
+        this.refreshAssignableUsers().subscribe({ error: () => undefined });
+        if (this.refreshScopedUsers || this.usersStateSubject.value.loaded || this.usersRequest$) {
+          this.refreshScopedUsers = false;
+          this.refreshUsers().subscribe({ error: () => undefined });
         }
       });
   }
@@ -789,7 +807,7 @@ export class UserService {
 
   private shouldIgnoreTeamsInvalidation(event: TeamsInvalidationEvent): boolean {
     const reason = (event?.reason ?? '').toLowerCase();
-    if (/(import|bulk|wallet|balance|commission|reconcile)/.test(reason)) {
+    if (reason === 'directory-scope' || /(import|bulk|wallet|balance|commission|reconcile)/.test(reason)) {
       return false;
     }
 
@@ -813,14 +831,17 @@ export class UserService {
           return;
         }
 
-        // A reconnect can mean an invalidation event was missed while offline.
-        // Assignable users are always warmed; refresh the expensive full list
-        // only when this session has already loaded (or is loading) it.
+        // Reconnecting may mean a membership change was missed while offline.
+        if (!this.auth.isSuperAdmin()) {
+          this.refreshScopedUsers ||= this.usersStateSubject.value.loaded || !!this.usersRequest$;
+          this.resetDirectoryCaches();
+        }
         this.refreshAssignableUsers().subscribe({
           error: () => undefined,
         });
 
-        if (this.usersStateSubject.value.loaded || this.usersRequest$) {
+        if (this.refreshScopedUsers || this.usersStateSubject.value.loaded || this.usersRequest$) {
+          this.refreshScopedUsers = false;
           this.refreshUsers().subscribe({
             error: () => undefined,
           });

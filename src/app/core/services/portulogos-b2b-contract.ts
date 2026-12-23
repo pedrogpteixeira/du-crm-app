@@ -159,6 +159,7 @@ export interface PortulogosB2BContractDetail {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   iban: string;
 
@@ -236,6 +237,7 @@ export interface CreatePortulogosB2BContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   iban?: string;
 

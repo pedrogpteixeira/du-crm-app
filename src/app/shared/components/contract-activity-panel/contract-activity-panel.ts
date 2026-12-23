@@ -12,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { Auth } from '../../../core/services/auth';
+import { canCreateTicketForContractState } from '../../../core/utils/ticket-access';
 
 import {
   ContractCancellationReasonUpdate,
@@ -57,6 +58,7 @@ export class ContractActivityPanel implements OnChanges {
   @Input() companyId = '';
   @Input() statusOptions: readonly string[] | null | undefined = [];
   @Input() canCreateTicket = true;
+  @Input() contractState: string | null | undefined;
   @Input() showTickets = true;
   @Output() contractCancellationReasonUpdated = new EventEmitter<ContractCancellationReasonUpdate>();
 
@@ -67,10 +69,6 @@ export class ContractActivityPanel implements OnChanges {
 
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['canCreateTicket'] && !this.canCreateTicket) {
-      this.isCreateTicketModalOpen = false;
-    }
-
     if (changes['showTickets'] && !this.showTickets) {
       this.activeTab = 'flow';
       this.isCreateTicketModalOpen = false;
@@ -78,6 +76,16 @@ export class ContractActivityPanel implements OnChanges {
     }
   }
 
+
+  get ticketCreationBlockedReason(): string | null {
+    if (!this.canCreateTicket) {
+      return 'Este contrato está bloqueado para criação de tickets.';
+    }
+    if (!canCreateTicketForContractState(this.auth.getCurrentUser(), this.contractState)) {
+      return 'Não tens permissão para criar tickets neste estado do contrato.';
+    }
+    return null;
+  }
 
   get canViewBulkUpdateHistory(): boolean {
     return this.auth.roleIncludes(['Super Admin', 'DU']);
@@ -212,7 +220,7 @@ export class ContractActivityPanel implements OnChanges {
   }
 
   openCreateTicketModal(): void {
-    if (!this.showTickets || !this.canCreateTicket || !this.contractId || !this.companyId) {
+    if (!this.showTickets || this.ticketCreationBlockedReason || !this.contractId || !this.companyId) {
       return;
     }
 

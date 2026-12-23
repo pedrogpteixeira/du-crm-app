@@ -113,6 +113,7 @@ interface MeoEnergiasContractCreateForm {
   moradaFaturacaoPais: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica: string;
   debitoDireto: boolean;
   tarifaSocial: boolean;
   iban: string;
@@ -331,6 +332,7 @@ export class MeoEnergiasContractCreate implements OnInit {
     moradaFaturacaoPais: 'Portugal',
 
     faturaEletronica: false,
+    emailFaturaEletronica: '',
     debitoDireto: false,
     tarifaSocial: false,
     iban: '',
@@ -1200,6 +1202,9 @@ export class MeoEnergiasContractCreate implements OnInit {
       teams: this.resolveContractTeams(),
 
       faturaEletronica: this.contractForm.faturaEletronica,
+      emailFaturaEletronica: this.contractForm.faturaEletronica
+        ? this.contractForm.emailFaturaEletronica.trim()
+        : '',
 
       debitoDireto: this.contractForm.debitoDireto,
 

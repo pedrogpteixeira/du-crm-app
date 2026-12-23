@@ -35,8 +35,8 @@
       *ngIf="showTickets && activeTab === 'tickets'"
       type="button"
       class="create-ticket-button"
-      [disabled]="!canCreateTicket || !contractId || !companyId"
-      [attr.title]="canCreateTicket ? 'Criar novo Ticket' : 'Este contrato está bloqueado para criação de Tickets.'"
+      [disabled]="!!ticketCreationBlockedReason || !contractId || !companyId"
+      [attr.title]="ticketCreationBlockedReason || 'Criar novo Ticket'"
       (click)="openCreateTicketModal()"
     >
       + Novo Ticket
@@ -185,9 +185,10 @@
 </section>
 
 <app-ticket-create-modal
-  *ngIf="showTickets && isCreateTicketModalOpen && canCreateTicket"
+  *ngIf="showTickets && isCreateTicketModalOpen"
   [contractId]="contractId"
   [companyId]="companyId"
+  [creationBlockedReason]="ticketCreationBlockedReason"
   (closed)="closeCreateTicketModal()"
   (created)="onTicketCreated($event)"
 ></app-ticket-create-modal>

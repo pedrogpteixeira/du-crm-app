@@ -159,6 +159,7 @@ export interface EndesaB2BContractDetail {
   moradaFaturacao: string;
 
   faturaEletronica: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto: boolean;
   iban: string;
 
@@ -236,6 +237,7 @@ export interface CreateEndesaB2BContractRequest {
   moradaFaturacao?: string;
 
   faturaEletronica?: boolean;
+  emailFaturaEletronica?: string;
   debitoDireto?: boolean;
   iban?: string;
 

@@ -148,7 +148,10 @@
         </div>
       </ng-container>
 
-      <p class="error-message" *ngIf="errorMessage">
+      <p class="warning-message" *ngIf="creationBlockedReason && !isCreatingTicket && !isUploadingAttachments && !hasPendingAttachmentRetry">
+        {{ creationBlockedReason }}
+      </p>
+      <p class="error-message" *ngIf="errorMessage && errorMessage !== creationBlockedReason">
         {{ errorMessage }}
       </p>
     </div>
@@ -172,6 +175,7 @@
           isUploadingAttachments ||
           !contractId ||
           !companyId ||
+          (!hasPendingAttachmentRetry && !!creationBlockedReason) ||
           !tipo
         "
         (click)="submit()"

@@ -19,7 +19,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, finalize, forkJoin, map, of } from 'rxjs';
+import { catchError, debounceTime, filter, finalize, forkJoin, map, merge, of, tap } from 'rxjs';
 
 import { ToastService } from '../../../core/services/toast';
 
@@ -296,6 +296,15 @@ export class TeamDetail implements OnInit {
     this.observeTeamsCache();
     this.observeMembershipChanges();
     this.observeUserChanges();
+    merge(
+      this.socketService.listenTeamsInvalidated().pipe(filter(event => event.reason === 'directory-scope')),
+      this.socketService.listenConnected(),
+    ).pipe(
+      filter(() => !this.auth.roleIncludes('Super Admin')),
+      tap(() => { this.team = null; this.users = []; this.teamAccessGeneration++; }),
+      debounceTime(300),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => { if (this.teamId) this.loadTeam(this.teamId); });
 
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const teamId = params.get('id');
@@ -659,45 +668,16 @@ export class TeamDetail implements OnInit {
     );
   }
 
+  private teamAccessGeneration = 0;
+
   private validateTeamAccess(teamId: string): void {
-    if (this.auth.roleIncludes('Super Admin')) {
-      this.initializeTeam(teamId);
-
-      return;
-    }
-
-    const currentUser = this.auth.getCurrentUser();
-
-    if (!currentUser?.id) {
-      void this.router.navigateByUrl('/error');
-
-      return;
-    }
-
-    this.userService.getUserById(currentUser.id).subscribe({
-      next: (user: ProfileUser) => {
-        if (!this.userBelongsToTeam(user, teamId)) {
-          void this.router.navigateByUrl('/error');
-
-          return;
-        }
-
-        this.initializeTeam(teamId);
-      },
-
-      error: () => {
-        void this.router.navigateByUrl('/error');
-      },
-    });
-  }
-
-  private userBelongsToTeam(user: ProfileUser, teamId: string): boolean {
-    return Boolean(user.teams?.some((team) => team.id === teamId));
+    this.team = null;
+    this.users = [];
+    this.initializeTeam(teamId);
   }
 
   private initializeTeam(teamId: string): void {
     this.resetCommissionsLazyState();
-    this.syncTeamFromCache();
 
     // Join the globally shared cache request if it is still warming.
     this.teamService.ensureTeamsLoaded().subscribe({
@@ -716,7 +696,7 @@ export class TeamDetail implements OnInit {
   }
 
   private syncTeamFromCache(): void {
-    if (!this.teamId) {
+    if (!this.teamId || !this.team || this.team.id !== this.teamId) {
       return;
     }
 
@@ -880,19 +860,23 @@ export class TeamDetail implements OnInit {
   }
 
   loadTeam(teamId: string): void {
+    const generation = ++this.teamAccessGeneration;
     this.isLoading = true;
     this.errorMessage = '';
 
     this.teamService
       .getTeamUsers(teamId)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
+          if (generation !== this.teamAccessGeneration) return;
           this.isLoading = false;
-          this.cdr.detectChanges();
+          this.cdr.markForCheck();
         }),
       )
       .subscribe({
         next: (response) => {
+          if (generation !== this.teamAccessGeneration || this.teamId !== teamId) return;
           this.team = response.team;
           this.originalPositionList = [...response.team.positionList];
 
@@ -909,7 +893,11 @@ export class TeamDetail implements OnInit {
           this.syncTeamFromCache();
         },
 
-        error: () => {
+        error: (error) => {
+          if (generation !== this.teamAccessGeneration) return;
+          this.team = null;
+          this.users = [];
+          if ([403, 404].includes(error?.status)) { void this.router.navigateByUrl('/home/teams'); return; }
           this.errorMessage = 'Não foi possível carregar a equipa.';
         },
       });
