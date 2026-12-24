@@ -40,16 +40,16 @@
     </div>
 
     <div class="summary-grid" *ngIf="!loading.overview || overview || health; else summaryLoading">
-      <article class="summary-card primary-status">
+      <article class="summary-card primary-status" [attr.data-tone]="statusTone(overallStatus)">
         <div class="summary-icon"><span class="material-symbols-rounded">verified_user</span></div>
         <div>
           <span class="summary-label">Estado geral</span>
           <span class="status-badge" [attr.data-tone]="statusTone(overallStatus)">{{
             statusLabel(overallStatus)
           }}</span>
-          <small *ngIf="health?.fullyProtected === false || overview?.fullyProtected === false"
-            >A proteção integral ainda não está confirmada.</small
-          >
+          <small *ngIf="monitoringHealth?.fullyProtected === false || overview?.fullyProtected === false">
+            {{ overallStatus === 'unverified' ? 'Backups reportados; falta validar um restauro.' : 'A proteção integral ainda não está confirmada.' }}
+          </small>
         </div>
       </article>
 
@@ -60,8 +60,8 @@
           <span class="status-badge" [attr.data-tone]="statusTone(r2Status)">{{
             statusLabel(r2Status)
           }}</span>
-          <small *ngIf="health?.r2?.ageHours != null"
-            >Última cópia há {{ health?.r2?.ageHours }} h</small
+          <small *ngIf="monitoringHealth?.r2?.ageHours != null"
+            >Última cópia há {{ formatNumber(monitoringHealth?.r2?.ageHours) }} h</small
           >
         </div>
       </article>
@@ -74,8 +74,9 @@
             statusLabel(atlasStatus)
           }}</span>
           <small *ngIf="atlasStatus === 'pending_upgrade'"
-            >Aguardar configuração da monitorização M10.</small
+            >Aguardar configuração da monitorização.</small
           >
+          <small *ngIf="atlasStatus === 'available' && !atlasLatestSnapshot && atlas">Sem snapshots disponíveis.</small>
         </div>
       </article>
 
@@ -94,8 +95,8 @@
         </div>
         <div>
           <span class="summary-label">Alertas ativos</span>
-          <strong class="summary-value">{{ formatNumber(alertItems.length) }}</strong>
-          <small>{{ alertItems.length ? 'Ver detalhe abaixo' : 'Sem alertas reportados' }}</small>
+          <strong class="summary-value">{{ monitoringHealth ? formatNumber(alertItems.length) : '—' }}</strong>
+          <small>{{ !monitoringHealth ? 'Monitorização indisponível' : alertItems.length ? 'Ver detalhe abaixo' : 'Sem alertas reportados' }}</small>
         </div>
       </article>
     </div>
@@ -128,61 +129,64 @@
       </div>
 
       <ng-container *ngIf="atlas">
-        <div
-          class="pending-state"
-          *ngIf="atlas.configured === false || atlas.status === 'pending_upgrade'"
-        >
+        <div class="pending-state" *ngIf="atlas.configured === false || atlasStatus === 'pending_upgrade' || atlasStatus === 'pending_configuration'">
           <span class="material-symbols-rounded">hourglass_top</span>
           <div>
             <strong>Configuração pendente</strong>
-            <p>
-              {{
-                atlas.note ||
-                  'A monitorização de snapshots MongoDB Atlas ainda não está configurada.'
-              }}
-            </p>
+            <p>A monitorização dos snapshots ainda não está configurada.</p>
           </div>
         </div>
 
-        <div
-          class="metric-list"
-          *ngIf="atlas.configured !== false && atlas.status !== 'pending_upgrade'"
-        >
-          <div class="metric-row">
-            <span>Último snapshot</span
-            ><strong>{{
-              atlasLatestSnapshot
-                ? formatDate(atlasLatestSnapshot.completedAt || atlasLatestSnapshot.createdAt)
-                : '—'
-            }}</strong>
-          </div>
-          <div class="metric-row">
-            <span>Estado do snapshot</span><strong>{{ atlasLatestSnapshot?.status || '—' }}</strong>
-          </div>
-          <div class="metric-row" *ngIf="atlas.lastCheckedAt">
-            <span>Última monitorização</span><strong>{{ formatDate(atlas.lastCheckedAt) }}</strong>
-          </div>
-          <div class="metric-row" *ngIf="atlas.retention != null">
-            <span>Retenção</span><strong>{{ atlas.retention }}</strong>
-          </div>
-          <div class="metric-row" *ngIf="atlas.pitr != null">
-            <span>PITR</span
-            ><strong>{{
-              atlas.pitr === true ? 'Ativo' : atlas.pitr === false ? 'Inativo' : atlas.pitr
-            }}</strong>
-          </div>
+        <div class="section-error compact" *ngIf="atlas.configured !== false && (atlasStatus === 'error' || atlasStatus === 'unavailable')">
+          <span class="material-symbols-rounded">warning</span>
+          <span>{{ atlas.note || 'Não foi possível consultar os snapshots do MongoDB Atlas.' }}</span>
         </div>
 
-        <div class="snapshot-list" *ngIf="atlas.snapshots?.length">
-          <h3>Snapshots recentes</h3>
-          <div class="snapshot-row" *ngFor="let snapshot of atlas.snapshots | slice: 0 : 5">
+        <ng-container *ngIf="atlas.configured !== false && atlasStatus === 'available'">
+          <div class="pending-state" *ngIf="!atlasLatestSnapshot">
+            <span class="material-symbols-rounded">hourglass_top</span>
             <div>
-              <strong>{{ snapshot.snapshotId || snapshot.id || 'Snapshot' }}</strong
-              ><span>{{ formatDate(snapshot.completedAt || snapshot.createdAt) }}</span>
+              <strong>Sem snapshots disponíveis</strong>
+              <p>A monitorização está ativa, mas o Atlas ainda não devolveu snapshots. Atualiza após a próxima execução.</p>
             </div>
-            <span class="mini-status">{{ snapshot.status || '—' }}</span>
           </div>
-        </div>
+
+          <div class="metric-list" *ngIf="atlasLatestSnapshot as snapshot">
+            <div class="metric-row">
+              <span>Último snapshot</span><strong>{{ formatDate(snapshot.completedAt || snapshot.createdAt) }}</strong>
+            </div>
+            <div class="metric-row">
+              <span>Estado do snapshot</span>
+              <span class="status-badge" [attr.data-tone]="statusTone(snapshot.status)">{{ snapshotStatusLabel(snapshot.status) }}</span>
+            </div>
+            <div class="metric-row" *ngIf="snapshot.expiresAt">
+              <span>Disponível até</span><strong>{{ formatDate(snapshot.expiresAt) }}</strong>
+            </div>
+          </div>
+
+          <div class="metric-list" *ngIf="atlas.lastCheckedAt || atlas.retention != null || atlas.pitr != null">
+            <div class="metric-row" *ngIf="atlas.lastCheckedAt">
+              <span>Última monitorização</span><strong>{{ formatDate(atlas.lastCheckedAt) }}</strong>
+            </div>
+            <div class="metric-row" *ngIf="atlas.retention != null">
+              <span>Retenção</span><strong>{{ atlas.retention }}</strong>
+            </div>
+            <div class="metric-row" *ngIf="atlas.pitr != null">
+              <span>PITR</span><strong>{{ atlas.pitr === true ? 'Ativo' : atlas.pitr === false ? 'Inativo' : atlas.pitr }}</strong>
+            </div>
+          </div>
+
+          <div class="snapshot-list" *ngIf="atlas.snapshots?.length">
+            <h3>Snapshots recentes</h3>
+            <div class="snapshot-row" *ngFor="let snapshot of atlas.snapshots | slice: 0 : 5">
+              <div>
+                <strong>{{ formatDate(snapshot.completedAt || snapshot.createdAt) }}</strong>
+                <span *ngIf="snapshot.expiresAt">Expira em {{ formatDate(snapshot.expiresAt) }}</span>
+              </div>
+              <span class="status-badge compact-badge" [attr.data-tone]="statusTone(snapshot.status)">{{ snapshotStatusLabel(snapshot.status) }}</span>
+            </div>
+          </div>
+        </ng-container>
       </ng-container>
     </article>
 
@@ -235,12 +239,12 @@
         <div class="panel-title">
           <span class="panel-icon material-symbols-rounded">hard_drive</span>
           <div>
-            <span class="eyebrow">Recovery bucket</span>
+            <span class="eyebrow">Bucket de backups</span>
             <h2>Armazenamento</h2>
           </div>
         </div>
-        <span class="measurement-chip" *ngIf="storage">{{
-          storage.partial === true || storage.complete === false
+        <span class="measurement-chip" *ngIf="hasStorageData">{{
+          storage?.partial === true || storage?.complete === false
             ? 'Medição parcial'
             : 'Medição disponível'
         }}</span>
@@ -266,16 +270,21 @@
         <div>
           <span>Objetos</span><strong>{{ formatNumber(storage?.totalObjects) }}</strong>
         </div>
-        <div>
+        <div *ngIf="storage?.measuredAt">
           <span>Data da medição</span><strong>{{ formatDate(storage?.measuredAt) }}</strong>
         </div>
+      </div>
+
+      <div class="estimate-note" *ngIf="hasStorageData && (storage?.partial === true || storage?.complete === false)">
+        <span class="material-symbols-rounded">info</span>
+        <p>Valores dos objetos analisados; a medição não abrange necessariamente todo o bucket.</p>
       </div>
 
       <div class="class-breakdown" *ngIf="storage?.classes?.length">
         <div class="class-row" *ngFor="let item of storage?.classes">
           <strong>{{ item.storageClass || 'Classe não identificada' }}</strong>
           <span>{{ formatBytes(item.bytes) }}</span>
-          <small>{{ formatNumber(item.objects) }} objetos</small>
+          <small *ngIf="item.objects != null">{{ formatNumber(item.objects) }} objetos</small>
         </div>
       </div>
     </article>
@@ -291,28 +300,34 @@
         </div>
       </header>
 
-      <div class="cost-value" *ngIf="monthlyCost != null; else noCost">
-        <span>Custo mensal estimado</span>
-        <strong>{{ formatUsd(monthlyCost) }}</strong>
-        <small *ngIf="!isCostComplete"
-          >Medição parcial — o valor não representa uma estimativa completa.</small
-        >
+      <app-loading-skeleton layout="cards" label="A estimar custos de armazenamento..." [rows]="2" *ngIf="loading.cost && !cost" />
+      <div class="section-error compact" *ngIf="errors.cost">
+        <span class="material-symbols-rounded">warning</span><span>{{ errors.cost }}</span>
       </div>
-      <ng-template #noCost
-        ><div class="empty-panel compact-empty">
-          <span class="material-symbols-rounded">price_check</span
-          ><strong>Estimativa indisponível</strong>
-          <p>Não existem dados suficientes para calcular um valor mensal fiável.</p>
-        </div></ng-template
-      >
+
+      <div class="cost-value" *ngIf="monthlyCost != null">
+        <span>Custo mensal bruto estimado</span>
+        <strong>{{ formatUsd(monthlyCost) }}</strong>
+      </div>
+
+      <div class="cost-value partial-cost" *ngIf="lowerBoundCost != null">
+        <span>Limite inferior mensal estimado</span>
+        <strong>{{ formatUsd(lowerBoundCost) }}</strong>
+        <small>Medição parcial ou classe de armazenamento desconhecida. Não representa o custo mensal total.</small>
+      </div>
+
+      <div class="empty-panel compact-empty" *ngIf="!loading.cost && !errors.cost && monthlyCost == null && lowerBoundCost == null">
+        <span class="material-symbols-rounded">price_check</span>
+        <strong>Estimativa indisponível</strong>
+        <p>Não existem dados suficientes para calcular um valor mensal fiável.</p>
+      </div>
 
       <div class="class-breakdown" *ngIf="cost?.classes?.length">
         <div class="class-row" *ngFor="let item of cost?.classes">
           <strong>{{ item.storageClass || 'Classe' }}</strong>
-          <span>{{ formatUsd(item.monthlyUsd) }}</span>
-          <small *ngIf="item.pricePerGbMonth != null"
-            >{{ formatUsd(item.pricePerGbMonth) }} / GB-mês</small
-          >
+          <span *ngIf="item.monthlyUsd != null">{{ formatUsd(item.monthlyUsd) }}</span>
+          <span *ngIf="item.monthlyUsd == null && item.gb != null">{{ formatGb(item.gb) }}</span>
+          <small *ngIf="item.pricePerGbMonth != null">{{ formatUsd(item.pricePerGbMonth) }} / GB-mês</small>
         </div>
       </div>
 
@@ -335,7 +350,7 @@
         <span class="eyebrow">Execuções</span>
         <h2>Histórico de backups</h2>
       </div>
-      <span class="result-count" *ngIf="!loading.history">{{ history.length }} registos</span>
+      <span class="result-count" *ngIf="!loading.history">{{ history.length }} {{ history.length === 1 ? 'registo' : 'registos' }}</span>
     </div>
 
     <app-loading-skeleton layout="table" label="A carregar histórico..." [rows]="5" *ngIf="loading.history && !history.length" />
@@ -352,7 +367,8 @@
         <thead>
           <tr>
             <th>Execução</th>
-            <th>Data</th>
+            <th>Início</th>
+            <th>Conclusão</th>
             <th>Estado</th>
             <th>Analisados</th>
             <th>Copiados</th>
@@ -367,7 +383,8 @@
             <td>
               <strong>{{ run.runId || '—' }}</strong>
             </td>
-            <td>{{ formatDate(run.startedAt || run.createdAt || run.completedAt) }}</td>
+            <td>{{ formatDate(run.startedAt || run.createdAt) }}</td>
+            <td>{{ formatDate(run.completedAt) }}</td>
             <td>
               <span class="status-badge compact-badge" [attr.data-tone]="statusTone(run.status)">{{
                 statusLabel(run.status)
@@ -401,7 +418,7 @@
         <h2>Alertas</h2>
       </div>
     </div>
-    <div class="no-alerts" *ngIf="!loading.overview && !alertItems.length">
+    <div class="no-alerts" *ngIf="!loading.overview && monitoringHealth && !alertItems.length">
       <span class="material-symbols-rounded">check_circle</span>
       <div>
         <strong>Sem alertas reportados</strong>
@@ -501,9 +518,10 @@
           <li *ngFor="let item of run.warnings">{{ describeObject(item) }}</li>
         </ul>
       </div>
-      <div class="detail-subsection danger-section" *ngIf="run.errors?.length">
+      <div class="detail-subsection danger-section" *ngIf="run.error || run.errors?.length">
         <h3>Erros</h3>
         <ul>
+          <li *ngIf="run.error">{{ run.error }}</li>
           <li *ngFor="let item of run.errors">{{ describeObject(item) }}</li>
         </ul>
       </div>

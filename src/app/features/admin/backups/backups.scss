@@ -179,6 +179,21 @@
   &.primary-status {
     border-color: #cdeee6;
     background: #f6fffc;
+
+    &[data-tone='danger'] {
+      border-color: #fecaca;
+      background: #fff7f7;
+    }
+
+    &[data-tone='warning'], &[data-tone='pending'] {
+      border-color: #fed7aa;
+      background: #fffaf4;
+    }
+
+    &[data-tone='neutral'], &[data-tone='info'] {
+      border-color: #dfe7ee;
+      background: #fbfdff;
+    }
   }
 
   > div:last-child {
@@ -193,6 +208,7 @@
     color: #7b8a98;
     font-size: 11px;
     line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -462,9 +478,9 @@
 
 .storage-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   gap: 10px;
-  margin-bottom: 15px;
+  margin-bottom: 12px;
 }
 
 .class-row {
@@ -513,6 +529,13 @@
   }
 }
 
+.cost-value.partial-cost {
+  border-color: #fed7aa;
+  background: #fffaf4;
+
+  strong { color: #9a3412; }
+}
+
 .estimate-note {
   margin-top: 14px;
   padding: 11px 12px;
@@ -538,7 +561,7 @@
 
 .history-table {
   width: 100%;
-  min-width: 1040px;
+  min-width: 1180px;
   border-collapse: separate;
   border-spacing: 0;
 
@@ -871,9 +894,43 @@
     background: rgba(0, 184, 148, 0.09);
   }
 
-  .pending-state {
+  .pending-state,
+  .summary-card.primary-status[data-tone='warning'],
+  .summary-card.primary-status[data-tone='pending'],
+  .cost-value.partial-cost {
     border-color: #6a4a29;
     background: rgba(234, 88, 12, 0.08);
+  }
+
+  .summary-card.primary-status[data-tone='danger'] {
+    border-color: #77383b;
+    background: rgba(185, 28, 28, 0.1);
+  }
+
+  .summary-card.primary-status[data-tone='neutral'],
+  .summary-card.primary-status[data-tone='info'] {
+    border-color: #334155;
+    background: #1b2834;
+  }
+
+  .pending-state strong,
+  .cost-value.partial-cost strong {
+    color: #fbbf80;
+  }
+
+  .pending-state p,
+  .cost-value.partial-cost small {
+    color: #e6ad7c;
+  }
+
+  .class-row span,
+  .empty-panel strong,
+  .snapshot-list h3 {
+    color: #e5edf4;
+  }
+
+  .cost-value:not(.partial-cost) strong {
+    color: #6ee7c7;
   }
 
   .history-table th {

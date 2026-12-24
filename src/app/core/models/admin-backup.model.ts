@@ -1,6 +1,12 @@
 export type BackupProtectionStatus =
   | 'protected'
   | 'attention'
+  | 'degraded'
+  | 'unverified'
+  | 'available'
+  | 'unavailable'
+  | 'overdue'
+  | 'error'
   | 'critical'
   | 'pending_upgrade'
   | 'pending_configuration'
@@ -17,6 +23,7 @@ export interface BackupRunSummary {
   status?: BackupProtectionStatus;
   startedAt?: string | null;
   completedAt?: string | null;
+  finishedAt?: string | null;
   createdAt?: string | null;
   durationMs?: number | null;
   scanned?: number | null;
@@ -31,18 +38,17 @@ export interface BackupOverview {
   status?: BackupProtectionStatus;
   fullyProtected?: boolean;
   latest?: BackupRunSummary | null;
+  health?: BackupHealth | null;
   r2?: {
     status?: BackupProtectionStatus;
     ageHours?: number | null;
+    latest?: BackupRunSummary | null;
   } | null;
   atlas?: {
     status?: BackupProtectionStatus;
     latestSnapshotAt?: string | null;
   } | null;
-  mongoAtlas?: {
-    configured?: boolean;
-    status?: BackupProtectionStatus;
-  } | null;
+  mongoAtlas?: BackupAtlasStatus | null;
 }
 
 export interface BackupHealthAlert {
@@ -58,6 +64,7 @@ export interface BackupHealth {
   r2?: {
     status?: BackupProtectionStatus;
     ageHours?: number | null;
+    latest?: BackupRunSummary | null;
   } | null;
   atlas?: {
     status?: BackupProtectionStatus;
@@ -73,6 +80,7 @@ export interface AtlasSnapshot {
   createdAt?: string | null;
   completedAt?: string | null;
   expiresAt?: string | null;
+  type?: string | null;
 }
 
 export interface BackupAtlasStatus {
@@ -84,6 +92,7 @@ export interface BackupAtlasStatus {
   retention?: string | number | null;
   pitr?: boolean | string | null;
   lastCheckedAt?: string | null;
+  errorCode?: string | null;
 }
 
 export interface BackupStorageBreakdown {
@@ -95,6 +104,11 @@ export interface BackupStorageBreakdown {
 export interface BackupStorage {
   totalBytes?: number | null;
   totalObjects?: number | null;
+  bytes?: number | null;
+  objects?: number | null;
+  standardBytes?: number | null;
+  infrequentAccessBytes?: number | null;
+  unknownClassBytes?: number | null;
   measuredAt?: string | null;
   complete?: boolean | null;
   partial?: boolean | null;
@@ -112,6 +126,19 @@ export interface BackupCostClassEstimate {
 export interface BackupCostEstimate {
   monthlyUsd?: number | null;
   estimatedMonthlyUsd?: number | null;
+  estimatedMonthlyGrossUsd?: number | null;
+  lowerBoundMonthlyGrossUsd?: number | null;
+  storageGb?: number | null;
+  objectCount?: number | null;
+  classBreakdown?: {
+    standardGb?: number | null;
+    infrequentAccessGb?: number | null;
+    unknownGb?: number | null;
+  } | null;
+  rateUsdPerGbMonth?: {
+    standard?: number | null;
+    infrequentAccess?: number | null;
+  } | null;
   complete?: boolean | null;
   partial?: boolean | null;
   measuredAt?: string | null;
@@ -130,6 +157,7 @@ export interface BackupHistoryResponse {
 }
 
 export interface BackupRunDetail extends BackupRunSummary {
+  error?: string | null;
   errors?: Array<string | Record<string, unknown>>;
   warnings?: Array<string | Record<string, unknown>>;
   limits?: Record<string, unknown> | null;

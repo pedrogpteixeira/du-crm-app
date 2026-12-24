@@ -4,6 +4,12 @@ import { Observable, map, shareReplay } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
+  normalizeBackupCost,
+  normalizeBackupHealth,
+  normalizeBackupRun,
+  normalizeBackupStorage,
+} from '../utils/admin-backup';
+import {
   BackupAtlasStatus,
   BackupCostEstimate,
   BackupHealth,
@@ -31,7 +37,14 @@ export class AdminBackupService {
     if (refresh || !this.overviewRequest) {
       this.overviewRequest = this.http
         .get<BackupOverview>(`${this.baseUrl}/overview`)
-        .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+        .pipe(
+          map((overview) => ({
+            ...overview,
+            latest: overview.latest ? normalizeBackupRun(overview.latest) : overview.latest,
+            health: overview.health ? normalizeBackupHealth(overview.health) : overview.health,
+          })),
+          shareReplay({ bufferSize: 1, refCount: false }),
+        );
     }
     return this.overviewRequest;
   }
@@ -40,7 +53,7 @@ export class AdminBackupService {
     if (refresh || !this.healthRequest) {
       this.healthRequest = this.http
         .get<BackupHealth>(`${this.baseUrl}/health`)
-        .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+        .pipe(map(normalizeBackupHealth), shareReplay({ bufferSize: 1, refCount: false }));
     }
     return this.healthRequest;
   }
@@ -58,7 +71,7 @@ export class AdminBackupService {
     if (refresh || !this.storageRequest) {
       this.storageRequest = this.http
         .get<BackupStorage>(`${this.baseUrl}/storage`)
-        .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+        .pipe(map(normalizeBackupStorage), shareReplay({ bufferSize: 1, refCount: false }));
     }
     return this.storageRequest;
   }
@@ -67,21 +80,23 @@ export class AdminBackupService {
     if (refresh || !this.costRequest) {
       this.costRequest = this.http
         .get<BackupCostEstimate>(`${this.baseUrl}/cost-estimate`)
-        .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+        .pipe(map(normalizeBackupCost), shareReplay({ bufferSize: 1, refCount: false }));
     }
     return this.costRequest;
   }
 
-  getHistory(refresh = false, limit = 50): Observable<BackupRunSummary[]> {
+  getHistory(refresh = false): Observable<BackupRunSummary[]> {
     if (refresh || !this.historyRequest) {
-      const params = new HttpParams().set('limit', String(limit));
+      const params = new HttpParams().set('limit', '10');
       this.historyRequest = this.http
         .get<BackupHistoryResponse | BackupRunSummary[]>(`${this.baseUrl}/history`, { params })
         .pipe(
           map((response) =>
-            Array.isArray(response)
+            (Array.isArray(response)
               ? response
-              : (response.runs ?? response.items ?? response.history ?? []),
+              : (response.runs ?? response.items ?? response.history ?? []))
+              .slice(0, 10)
+              .map(normalizeBackupRun),
           ),
           shareReplay({ bufferSize: 1, refCount: false }),
         );
@@ -98,7 +113,7 @@ export class AdminBackupService {
 
     const request = this.http
       .get<BackupRunDetail>(`${this.baseUrl}/${encodeURIComponent(normalizedId)}`)
-      .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+      .pipe(map(normalizeBackupRun), shareReplay({ bufferSize: 1, refCount: false }));
 
     this.detailRequests.set(normalizedId, request);
     return request;

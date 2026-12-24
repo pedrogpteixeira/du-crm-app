@@ -17,10 +17,16 @@ import {
   BackupStorage,
 } from '../../../core/models/admin-backup.model';
 import { AdminBackupService } from '../../../core/services/admin-backup';
-import { ToastService } from '../../../core/services/toast';
+import {
+  backupLowerBoundCost,
+  backupMonthlyCost,
+  backupSnapshotStatusLabel,
+  backupStatusLabel,
+  backupStatusTone,
+  type BackupStatusTone,
+} from '../../../core/utils/admin-backup';
 
-type BackupSection = 'overview' | 'atlas' | 'storage' | 'history';
-type StatusTone = 'success' | 'warning' | 'danger' | 'pending' | 'neutral' | 'info';
+type BackupSection = 'overview' | 'atlas' | 'storage' | 'cost' | 'history';
 
 @Component({
   selector: 'app-backups',
@@ -31,7 +37,6 @@ type StatusTone = 'success' | 'warning' | 'danger' | 'pending' | 'neutral' | 'in
 })
 export class Backups implements OnInit {
   private readonly backupService = inject(AdminBackupService);
-  private readonly toast = inject(ToastService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -51,6 +56,7 @@ export class Backups implements OnInit {
     overview: false,
     atlas: false,
     storage: false,
+    cost: false,
     history: false,
   };
 
@@ -58,6 +64,7 @@ export class Backups implements OnInit {
     overview: '',
     atlas: '',
     storage: '',
+    cost: '',
     history: '',
   };
 
@@ -71,13 +78,17 @@ export class Backups implements OnInit {
     return Object.values(this.loading).some(Boolean);
   }
 
+  get monitoringHealth(): BackupHealth | null {
+    return this.health ?? this.overview?.health ?? null;
+  }
+
   get overallStatus(): BackupProtectionStatus {
-    return this.health?.status ?? this.overview?.status ?? 'unknown';
+    return this.monitoringHealth?.status ?? this.overview?.status ?? 'unknown';
   }
 
   get r2Status(): BackupProtectionStatus {
     return (
-      this.health?.r2?.status ??
+      this.monitoringHealth?.r2?.status ??
       this.overview?.r2?.status ??
       this.overview?.latest?.status ??
       'unknown'
@@ -85,9 +96,10 @@ export class Backups implements OnInit {
   }
 
   get atlasStatus(): BackupProtectionStatus {
+    if (this.errors.atlas) return 'unavailable';
     return (
       this.atlas?.status ??
-      this.health?.atlas?.status ??
+      this.monitoringHealth?.atlas?.status ??
       this.overview?.atlas?.status ??
       this.overview?.mongoAtlas?.status ??
       'unknown'
@@ -95,11 +107,11 @@ export class Backups implements OnInit {
   }
 
   get latestRun(): BackupRunSummary | null {
-    return this.overview?.latest ?? this.history[0] ?? null;
+    return this.overview?.latest ?? this.monitoringHealth?.r2?.latest ?? this.history[0] ?? null;
   }
 
   get alertItems(): Array<BackupHealthAlert | string> {
-    return this.health?.alerts ?? [];
+    return this.monitoringHealth?.alerts ?? [];
   }
 
   get latestR2Date(): string | null {
@@ -121,14 +133,16 @@ export class Backups implements OnInit {
   }
 
   get monthlyCost(): number | null {
-    return this.cost?.monthlyUsd ?? this.cost?.estimatedMonthlyUsd ?? null;
+    return backupMonthlyCost(this.cost);
   }
 
-  get isCostComplete(): boolean {
-    if (!this.cost) return false;
-    if (this.cost.complete === true) return true;
-    return this.cost.partial !== true && this.monthlyCost != null;
+  get lowerBoundCost(): number | null {
+    return backupLowerBoundCost(this.cost);
   }
+
+  readonly statusLabel = backupStatusLabel;
+  readonly statusTone = backupStatusTone;
+  readonly snapshotStatusLabel = backupSnapshotStatusLabel;
 
   refreshAll(refresh = true): void {
     this.loadOverview(refresh);
@@ -141,40 +155,35 @@ export class Backups implements OnInit {
     if (this.loading.overview) return;
     this.loading.overview = true;
     this.errors.overview = '';
+    let pending = 2;
+    const done = () => {
+      if (--pending === 0) this.loading.overview = false;
+      this.cdr.markForCheck();
+    };
 
     this.backupService
       .getOverview(refresh)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(done))
       .subscribe({
         next: (overview) => {
           this.overview = overview;
-          this.cdr.markForCheck();
         },
         error: (error) => {
+          this.overview = null;
           this.errors.overview = this.apiError(error, 'Não foi possível carregar o estado geral.');
-          this.loading.overview = false;
-          this.cdr.detectChanges();
         },
       });
 
     this.backupService
       .getHealth(refresh)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => {
-          this.loading.overview = false;
-          this.cdr.detectChanges();
-        }),
-      )
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(done))
       .subscribe({
         next: (health) => {
           this.health = health;
         },
         error: (error) => {
-          const message = this.apiError(
-            error,
-            'Não foi possível carregar a monitorização de saúde.',
-          );
+          this.health = null;
+          const message = this.apiError(error, 'Não foi possível carregar a monitorização de saúde.');
           this.errors.overview = this.errors.overview || message;
         },
       });
@@ -199,6 +208,7 @@ export class Backups implements OnInit {
           this.atlas = atlas;
         },
         error: (error) => {
+          this.atlas = null;
           this.errors.atlas = this.apiError(
             error,
             'Não foi possível carregar o estado do MongoDB Atlas.',
@@ -208,47 +218,43 @@ export class Backups implements OnInit {
   }
 
   loadStorageAndCost(refresh: boolean): void {
-    if (this.loading.storage) return;
+    if (this.loading.storage || this.loading.cost) return;
     this.loading.storage = true;
+    this.loading.cost = true;
     this.errors.storage = '';
-    let pending = 2;
-    const done = () => {
-      pending -= 1;
-      if (pending === 0) {
-        this.loading.storage = false;
-        this.cdr.detectChanges();
-      }
-    };
+    this.errors.cost = '';
 
     this.backupService
       .getStorage(refresh)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.loading.storage = false;
+          this.cdr.markForCheck();
+        }),
+      )
       .subscribe({
-        next: (storage) => {
-          this.storage = storage;
-          done();
-        },
+        next: (storage) => { this.storage = storage; },
         error: (error) => {
-          this.errors.storage = this.apiError(
-            error,
-            'Não foi possível carregar a medição de armazenamento.',
-          );
-          done();
+          this.storage = null;
+          this.errors.storage = this.apiError(error, 'Não foi possível carregar a medição de armazenamento.');
         },
       });
 
     this.backupService
       .getCostEstimate(refresh)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.loading.cost = false;
+          this.cdr.markForCheck();
+        }),
+      )
       .subscribe({
-        next: (cost) => {
-          this.cost = cost;
-          done();
-        },
+        next: (cost) => { this.cost = cost; },
         error: (error) => {
-          const message = this.apiError(error, 'Não foi possível carregar a estimativa de custos.');
-          this.errors.storage = this.errors.storage || message;
-          done();
+          this.cost = null;
+          this.errors.cost = this.apiError(error, 'Não foi possível carregar a estimativa de custos.');
         },
       });
   }
@@ -340,59 +346,12 @@ export class Backups implements OnInit {
     this.backdropPointerId = null;
   }
 
-  statusLabel(status: BackupProtectionStatus | null | undefined): string {
-    const normalized = String(status ?? 'unknown')
-      .trim()
-      .toLowerCase();
-    const labels: Record<string, string> = {
-      protected: 'Protegido',
-      healthy: 'Protegido',
-      ok: 'Protegido',
-      current: 'Atual',
-      attention: 'Atenção necessária',
-      warning: 'Atenção necessária',
-      critical: 'Falha crítica',
-      failed: 'Falhado',
-      failure: 'Falhado',
-      pending_upgrade: 'Configuração pendente',
-      pending_configuration: 'Configuração pendente',
-      pending: 'Configuração pendente',
-      completed: 'Concluído',
-      complete: 'Concluído',
-      success: 'Concluído',
-      partial: 'Parcial',
-      running: 'Em execução',
-      in_progress: 'Em execução',
-      unknown: 'Desconhecido',
-      not_integrated: 'Configuração pendente',
-    };
-    return labels[normalized] ?? String(status ?? 'Desconhecido');
-  }
-
-  statusTone(status: BackupProtectionStatus | null | undefined): StatusTone {
-    const normalized = String(status ?? '').toLowerCase();
-    if (
-      ['protected', 'healthy', 'ok', 'current', 'completed', 'complete', 'success'].includes(
-        normalized,
-      )
-    )
-      return 'success';
-    if (['attention', 'warning', 'partial'].includes(normalized)) return 'warning';
-    if (['critical', 'failed', 'failure', 'error'].includes(normalized)) return 'danger';
-    if (
-      ['pending_upgrade', 'pending_configuration', 'pending', 'not_integrated'].includes(normalized)
-    )
-      return 'pending';
-    if (['running', 'in_progress'].includes(normalized)) return 'info';
-    return 'neutral';
-  }
-
   alertMessage(alert: BackupHealthAlert | string): string {
     if (typeof alert === 'string') return alert;
     return alert.message?.trim() || alert.code?.trim() || 'Alerta de monitorização sem descrição.';
   }
 
-  alertTone(alert: BackupHealthAlert | string): StatusTone {
+  alertTone(alert: BackupHealthAlert | string): BackupStatusTone {
     if (typeof alert === 'string') return 'warning';
     return this.statusTone(alert.severity ?? 'warning');
   }
@@ -412,18 +371,18 @@ export class Backups implements OnInit {
   }
 
   formatNumber(value: number | null | undefined): string {
-    return value == null ? '—' : new Intl.NumberFormat('pt-PT').format(value);
+    return value == null || !Number.isFinite(value) ? '—' : new Intl.NumberFormat('pt-PT').format(value);
   }
 
   formatBytes(value: number | null | undefined): string {
-    if (value == null || !Number.isFinite(value)) return '—';
+    if (value == null || !Number.isFinite(value) || value < 0) return '—';
     if (value === 0) return '0 B';
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
     const index = Math.min(
-      Math.floor(Math.log(Math.abs(value)) / Math.log(1024)),
+      Math.floor(Math.log(value) / Math.log(1000)),
       units.length - 1,
     );
-    const normalized = value / 1024 ** Math.max(index, 0);
+    const normalized = value / 1000 ** Math.max(index, 0);
     return `${new Intl.NumberFormat('pt-PT', { maximumFractionDigits: index > 1 ? 2 : 1 }).format(normalized)} ${units[Math.max(index, 0)]}`;
   }
 
@@ -437,9 +396,14 @@ export class Backups implements OnInit {
     return `${minutes} min ${remaining}s`;
   }
 
+  formatGb(value: number | null | undefined): string {
+    if (value == null || !Number.isFinite(value) || value < 0) return '—';
+    return `${new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 3 }).format(value)} GB`;
+  }
+
   formatUsd(value: number | null | undefined): string {
     if (value == null || !Number.isFinite(value)) return '—';
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('pt-PT', {
       style: 'currency',
       currency: 'USD',
       minimumFractionDigits: 2,
