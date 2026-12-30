@@ -78,7 +78,16 @@ export class Teams implements OnInit {
 
   isLoading = false;
   isCreatingTeam = false;
-  isSuperAdmin = false;
+  get isSuperAdmin(): boolean {
+    return this.auth.roleIncludes('Super Admin');
+  }
+
+  get directoryDescription(): string {
+    if (this.isSuperAdmin) return 'Gestão das equipas da plataforma.';
+    return this.auth.getCurrentUser()?.role === 'DU - Backoffice'
+      ? 'Consulta de todas as equipas e respetivos membros em modo de leitura.'
+      : 'Consulta das tuas equipas e respetivos membros.';
+  }
 
   errorMessage = '';
   createTeamErrorMessage = '';
@@ -128,14 +137,8 @@ export class Teams implements OnInit {
   }
 
   ngOnInit(): void {
-    this.resolvePermissions();
     this.observeTeamsCache();
     this.loadTeams();
-  }
-
-  private resolvePermissions(): void {
-    this.isSuperAdmin =
-      this.auth.roleIncludes('Super Admin');
   }
 
   loadTeams(forceRefresh = false): void {

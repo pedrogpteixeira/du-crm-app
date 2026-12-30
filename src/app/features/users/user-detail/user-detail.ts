@@ -89,7 +89,7 @@ export class UserDetail implements OnInit {
   isEditingUser = false;
   isChangingStatus = false;
   isLoadingUserPreferences = false;
-  isSuperAdmin = false;
+  get isSuperAdmin(): boolean { return this.auth.isSuperAdmin(); }
 
   errorMessage = '';
   editUserErrorMessage = '';
@@ -107,7 +107,6 @@ export class UserDetail implements OnInit {
   }
 
   ngOnInit(): void {
-    this.isSuperAdmin = this.auth.isSuperAdmin();
     this.observeCachedUser();
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const userId = params.get('id');
