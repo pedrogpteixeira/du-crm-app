@@ -38,7 +38,7 @@
           {{ isSaving ? 'A guardar...' : 'Guardar alterações' }}
         </button>
 
-        <button type="button" class="danger" [disabled]="isDeleting" (click)="deleteArticle()">
+        <button *ngIf="canDeleteKnowledgeBase" type="button" class="danger" [disabled]="isDeleting" (click)="deleteArticle()">
           {{ isDeleting ? 'A eliminar...' : 'Eliminar artigo' }}
         </button>
       </div>
@@ -156,7 +156,7 @@
               </button>
 
               <app-attachment-rename-button kind="knowledge" [entityId]="articleId" [fileName]="attachment.fileName" [originalName]="attachment.originalName" [disabled]="deletingAttachmentFileName === attachment.fileName" (renamed)="attachment.originalName = $event" 
-                  [canPreview]="canPreviewAttachment(attachment)" [canDownload]="true" [canRename]="isEditing && canManageKnowledgeBase" [canRemove]="isEditing && canManageKnowledgeBase"
+                  [canPreview]="canPreviewAttachment(attachment)" [canDownload]="true" [canRename]="isEditing && canDeleteKnowledgeBase" [canRemove]="isEditing && canDeleteKnowledgeBase"
                   (previewRequested)="previewAttachment(attachment)" (downloadRequested)="downloadAttachment(attachment)" (removeRequested)="deleteAttachment(attachment.fileName)" />
             </div>
           </div>

@@ -35,7 +35,7 @@
         + Criar artigo
       </button>
 
-      <button
+      <button *ngIf="canDeleteKnowledgeBase"
         type="button"
         class="danger"
         [disabled]="isDeleting"

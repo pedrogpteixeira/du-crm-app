@@ -44,8 +44,9 @@ export class IndividualCommissionAgreements {
   readonly historyError=signal('');
   readonly historyFor=signal<Row|null>(null);
   readonly history=signal<AgreementVersion[]|null>(null);
+  readonly historyOwn=signal(false);
   readonly historyBusy=signal(false);
-  readonly draftCount=computed(()=>this.rows().filter(row=>this.dirty(row)).length);
+  readonly draftCount=computed(()=>this.rows().reduce((count,row)=>count+Number(this.dirty(row,false))+Number(this.dirty(row,true)),0));
   readonly editableCount=computed(()=>this.rows().filter(m=>this.canEdit(m)).length);
   readonly count=computed(()=>this.rows().filter(m=>this.canEdit(m)&&m.rateBps!==null&&m.referenceRateBps!=null).length);
   readonly visible=computed(()=>{
@@ -104,29 +105,40 @@ export class IndividualCommissionAgreements {
     this.rows.update(rows=>rows.map(m=>m.membershipId===row.membershipId?{...m,referenceDraft}:m));
   }
   canEdit(row:AgreementMember){return row.agreementEditable!==false&&row.userId!==this.auth.getCurrentUser()?.id;}
-  canEditOwn(row:AgreementMember){return row.ownAgreementEditable===true&&row.userId===this.auth.getCurrentUser()?.id;}
+  // The backend grants this flag to the responsible member and Super Admins.
+  canEditOwn(row:AgreementMember){return row.ownAgreementEditable===true;}
+  agreementKinds(row:AgreementMember): ('own'|'partner'|'readonly')[] {
+    const kinds: ('own'|'partner'|'readonly')[]=[];
+    if(this.canEditOwn(row))kinds.push('own');
+    if(this.canEdit(row))kinds.push('partner');
+    return kinds.length?kinds:['readonly'];
+  }
   editOwn(row:Row,ownDraft:string){
     if(!this.canEditOwn(row))return;
     this.rows.update(rows=>rows.map(m=>m.membershipId===row.membershipId?{...m,ownDraft}:m));
   }
-  invalid(row:Row){
-    if(this.canEditOwn(row))return parseRate(row.ownDraft)===undefined;
+  invalid(row:Row,own=this.canEditOwn(row)&&!this.canEdit(row)){
+    if(own)return this.canEditOwn(row)&&parseRate(row.ownDraft)===undefined;
     const partner=parseRate(row.draft),reference=parseRate(row.referenceDraft);
     return this.canEdit(row)&&(partner===undefined||reference===undefined||((partner===null)!==(reference===null)));
   }
-  dirty(row:Row){if(this.canEditOwn(row))return parseRate(row.ownDraft)!==(row.ownReferenceRateBps??null);return this.canEdit(row)&&(parseRate(row.draft)!==row.rateBps||parseRate(row.referenceDraft)!==(row.referenceRateBps??null));}
+  dirty(row:Row,own=this.canEditOwn(row)&&!this.canEdit(row)){if(own)return this.canEditOwn(row)&&parseRate(row.ownDraft)!==(row.ownReferenceRateBps??null);return this.canEdit(row)&&(parseRate(row.draft)!==row.rateBps||parseRate(row.referenceDraft)!==(row.referenceRateBps??null));}
   format(rate:number|null|undefined){return rate==null?'Por definir':valueText(rate)+'%';}
-  save(row:Row){
-    const own=this.canEditOwn(row);
-    if(!this.canEdit(row)&&!own)return;
+  save(row:Row,own=this.canEditOwn(row)&&!this.canEdit(row)){
+    if(own?!this.canEditOwn(row):!this.canEdit(row))return;
     const value=parseRate(row.draft),reference=parseRate(row.referenceDraft),ownReference=parseRate(row.ownDraft);
-    if(this.invalid(row)||!this.dirty(row)||row.conflict||this.saving()||this.loading())return;
+    if(this.invalid(row,own)||!this.dirty(row,own)||row.conflict||this.saving()||this.loading())return;
     if(own ? ownReference===undefined : value===undefined||reference===undefined)return;
-    this.saving.set(row.membershipId);this.closeHistory();
+    this.saving.set(row.membershipId+(own?":own":":partner"));this.closeHistory();
     const request=own?this.api.saveOwn(this.teamId(),this.provider(),row,ownReference!):this.api.save(this.teamId(),this.provider(),row,value!,reference!);
     request.pipe(takeUntilDestroyed(this.destroy),finalize(()=>this.saving.set(null))).subscribe({
       next:version=>{
-        this.rows.update(rows=>rows.map(m=>m.membershipId===row.membershipId?{...m,...version,draft:valueText(version.rateBps),referenceDraft:valueText(version.referenceRateBps),ownDraft:valueText(version.ownReferenceRateBps),conflict:false}:m));
+        this.rows.update(rows=>rows.map(m=>m.membershipId===row.membershipId?{...m,...version,
+          // Both configurations share a revision. Keep any unsaved draft of the other kind.
+          draft:own?m.draft:valueText(version.rateBps),
+          referenceDraft:own?m.referenceDraft:valueText(version.referenceRateBps),
+          ownDraft:own?valueText(version.ownReferenceRateBps):m.ownDraft,
+          conflict:false}:m));
         this.toast.success('Acordo guardado.');
       },
       error:e=>{
@@ -136,10 +148,10 @@ export class IndividualCommissionAgreements {
     });
   }
   closeHistory(){this.historyId++;this.historyFor.set(null);this.history.set(null);this.historyBusy.set(false);this.historyError.set('');}
-  showHistory(row:Row){
+  showHistory(row:Row,own=this.canEditOwn(row)&&!this.canEdit(row)){
     this.closeHistory();
     const id=this.historyId;
-    this.historyFor.set(row);this.historyBusy.set(true);
+    this.historyFor.set(row);this.historyOwn.set(own);this.historyBusy.set(true);
     this.api.history(this.teamId(),this.provider(),row.userId).pipe(takeUntilDestroyed(this.destroy),finalize(()=>{
       if(id===this.historyId)this.historyBusy.set(false);
     })).subscribe({

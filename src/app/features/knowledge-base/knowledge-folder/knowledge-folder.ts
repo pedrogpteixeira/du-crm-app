@@ -67,6 +67,7 @@ export class KnowledgeFolder implements OnInit {
   articleAttachmentUploadFailed = false;
 
   canManageKnowledgeBase = false;
+  canDeleteKnowledgeBase = false;
 
   errorMessage = '';
 
@@ -117,9 +118,8 @@ export class KnowledgeFolder implements OnInit {
 
     const role = currentUser?.role ?? '';
 
-    this.canManageKnowledgeBase = role
-      .toLowerCase()
-      .includes('super admin');
+    this.canDeleteKnowledgeBase = role.toLowerCase().includes('super admin');
+    this.canManageKnowledgeBase = this.canDeleteKnowledgeBase || role === 'DU - Backoffice';
   }
 
   private ensureCanManageKnowledgeBase(): boolean {
@@ -252,7 +252,7 @@ export class KnowledgeFolder implements OnInit {
   }
 
   deleteFolder(): void {
-    if (!this.ensureCanManageKnowledgeBase()) {
+    if (!this.canDeleteKnowledgeBase) {
       return;
     }
 

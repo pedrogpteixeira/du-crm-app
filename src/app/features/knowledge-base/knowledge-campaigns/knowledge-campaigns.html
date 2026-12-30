@@ -157,9 +157,9 @@
             <span>{{ campaign.active ? 'Desativar campanha' : 'Ativar campanha' }}</span>
           </button>
 
-          <div class="actions-menu-separator" aria-hidden="true"></div>
+          <div *ngIf="canDeleteCampaigns" class="actions-menu-separator" aria-hidden="true"></div>
 
-          <button
+          <button *ngIf="canDeleteCampaigns"
             type="button"
             class="danger"
             role="menuitem"

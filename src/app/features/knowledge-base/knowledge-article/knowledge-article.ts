@@ -54,6 +54,7 @@ export class KnowledgeArticle implements OnInit {
   isDraggingFiles = false;
   isUploadingAttachments = false;
   canManageKnowledgeBase = false;
+  canDeleteKnowledgeBase = false;
 
   deletingAttachmentFileName: string | null = null;
 
@@ -89,7 +90,8 @@ export class KnowledgeArticle implements OnInit {
 
     const role = currentUser?.role ?? '';
 
-    this.canManageKnowledgeBase = role.toLowerCase().includes('super admin');
+    this.canDeleteKnowledgeBase = role.toLowerCase().includes('super admin');
+    this.canManageKnowledgeBase = this.canDeleteKnowledgeBase || role === 'DU - Backoffice';
   }
 
   private ensureCanManageKnowledgeBase(): boolean {
@@ -219,7 +221,7 @@ export class KnowledgeArticle implements OnInit {
   }
 
   deleteArticle(): void {
-    if (!this.ensureCanManageKnowledgeBase()) {
+    if (!this.canDeleteKnowledgeBase) {
       return;
     }
 
@@ -257,7 +259,7 @@ export class KnowledgeArticle implements OnInit {
   }
 
   deleteAttachment(fileName: string): void {
-    if (!this.ensureCanManageKnowledgeBase()) {
+    if (!this.canDeleteKnowledgeBase) {
       return;
     }
 

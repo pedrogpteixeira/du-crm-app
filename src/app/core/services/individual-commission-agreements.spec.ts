@@ -25,4 +25,12 @@ describe('Provider-specific individual commission agreements',()=>{
     expect(req.request.body).toEqual({membershipId:'tus_A',revision:2,rateBps:4500,referenceRateBps:4000});
     req.flush({...member,revision:3,rateBps:4500});
   });
+  it('updates another leader own reference using their membership and the selected provider',()=>{
+    const leader={...member,userId:'usr_leader',membershipId:'tus_leader',ownAgreementEditable:true};
+    service.saveOwn('tea_A','audax-b2b',leader,4750).subscribe();
+    const req=http.expectOne(r=>r.method==='PUT'&&r.url.endsWith('/usr_leader/own')&&r.params.get('provider')==='audax-b2b');
+    expect(req.request.body).toEqual({membershipId:'tus_leader',revision:2,ownReferenceRateBps:4750});
+    req.flush({...leader,revision:3,ownReferenceRateBps:4750});
+  });
+
 });

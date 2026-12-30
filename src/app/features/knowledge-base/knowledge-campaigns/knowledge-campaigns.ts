@@ -120,10 +120,8 @@ export class KnowledgeCampaigns implements OnInit {
   deletingCampaignId: string | null = null;
   openActionsCampaignId: string | null = null;
 
-  readonly canManageCampaigns =
-    this.auth.roleIncludes(
-      'Super Admin',
-    );
+  readonly canDeleteCampaigns = this.auth.roleIncludes('Super Admin');
+  readonly canManageCampaigns = this.canDeleteCampaigns || this.auth.getCurrentUser?.()?.role === 'DU - Backoffice';
 
   newCampaign = {
     name: '',
@@ -884,7 +882,7 @@ export class KnowledgeCampaigns implements OnInit {
   deleteCampaign(campaign: Campaign): void {
     this.closeActionsMenu();
 
-    if (!this.canManageCampaigns) {
+    if (!this.canDeleteCampaigns) {
       return;
     }
 
