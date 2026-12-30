@@ -1,0 +1,51 @@
+<section class="payments">
+  <header class="heading">
+    <div><h3>Pagamentos por utilizador</h3><p>Regista apenas pagamentos efetivamente realizados.</p></div>
+    <button class="secondary" type="button" [disabled]="blocked()" (click)="refresh()"><span class="material-symbols-rounded">refresh</span> Atualizar</button>
+  </header>
+  @if(error()){<p role="alert" class="error">{{error()}}</p>}
+  @if(loading()){<app-loading-skeleton layout="table" [rows]="3" [columns]="5" [showHeader]="true"/>}
+  @else if(ledger();as result){
+    <div class="metrics">
+      <div><small>Total do Auto</small><strong>{{money(result.totalCents)}}</strong></div>
+      <div><small>Pago</small><strong class="paid">{{money(result.paidCents)}}</strong></div>
+      <div><small>Por pagar</small><strong>{{money(result.outstandingCents)}}</strong></div>
+    </div>
+    <div class="table-scroll"><table><thead><tr><th>Beneficiário</th><th>Comissão</th><th>Pago</th><th>Por pagar</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
+      @for(row of result.beneficiaries;track row.id){
+        <tr><td><strong>{{row.name}}</strong></td><td>{{money(row.totalCents)}}</td><td class="paid">{{money(row.paidCents)}}</td><td>{{money(row.outstandingCents)}}</td>
+          <td><span class="status" [class.status-paid]="row.status==='paid'" [class.status-pending]="row.status==='pending'">{{status(row)}}</span></td>
+          <td>
+            @if(row.status==='pending'){<button type="button" class="primary" [disabled]="blocked()" (click)="begin(row)">Registar pagamento</button>}
+            @else if(row.payment;as payment){<button type="button" class="secondary" [disabled]="blocked()" (click)="view(payment)">Ver pagamento</button>}
+            @else {<span class="muted">—</span>}
+          </td>
+        </tr>
+      }
+    </tbody></table></div>
+    @if(selected();as row){
+      <form class="subpanel" (ngSubmit)="register()">
+        <header class="heading"><div><h4>Registar pagamento · {{row.name}}</h4><p>Valor integral a liquidar</p></div><strong class="value">{{money(row.outstandingCents)}}</strong></header>
+        <div class="fields">
+          <label>Método de pagamento<select [ngModel]="method()" (ngModelChange)="method.set($event)" name="method" [disabled]="blocked()" required>
+            <option value="">Selecionar método</option>
+            @for(option of methods;track option){<option [value]="option">{{option}}</option>}
+          </select></label>
+          @if(method()==='Outro'){<label>Indica o método<input name="other" [ngModel]="other()" (ngModelChange)="other.set($event)" maxlength="100" [disabled]="blocked()" required/></label>}
+          <label class="file-field">Comprovativos<input type="file" multiple [accept]="accept" [disabled]="blocked()" (change)="setFiles($event)"/><small>Até 3 ficheiros, 10 MB por ficheiro.</small></label>
+        </div>
+        @if(files().length){<ul class="files">@for(file of files();track $index){<li><span class="material-symbols-rounded">attach_file</span>{{file.name}}</li>}</ul>}
+        @if(formError()){<p role="alert" class="error">{{formError()}}</p>}
+        <div class="actions"><button type="button" class="secondary" [disabled]="blocked()" (click)="cancel()">Cancelar</button><button type="submit" class="primary" [disabled]="blocked()||!valid()">{{saving()?'A registar…':'Confirmar pagamento'}}</button></div>
+      </form>
+    }
+    @if(viewed();as payment){
+      <div class="subpanel">
+        <header class="heading"><div><h4>Pagamento · {{payment.beneficiaryName}}</h4><p>{{payment.paidAt | date:'dd/MM/yyyy HH:mm'}} · {{payment.createdByName}}</p></div><button type="button" class="secondary" [disabled]="blocked()" (click)="viewed.set(null)">Fechar</button></header>
+        <div class="detail"><div><small>Montante pago</small><strong class="paid">{{money(payment.amountCents)}}</strong></div><div><small>Método</small><strong>{{payment.paymentMethodOther || payment.paymentMethod}}</strong></div></div>
+        <h4>Comprovativos</h4>
+        <ul class="attachments">@for(file of payment.attachments;track file.id){<li><span class="material-symbols-rounded">description</span><span>{{file.originalName}}</span><button type="button" class="secondary" [disabled]="blocked()" (click)="download(payment,file)" [attr.aria-label]="'Descarregar '+file.originalName"><span class="material-symbols-rounded">download</span>{{downloading()===file.id?'A descarregar…':'Descarregar'}}</button></li>}</ul>
+      </div>
+    }
+  }
+</section>

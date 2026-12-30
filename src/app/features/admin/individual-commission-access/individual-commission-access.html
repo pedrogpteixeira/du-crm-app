@@ -1,0 +1,95 @@
+<section class="access-page">
+  <section class="panel">
+    <header class="section-toolbar">
+      <div>
+        <h2>Conceder acesso</h2>
+        <p>Apenas utilizadores ativos com o cargo mais alto da equipa podem ser autorizados.</p>
+      </div>
+      <button class="secondary view-action" type="button" (click)="refresh()" [disabled]="loading() || saving()">
+        <span class="material-symbols-rounded" aria-hidden="true">refresh</span> Atualizar
+      </button>
+    </header>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    <form class="grant-form control-grid" (ngSubmit)="add()">
+      <label>
+        Equipa
+        <select name="team" [ngModel]="teamId()" (ngModelChange)="selectTeam($event)" [disabled]="loading() || saving() || !!error()" required>
+          <option value="">Selecionar equipa</option>
+          @for (team of candidates(); track team.teamId) {
+            <option [value]="team.teamId">{{ team.teamName }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Administrador
+        <select name="user" [ngModel]="userId()" (ngModelChange)="userId.set($event)" [disabled]="!teamId() || loading() || saving() || !!error()" required>
+          <option value="">Selecionar utilizador</option>
+          @for (user of members(); track user.userId) {
+            <option [value]="user.userId">{{ user.name }} · {{ user.position }}</option>
+          }
+        </select>
+      </label>
+      <button class="primary grant-action" type="submit" [disabled]="!teamId() || !userId() || loading() || saving() || !!error()">
+        <span class="material-symbols-rounded" aria-hidden="true">person_add</span> Conceder acesso
+      </button>
+    </form>
+    @if (!loading() && data() && !candidates().length) {
+      <p class="notice muted">Não existem administradores elegíveis por autorizar.</p>
+    }
+  </section>
+
+  <section class="panel table-panel" [attr.aria-busy]="loading()">
+    <div class="panel-header results-heading">
+      <div>
+        <h2>Acessos concedidos</h2>
+        <p>Os acessos são exclusivos das equipas selecionadas.</p>
+      </div>
+      <div class="table-tools">@if(data()){<span class="summary">{{activeCount()}} autorizados</span>}<label class="search-field">
+        <span class="material-symbols-rounded" aria-hidden="true">search</span>
+        <input type="search" aria-label="Pesquisar utilizador ou equipa" placeholder="Pesquisar utilizador ou equipa" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+      </label></div>
+    </div>
+    @if (loading() && !data()) {
+      <app-loading-skeleton layout="table" [rows]="5" [columns]="5" [showHeader]="true" [minWidth]="780" gridColumns="30fr 26fr 14fr 16fr 14fr" />
+    } @else if (data()) {
+      @if (filteredGrants().length) {
+        <div class="table-scroll">
+          <table class="access-table"><colgroup><col style="width:30%"/><col style="width:26%"/><col style="width:14%"/><col style="width:16%"/><col style="width:14%"/></colgroup>
+            <thead><tr><th>Utilizador</th><th>Equipa</th><th>Estado</th><th>Concedido em</th><th class="actions-cell">Ações</th></tr></thead>
+            <tbody>
+              @for (grant of filteredGrants(); track grant.id) {
+                <tr>
+                  <td><strong>{{ grant.userName }}</strong><small>{{ grant.position ?? 'Sem cargo elegível' }}</small></td>
+                  <td>{{ grant.teamName }}</td>
+                  <td><span class="status status-authorized" [class.ineligible]="grant.status !== 'active'">{{ grant.status === 'active' ? 'Autorizado' : 'Sem acesso efetivo' }}</span></td>
+                  <td>{{ grant.grantedAt | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td class="actions-cell">
+                    @if (confirmRevoke()?.id === grant.id) {
+                      <div class="confirm-row" aria-live="polite">
+                        <span>Revogar acesso?</span>
+                        <div class="confirmation-actions">
+                          <button type="button" class="secondary" (click)="confirmRevoke.set(null)" [disabled]="saving()">Cancelar</button>
+                          <button type="button" class="danger-solid" (click)="revoke()" [disabled]="saving() || loading()">Confirmar</button>
+                        </div>
+                      </div>
+                    } @else {
+                      <button type="button" class="danger" (click)="confirmRevoke.set(grant)" [disabled]="saving() || loading()" [attr.aria-label]="'Revogar acesso de ' + grant.userName + ' à equipa ' + grant.teamName">Revogar</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="empty">
+          <span class="material-symbols-rounded" aria-hidden="true">group_off</span>
+          <strong>{{ grants().length ? 'Nenhum resultado' : 'Nenhum acesso concedido' }}</strong>
+          <p>{{ grants().length ? 'Experimenta outra pesquisa.' : 'Concede acesso a partir do formulário acima.' }}</p>
+        </div>
+      }
+    } @else {
+      <div class="empty"><span class="material-symbols-rounded" aria-hidden="true">error_outline</span><strong>Não foi possível carregar os acessos</strong></div>
+    }
+  </section>
+</section>

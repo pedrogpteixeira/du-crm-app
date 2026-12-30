@@ -121,9 +121,9 @@ interface EditableContractForm {
   moradaInstalacao: string;
   moradaFaturacao: string;
 
-  faturaEletronica: boolean;
+  faturaEletronica: boolean | null;
   emailFaturaEletronica: string;
-  debitoDireto: boolean;
+  debitoDireto: boolean | null;
   iban: string;
 
   fidelizacao: string;
@@ -1058,6 +1058,7 @@ export class EdpPowerGasContractDetail implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
       {
+        requireCommercialChoices: true,
         originalElectronicInvoice: this.originalEditForm,
         validateCpe: this.shouldShowLuzFields(),
         validateCui: this.shouldShowGasFields(),
@@ -1699,9 +1700,9 @@ export class EdpPowerGasContractDetail implements OnInit {
         moradaInstalacao: contract.moradaInstalacao ?? '',
         moradaFaturacao: contract.moradaFaturacao ?? '',
 
-        faturaEletronica: Boolean(contract.faturaEletronica),
+        faturaEletronica: typeof contract.faturaEletronica === 'boolean' ? contract.faturaEletronica : null,
         emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
-        debitoDireto: Boolean(contract.debitoDireto),
+        debitoDireto: typeof contract.debitoDireto === 'boolean' ? contract.debitoDireto : null,
         iban: contract.iban ?? '',
 
         fidelizacao: contract.fidelizacao ?? '',
@@ -1957,8 +1958,8 @@ export class EdpPowerGasContractDetail implements OnInit {
     this.assignChangedValue(
       payload,
       'faturaEletronica',
-      this.editForm.faturaEletronica,
-      this.originalEditForm.faturaEletronica,
+      this.editForm.faturaEletronica ?? undefined,
+      this.originalEditForm.faturaEletronica ?? undefined,
     );
     const invoiceEmail = this.editForm.faturaEletronica
       ? this.editForm.emailFaturaEletronica.trim()
@@ -1969,8 +1970,8 @@ export class EdpPowerGasContractDetail implements OnInit {
     this.assignChangedValue(
       payload,
       'debitoDireto',
-      this.editForm.debitoDireto,
-      this.originalEditForm.debitoDireto,
+      this.editForm.debitoDireto ?? undefined,
+      this.originalEditForm.debitoDireto ?? undefined,
     );
     this.assignChangedValue(payload, 'iban', this.editForm.iban, this.originalEditForm.iban);
     this.assignRawStringChangedValue(
@@ -2143,9 +2144,9 @@ export class EdpPowerGasContractDetail implements OnInit {
       moradaInstalacao: '',
       moradaFaturacao: '',
 
-      faturaEletronica: false,
+      faturaEletronica: null as boolean | null,
       emailFaturaEletronica: '',
-      debitoDireto: false,
+      debitoDireto: null as boolean | null,
       iban: '',
 
       fidelizacao: '',
@@ -2247,8 +2248,8 @@ export class EdpPowerGasContractDetail implements OnInit {
     });
   }
 
-  formatBoolean(value: boolean): string {
-    return value ? 'Sim' : 'Não';
+  formatBoolean(value: boolean | null | undefined): string {
+    return value === true ? 'Sim' : value === false ? 'Não' : '-';
   }
 
   formatDate(date: string): string {

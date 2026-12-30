@@ -14,7 +14,7 @@ import {
   ContractKanbanQuery,
   ContractListItemBase,
   ContractKanbanResponse,
-  buildContractFiltersParams,
+  buildContractKanbanParams,
 } from '../utils/contract-kanban';
 import {
   ContractTableQuery,
@@ -346,7 +346,7 @@ export class IberdrolaContractService {
     userId: string,
     query: ContractKanbanQuery = {},
   ): Observable<ContractKanbanResponse<IberdrolaContractList>> {
-    const params = buildContractFiltersParams(query.filters, query.offset ?? 5, query.estado);
+    const params = buildContractKanbanParams(query);
 
     return this.http.get<ContractKanbanResponse<IberdrolaContractList>>(
       `${this.apiUrl}/api/contracts/iberdrola/followers/${userId}`,

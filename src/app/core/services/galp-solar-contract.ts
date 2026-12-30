@@ -10,7 +10,7 @@ import {
   ContractKanbanQuery,
   ContractListItemBase,
   ContractKanbanResponse,
-  buildContractFiltersParams,
+  buildContractKanbanParams,
 } from '../utils/contract-kanban';
 import {
   ContractTableQuery,
@@ -19,7 +19,7 @@ import {
 } from '../utils/contract-table';
 export type GalpSolarContractStatus =
   | 'Pedido de Proposta'
-  | 'Proposta enviada'
+  | 'Proposta Enviada'
   | 'Envio Quality Check'
   | 'Pendente Docs'
   | 'Documentos Enviados'
@@ -29,7 +29,7 @@ export type GalpSolarContractStatus =
 
 export const GALP_SOLAR_STATUSES: GalpSolarContractStatus[] = [
   'Pedido de Proposta',
-  'Proposta enviada',
+  'Proposta Enviada',
   'Envio Quality Check',
   'Pendente Docs',
   'Documentos Enviados',
@@ -227,7 +227,7 @@ export class GalpSolarContractService {
     userId: string,
     query: ContractKanbanQuery = {},
   ): Observable<ContractKanbanResponse<GalpSolarContractList>> {
-    const params = buildContractFiltersParams(query.filters, query.offset ?? 5, query.estado);
+    const params = buildContractKanbanParams(query);
 
     return this.http.get<ContractKanbanResponse<GalpSolarContractList>>(
       `${this.baseUrl}/followers/${userId}`,

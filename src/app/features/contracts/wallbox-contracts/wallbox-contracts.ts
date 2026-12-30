@@ -43,7 +43,8 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 @Component({
   selector: 'app-wallbox-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
+  imports: [
+    LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,
@@ -122,6 +123,7 @@ export class WallboxContracts extends ContractTableHost<WallboxContractList> imp
       .getWallboxContracts(userId, {
         offset: 5,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -137,6 +139,7 @@ export class WallboxContracts extends ContractTableHost<WallboxContractList> imp
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           this.replaceWithResponse(response);
         },
         error: (error) => {
@@ -144,7 +147,7 @@ export class WallboxContracts extends ContractTableHost<WallboxContractList> imp
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.resetLoadedContracts();
           this.errorMessage =
@@ -173,6 +176,7 @@ export class WallboxContracts extends ContractTableHost<WallboxContractList> imp
         offset: column.nextOffset,
         estado: status,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -196,6 +200,7 @@ export class WallboxContracts extends ContractTableHost<WallboxContractList> imp
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           const state = response.states.find((item) => item.estado === status);
 
           if (!state) {
@@ -229,7 +234,7 @@ export class WallboxContracts extends ContractTableHost<WallboxContractList> imp
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },
@@ -242,7 +247,7 @@ export class WallboxContracts extends ContractTableHost<WallboxContractList> imp
 
       'Registo Plataforma Galp': 'status-signature',
 
-      'Não conformidade': 'status-non-compliance',
+      'Não Conformidade': 'status-non-compliance',
 
       'Pendente Docs': 'status-docs',
 

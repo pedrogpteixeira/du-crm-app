@@ -14,7 +14,7 @@ import {
   ContractKanbanQuery,
   ContractListItemBase,
   ContractKanbanResponse,
-  buildContractFiltersParams,
+  buildContractKanbanParams,
 } from '../utils/contract-kanban';
 import {
   ContractTableQuery,
@@ -22,32 +22,32 @@ import {
   buildContractTableParams,
 } from '../utils/contract-table';
 export type GalpPowerGasContractStatus =
-  | 'Pedido de chamada'
+  | 'Pedido de Chamada'
   | 'Em validação'
-  | 'Pendente de Assinatura Digital'
+  | 'Pendente Assinatura Digital'
   | 'Não Conformidade'
   | 'Não Conformidade Plataforma 3M'
   | 'Pendente Docs'
   | 'Documentos Enviados'
   | 'Sem Registo'
   | 'Registo Plataforma Galp'
-  | 'Em ativação'
+  | 'Em Ativação'
   | 'Ativo'
   | 'Parcialmente Baixa'
   | 'Cancelado'
   | 'Baixa';
 
 export const GALP_POWER_GAS_STATUSES: GalpPowerGasContractStatus[] = [
-  'Pedido de chamada',
+  'Pedido de Chamada',
   'Em validação',
-  'Pendente de Assinatura Digital',
+  'Pendente Assinatura Digital',
   'Não Conformidade',
   'Não Conformidade Plataforma 3M',
   'Pendente Docs',
   'Documentos Enviados',
   'Sem Registo',
   'Registo Plataforma Galp',
-  'Em ativação',
+  'Em Ativação',
   'Ativo',
   'Parcialmente Baixa',
   'Cancelado',
@@ -345,7 +345,7 @@ export class GalpPowerGasContractService {
     userId: string,
     query: ContractKanbanQuery = {},
   ): Observable<ContractKanbanResponse<GalpPowerGasContractList>> {
-    const params = buildContractFiltersParams(query.filters, query.offset ?? 5, query.estado);
+    const params = buildContractKanbanParams(query);
 
     return this.http.get<ContractKanbanResponse<GalpPowerGasContractList>>(
       `${this.apiUrl}/api/contracts/galp-power-gas/followers/${userId}`,

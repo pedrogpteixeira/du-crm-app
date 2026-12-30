@@ -31,7 +31,7 @@
         <div class="selected-grid">
           <article class="field-card" *ngFor="let field of selectedFields; trackBy: trackField" [attr.data-auto-field]="field.autoFilterField">
             <div class="field-heading"><strong>{{ field.fieldLabel }}</strong><button class="icon-action" type="button" [attr.aria-label]="'Remover filtro ' + field.fieldLabel" (click)="remove(field)"><span class="material-symbols-rounded" aria-hidden="true">close</span></button></div>
-            <ng-container *ngTemplateOutlet="field.template"></ng-container>
+            <ng-container *ngTemplateOutlet="field.template; context: { $implicit: applyAutoFiltersButton }"></ng-container>
           </article>
         </div>
         <button type="button" class="add-button" data-add-filter [disabled]="!availableFields.length && !pickerOpen" [attr.aria-expanded]="pickerOpen" (click)="togglePicker()"><span class="material-symbols-rounded" aria-hidden="true">{{ pickerOpen ? 'remove' : 'add' }}</span>{{ pickerOpen ? 'Fechar seleção' : 'Adicionar filtro' }}</button>
@@ -50,7 +50,7 @@
     <footer class="editor-actions">
       <span class="muted" role="status">{{ dirty ? 'Alterações por aplicar' : activeFields.length + (activeFields.length === 1 ? ' filtro aplicado' : ' filtros aplicados') }}</span>
       <button type="button" class="cancel-button" [disabled]="disabled" (click)="cancel()">Cancelar</button>
-      <button type="button" class="apply-button" [disabled]="disabled" (click)="applyRequested.emit()">Aplicar filtros</button>
+      <button type="button" class="apply-button" #applyAutoFiltersButton [disabled]="disabled" (click)="applyRequested.emit()">Aplicar filtros</button>
     </footer>
   </section>
 </div>

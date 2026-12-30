@@ -1,3 +1,4 @@
+import { EnterActionDirective } from '../../directives/enter-action.directive';
 import { Component, EventEmitter, Input, Output, inject, signal, DestroyRef } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,6 +7,7 @@ import { environment } from '../../../../environments/environment';
 @Component({
   selector: 'app-attachment-rename-button',
   standalone: true,
+  imports: [EnterActionDirective],
   template: `
     <button #trigger class="attachment-actions-trigger" type="button" [disabled]="disabled || busy()"
       [attr.aria-label]="'Ações de ' + originalName" title="Ações do ficheiro" [attr.aria-expanded]="menuOpen()"
@@ -36,14 +38,14 @@ import { environment } from '../../../../environments/environment';
       </div>
       <label>Nome do ficheiro
         <span class="name-field">
-          <input #nameInput [value]="base()" (input)="base.set(nameInput.value)" (keydown.enter)="save(dialog, $event)" [disabled]="busy()" maxlength="180" required autofocus aria-label="Novo nome do ficheiro">
+          <input #nameInput [value]="base()" (input)="base.set(nameInput.value)" [appEnterAction]="saveAttachmentButton" enterkeyhint="done" [disabled]="busy()" maxlength="180" required autofocus aria-label="Novo nome do ficheiro">
           @if (extension()) { <span class="extension">{{ extension() }}</span> }
         </span>
       </label>
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <div class="actions">
         <button type="button" [disabled]="busy()" (click)="dialog.close()">Cancelar</button>
-        <button class="primary" type="button" [disabled]="busy() || !base().trim()" (click)="save(dialog, $event)">{{ busy() ? 'A guardar…' : 'Guardar' }}</button>
+        <button class="primary" #saveAttachmentButton type="button" [disabled]="busy() || !base().trim()" (click)="save(dialog, $event)">{{ busy() ? 'A guardar…' : 'Guardar' }}</button>
       </div>
     </dialog>
   `,

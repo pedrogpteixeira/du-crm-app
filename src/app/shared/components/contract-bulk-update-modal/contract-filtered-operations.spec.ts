@@ -1,5 +1,5 @@
-import { Injector } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectorRef, Injector } from '@angular/core';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
 import { ContractBulkUpdateModalComponent } from './contract-bulk-update-modal';
 import { ContractExportModalComponent } from '../contract-export-modal/contract-export-modal';
@@ -17,6 +17,7 @@ function setup() {
   const service = { preview:jasmine.createSpy('preview').and.returnValue(pending), execute:jasmine.createSpy('execute').and.returnValue(of({status:'completed'})) };
   const exporter = { exportContracts:jasmine.createSpy('exportContracts').and.returnValue(throwError(()=>invalid)) };
   const injector = Injector.create({providers:[ContractBulkUpdateModalComponent,ContractExportModalComponent,
+    {provide:ChangeDetectorRef,useValue:{markForCheck:()=>{}}},
     {provide:ContractBulkUpdateService,useValue:service},{provide:ContractExportService,useValue:exporter},
     {provide:TeamService,useValue:{}},{provide:UserService,useValue:{}},{provide:Auth,useValue:{}},
     {provide:ToastService,useValue:{success:()=>{},warning:()=>{},error:()=>{}}}]});
@@ -55,4 +56,23 @@ describe('Filtered operations',()=>{
     s.exporter.exportContracts.and.returnValue(throwError(()=>new HttpErrorResponse({status:400,error:new Blob([JSON.stringify({code:'INVALID_CONTRACT_FILTER'})])})));
     s.exportModal.export();await new Promise(resolve=>setTimeout(resolve,10));expect(listener).toHaveBeenCalledOnceWith({status:400,error:{code:'INVALID_CONTRACT_FILTER'}});
   }finally{s.destroy();}});
+  it('uses the report catalogue locally, preserves column order and does not request contract fields/templates', () => {
+    const s = setup();
+    try {
+      const reportExport = jasmine.createSpy().and.returnValue(of(new HttpResponse({body:new Blob(["xlsx"])})));
+      const save = jasmine.createSpy();
+      spyOn<any>(s.exportModal, 'downloadBlob');
+      s.exportModal.report = {label:'pontos elegíveis', filename:'reentrada.xlsx',
+        fields:[{key:'identifier',label:'CPE / CUI',type:'string'},{key:'nif',label:'NIF',type:'string'}],
+        export:reportExport,getPreference:()=>['nif','invalid','identifier'],setPreference:save};
+      s.exportModal.loadFields();
+      expect(s.exportModal.orderedFields.map(f=>f.key)).toEqual(['nif','identifier']);
+      s.exportModal.moveColumn(1,0);
+      s.exportModal.export();
+      expect(reportExport).toHaveBeenCalledOnceWith(['identifier','nif']);
+      expect(save).toHaveBeenCalledOnceWith(['identifier','nif']);
+      expect(s.exporter.exportContracts).not.toHaveBeenCalled();
+      expect(s.exportModal.isExporting).toBeFalse();
+    } finally { s.destroy(); }
+  });
 });

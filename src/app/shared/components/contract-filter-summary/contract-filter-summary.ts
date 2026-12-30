@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import type { ContractFilterStateService, ContractFilterState } from '../../../core/services/contract-filter-state';
+import type { ContractFilterEditorState, ContractFilterState } from '../../../core/services/contract-filter-state';
 import type { ContractFilterOption } from '../../../core/utils/contract-list-filters';
 import { appliedFilterChips } from '../../../core/utils/contract-filter-presentation';
 
@@ -10,7 +10,7 @@ import { appliedFilterChips } from '../../../core/utils/contract-filter-presenta
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ContractFilterSummaryComponent {
-  @Input({ required: true }) state!: ContractFilterStateService;
+  @Input({ required: true }) state!: ContractFilterEditorState;
   @Input() entityOptions: Readonly<Record<string, readonly ContractFilterOption[]>> = {};
   @Output() readonly editRequested = new EventEmitter<string>();
   readonly visibleLimit = 3;

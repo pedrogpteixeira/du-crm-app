@@ -1909,7 +1909,7 @@ export class WallboxContractDetail implements OnInit {
 
       'Registo Plataforma Galp': 'status-signature',
 
-      'Não conformidade': 'status-non-compliance',
+      'Não Conformidade': 'status-non-compliance',
 
       'Pendente Docs': 'status-docs',
 

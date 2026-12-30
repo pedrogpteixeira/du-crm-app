@@ -1,3 +1,5 @@
+import type { ContractSortPreferences } from '../utils/contract-sort-preferences';
+
 export interface UserTeam {
   id: string;
   name: string;
@@ -11,6 +13,7 @@ export interface UserPreferences {
   contractDetailsCollapsedByDefault?: boolean;
   contractLayout?: 'light' | 'pro';
   theme?: 'light' | 'dark';
+  contractSortPreferences?: ContractSortPreferences;
   // Backward-compatible aliases while older API responses are phased out.
   repsolContractsDefaultView?: 'table' | 'kanban';
   repsolContractDetailsCollapsedByDefault?: boolean;

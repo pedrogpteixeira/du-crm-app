@@ -1,3 +1,4 @@
+import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
@@ -75,6 +76,7 @@ interface SegmentOption {
 }
 
 import { EditableSelectCombobox } from '../../../shared/components/editable-select-combobox/editable-select-combobox';
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { ContractFieldMaskDirective } from '../../../shared/directives/contract-field-mask.directive';
 import { FileDropzone } from '../../../shared/components/file-dropzone/file-dropzone';
 import { canAccessInternalObservations as hasInternalObservationsAccess } from '../../../core/utils/internal-observations-access';
@@ -87,6 +89,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
     CommonModule,
     FormsModule,
     ContractFieldMaskDirective,
+    EnterActionDirective,
     FileDropzone,
   ],
   templateUrl: './wallbox-contract-create.html',
@@ -187,6 +190,33 @@ export class WallboxContractCreate implements OnInit {
   readonly tipoProdutoOptions: WallboxTipoProduto[] = ['Luz', 'Luz + Gás', 'Gás'];
 
   readonly estadoOptions: readonly WallboxContractStatus[] = WALLBOX_CONTRACT_STATUSES;
+
+  readonly creationCancellationReasons = cancellationReasonsFor('wallbox');
+  creationCancellationReason = '';
+  creationCancellationDetail = '';
+
+  get canChooseCreationState(): boolean {
+    return canChooseContractCreationState(this.currentUser);
+  }
+
+  get creationState() {
+    return resolveContractCreationState(this.estadoOptions, this.contractForm.estado, this.currentUser);
+  }
+
+  get hasCustomCreationState(): boolean {
+    return this.creationState !== this.estadoOptions[0];
+  }
+
+  get isCreationCancellation(): boolean {
+    return this.hasCustomCreationState && isContractCancellationState(this.creationState);
+  }
+
+  get creationStateValidationError(): string | null {
+    return this.hasCustomCreationState
+      ? contractCreationStateError('wallbox', this.creationState, this.contractForm, this.creationCancellationReason, this.creationCancellationDetail)
+      : null;
+  }
+
 
   readonly nivelTensaoOptions: WallboxNivelTensao[] = ['Manter', 'Monofásico', 'Trifásico'];
 
@@ -360,6 +390,8 @@ export class WallboxContractCreate implements OnInit {
   }
 
   checkClientByNif(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client) return;
+
     if (!this.nif) {
       this.errorMessage = 'O NIF é obrigatório.';
 
@@ -415,6 +447,8 @@ export class WallboxContractCreate implements OnInit {
   }
 
   createClient(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client || !this.clientNotFound) return;
+
     if (!this.nif || !this.clientName.trim()) {
       this.errorMessage = 'O NIF e o nome do cliente são obrigatórios.';
 
@@ -507,7 +541,7 @@ export class WallboxContractCreate implements OnInit {
   }
 
   createContract(): void {
-    this.contractForm.estado = this.estadoOptions[0];
+    if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
 
     if (this.isCreatingContract) {
       return;
@@ -524,6 +558,13 @@ export class WallboxContractCreate implements OnInit {
 
       return;
     }
+
+    this.contractForm.estado = this.creationState;
+    if (this.creationStateValidationError) {
+      this.errorMessage = this.creationStateValidationError;
+      return;
+    }
+
 
     if (!this.assignedUserId) {
       this.errorMessage = 'É obrigatório selecionar o utilizador atribuído.';
@@ -575,7 +616,7 @@ export class WallboxContractCreate implements OnInit {
     }
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Pedido de Chamada';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
 
     const fieldValidationError = getContractFormValidationError(
@@ -658,7 +699,7 @@ export class WallboxContractCreate implements OnInit {
     this.contractLayout = this.preferencesService.getContractLayout();
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Pedido de Chamada';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
   }
 
@@ -943,7 +984,7 @@ export class WallboxContractCreate implements OnInit {
         ? this.customCampaign.trim()
         : this.contractForm.campanha;
 
-    const estado: WallboxContractStatus = this.estadoOptions[0];
+    const estado: WallboxContractStatus = this.creationState;
 
     const payload: CreateWallboxContractRequest = {
       companyId: WALLBOX_COMPANY_ID,
@@ -1007,6 +1048,12 @@ export class WallboxContractCreate implements OnInit {
 
     if (this.canAccessInternalObservations) {
       this.addIfFilled(payload, 'observacoesInternas', this.buildInitialInternalObservation());
+    }
+
+    payload.estado = this.creationState;
+    if (this.hasCustomCreationState) {
+      Object.assign(payload, contractCreationStateFields('wallbox', this.creationState, this.contractForm,
+        this.creationCancellationReason, this.creationCancellationDetail));
     }
 
     return payload;

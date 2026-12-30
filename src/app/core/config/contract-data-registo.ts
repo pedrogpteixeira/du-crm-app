@@ -1,3 +1,4 @@
+import { canonicalContractState } from './canonical-contract-state';
 import type { GalpPowerGasContractStatus } from '../services/galp-power-gas-contract';
 import type { GalpSolarContractStatus } from '../services/galp-solar-contract';
 import type { EdpPowerGasContractStatus } from '../services/edp-power-gas-contract';
@@ -65,9 +66,9 @@ export const DATA_REGISTO_TRIGGER_STATES: DataRegistoTriggerStateMap = {
   'plenitude-b2b': ['Registo Plataforma Plenitude'],
   'endesa-b2b': ['Registo Plataforma Endesa'],
   'galp-power-gas': ['Registo Plataforma Galp'],
-  'galp-solar': ['Proposta enviada'],
+  'galp-solar': ['Proposta Enviada'],
   'edp': ['Registo Plataforma EDP'],
-  'edp-solar': ['Proposta enviada'],
+  'edp-solar': ['Proposta Enviada'],
   wallbox: ['Registo Plataforma Galp'],
   'yes-energy': ['Pendente (ATR)'],
   iberdrola: ['BackOffice', 'Controle'],
@@ -85,7 +86,7 @@ export function requiresDataRegisto(
     return false;
   }
 
-  return (DATA_REGISTO_TRIGGER_STATES[provider] as readonly string[]).includes(estado);
+  return (DATA_REGISTO_TRIGGER_STATES[provider] as readonly string[]).includes(canonicalContractState(estado));
 }
 
 export function hasDataRegistoValue(value: unknown): boolean {

@@ -7,13 +7,16 @@ import { compileContractFilters, getContractFilterDefinitions, hasContractFilter
 import type { ContractApiFilters } from '../utils/contract-kanban';
 import type { ClientContractProvider } from './client';
 import { ContractTableService, type ContractTableSession } from './contract-table';
+import { loadRecentContractFilterKeys, rememberRecentContractFilterKeys } from '../utils/contract-filter-recent';
 
-type ValidFilters = Extract<ContractFilterCompilation, { valid: true }>;
+export type ValidFilters = Extract<ContractFilterCompilation, { valid: true }>;
 export interface ContractFilterState {
   status: 'idle' | 'loading' | 'ready' | 'error';
   provider?: ClientContractProvider;
   catalogue?: ContractTableCatalogue;
   definitions: readonly ContractFilterDefinition[];
+  /** Local, authorized field shortcuts only (never selected values). */
+  recentFilterKeys: readonly string[];
   draft: readonly ContractFilterSelection[];
   applied: readonly ContractFilterSelection[];
   validation: ContractFilterCompilation;
@@ -23,11 +26,16 @@ export interface ContractFilterState {
   requiresApply: boolean;
 }
 const unavailable = (): ContractFilterCompilation => ({ valid: false, activeCount: 0, issues: [{ key: '', message: 'Catálogo de filtros indisponível.' }] });
-const emptyState = (): ContractFilterState => ({ status: 'idle', definitions: [], draft: [], applied: [], validation: unavailable(), appliedValidation: unavailable(), requiresApply: false });
+const emptyState = (): ContractFilterState => ({ status: 'idle', definitions: [], recentFilterKeys: [], draft: [], applied: [], validation: unavailable(), appliedValidation: unavailable(), requiresApply: false });
 export function isInvalidContractFilter(error: unknown): boolean {
   const response = error as { status?: number; error?: { code?: string; error?: string } } | null;
   return response?.status === 400 && (response.error?.code === 'INVALID_CONTRACT_FILTER' || response.error?.error === 'INVALID_CONTRACT_FILTER');
 }
+
+/** Shared filter editor surface; administrative reports can supply a local catalogue
+ * without masquerading as a contract provider or making catalogue requests. */
+export type ContractFilterEditorState = Pick<ContractFilterStateService,
+  'snapshot' | 'state$' | 'setSelection' | 'remove' | 'clearDraft' | 'restoreAppliedDraft' | 'apply' | 'refresh'>;
 
 /** Page-scoped: both views share the same selection; no global filter or catalogue cache. */
 @Injectable()
@@ -77,7 +85,7 @@ export class ContractFilterStateService {
     this.request = undefined;
     const s = this.snapshot;
     this.subject.next({ ...s, provider, status: failed ? 'error' : 'loading', catalogue: undefined,
-      definitions: [], validation: unavailable(), appliedValidation: unavailable(),
+      definitions: [], recentFilterKeys: [], validation: unavailable(), appliedValidation: unavailable(),
       requiresApply: s.requiresApply || requireApply, notice: notice ?? s.notice });
   }
   setSelection(selection: ContractFilterSelection): void {
@@ -97,7 +105,10 @@ export class ContractFilterStateService {
     if (s.status !== 'ready' || !s.validation.valid) return null;
     const applied = structuredClone(s.draft);
     this.lastAppliedQuery = structuredClone(s.validation.filters);
-    this.subject.next({ ...s, applied, appliedValidation: s.validation, requiresApply: false, notice: undefined });
+    const recentFilterKeys = this.session?.userId && s.provider
+      ? rememberRecentContractFilterKeys(this.session.userId, s.provider, s.definitions, applied, s.recentFilterKeys)
+      : s.recentFilterKeys;
+    this.subject.next({ ...s, applied, recentFilterKeys, appliedValidation: s.validation, requiresApply: false, notice: undefined });
     return structuredClone(s.validation);
   }
   clear(): void {
@@ -114,22 +125,25 @@ export class ContractFilterStateService {
   }
   private begin(provider: ClientContractProvider, catalogue?: ContractTableCatalogue, requireApply = false, notice?: string): void {
     if (!this.session) { this.clear(); return; }
+    const userId = this.session.userId;
     const generation = ++this.generation;
     this.request?.unsubscribe();
     const previous = this.snapshot;
-    const state: ContractFilterState = { ...previous, provider, status: 'loading', catalogue: undefined, definitions: [], validation: unavailable(), appliedValidation: unavailable(), requiresApply: previous.requiresApply || requireApply, notice: notice ?? previous.notice };
+    const state: ContractFilterState = { ...previous, provider, status: 'loading', catalogue: undefined, definitions: [], recentFilterKeys: [], validation: unavailable(), appliedValidation: unavailable(), requiresApply: previous.requiresApply || requireApply, notice: notice ?? previous.notice };
     this.subject.next(state);
     const accept = (result: ContractTableCatalogue) => {
       if (generation !== this.generation) return;
       try {
         if (result.provider !== provider) throw new Error('Catálogo de comercializadora inesperado.');
         const definitions = getContractFilterDefinitions(result);
+        const recentFilterKeys = loadRecentContractFilterKeys(userId, provider, definitions,
+          previous.provider === provider ? previous.recentFilterKeys : []);
         const validation = compileContractFilters(result, state.draft);
         const appliedValidation = compileContractFilters(result, state.applied);
         const changedAppliedQuery = this.lastAppliedQuery !== undefined && appliedValidation.valid &&
           JSON.stringify(this.lastAppliedQuery) !== JSON.stringify(appliedValidation.filters);
         if (appliedValidation.valid && !changedAppliedQuery && !state.requiresApply) this.lastAppliedQuery = structuredClone(appliedValidation.filters);
-        this.subject.next({ ...state, catalogue: result, definitions, status: 'ready', validation, appliedValidation,
+        this.subject.next({ ...state, catalogue: result, definitions, recentFilterKeys, status: 'ready', validation, appliedValidation,
           requiresApply: state.requiresApply || !appliedValidation.valid || changedAppliedQuery,
           notice: changedAppliedQuery ? 'O catálogo alterou os filtros aplicados. Reveja a configuração.' : state.notice });
       } catch (error) { fail(error); }

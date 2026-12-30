@@ -1,5 +1,5 @@
 <section class="contract-detail-page">
-  <app-loading-skeleton layout="detail" label="A carregar contrato..." [rows]="3" *ngIf="isLoading && !contract"/>
+  <app-loading-skeleton layout="detail" variant="contract-detail" label="A carregar contrato..." [rows]="3" *ngIf="isLoading && !contract"/>
   <p class="loading" role="status" *ngIf="isLoading && contract">A atualizar contrato...</p>
   <p class="socket-message" *ngIf="socketMessage">{{ socketMessage }}</p>
 
@@ -203,7 +203,7 @@
 
           <div class="section-content" *ngIf="!collapsedSections.status">
             <div class="status-sale-layout">
-              <div class="status-sale-state">
+              <div class="status-sale-row status-sale-row--two">
                 <label>
                   Estado
 
@@ -218,6 +218,183 @@
                     <span class="status-badge" [ngClass]="getStatusClass(contract.estado)">
                       {{ contract.estado }}
                     </span>
+                  </ng-template>
+                </label>
+                <label>
+                  Agendamento
+
+                  <input
+                    *ngIf="isEditing; else agendamentoView"
+                    type="datetime-local"
+                    [(ngModel)]="editForm.agendamento"
+                  />
+
+                  <ng-template #agendamentoView>
+                    <strong>
+                      {{ contract.agendamento ? formatDate(contract.agendamento) : '-' }}
+                    </strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  Data de assinatura
+
+                  <input *ngIf="isEditing; else dataAssinaturaView" type="date" [(ngModel)]="editForm.dataAssinatura" />
+                  <ng-template #dataAssinaturaView>
+                    <strong>{{ formatDateOnly(contract.dataAssinatura) }}</strong>
+                  </ng-template>
+                </label>
+                <label>
+                  <span class="data-registo-label">
+                    Data de Registo
+                    <span
+                      *ngIf="isDataRegistoRequired"
+                      class="data-registo-required-marker"
+                      aria-hidden="true"
+                    >*</span>
+                  </span>
+
+                  <input
+                    *ngIf="isEditing; else dataRegistoView"
+                    class="data-registo-input"
+                    type="date"
+                    [(ngModel)]="editForm.dataRegisto"
+                    [required]="isDataRegistoRequired"
+                    [attr.aria-invalid]="isDataRegistoMissing ? 'true' : null"
+                    [attr.aria-describedby]="isDataRegistoMissing ? 'data-registo-error' : null"
+                  />
+
+                  <ng-template #dataRegistoView>
+                    <strong [class.data-registo-missing-value]="isDataRegistoMissing">
+                      {{ isDataRegistoMissing ? 'Em falta' : formatDateOnly(contract.dataRegisto) }}
+                    </strong>
+                  </ng-template>
+
+                  <small
+                    *ngIf="isDataRegistoMissing"
+                    id="data-registo-error"
+                    class="data-registo-validation-message"
+                  >
+                    A Data de Registo é obrigatória para este estado.
+                  </small>
+                </label>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  <span class="data-ativacao-label">
+                    Data de Ativação
+                    <span
+                      *ngIf="isDataAtivacaoRequired"
+                      class="data-ativacao-required-marker"
+                      aria-hidden="true"
+                      >*</span
+                    >
+                  </span>
+
+                  <input
+                    *ngIf="isEditing; else ativacaoView"
+                    class="data-ativacao-input"
+                    type="date"
+                    [(ngModel)]="editForm.dataAtivacao"
+                    [required]="isDataAtivacaoRequired"
+                    [attr.aria-invalid]="isDataAtivacaoInvalid ? 'true' : null"
+                  />
+
+                  <ng-template #ativacaoView>
+                    <strong [class.data-ativacao-missing-value]="isDataAtivacaoMissing">
+                      {{ isDataAtivacaoMissing ? 'Em falta' : formatDateOnly(contract.dataAtivacao) }}
+                    </strong>
+                  </ng-template>
+
+                  <small *ngIf="isDataAtivacaoMissing" class="data-ativacao-validation-message">
+                    A Data de Ativação é obrigatória ao alterar o estado para Ativo.
+                  </small>
+                </label>
+                <label>
+                  Data Baixa
+
+                  <input
+                    *ngIf="isEditing; else baixaView"
+                    type="date"
+                    [(ngModel)]="editForm.dataBaixa"
+                  />
+
+                  <ng-template #baixaView>
+                    <strong>
+                      {{ formatDateOnly(contract.dataBaixa) }}
+                    </strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  Data Instalação
+
+                  <input
+                    *ngIf="isEditing; else instalacaoView"
+                    type="date"
+                    [(ngModel)]="editForm.dataInstalacao"
+                  />
+
+                  <ng-template #instalacaoView>
+                    <strong>
+                      {{ formatDateOnly(contract.dataInstalacao) }}
+                    </strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  NRº Lead
+
+                  <input
+                    *ngIf="isEditing; else leadView"
+                    type="text"
+                    [(ngModel)]="editForm.numeroLead"
+                  />
+
+                  <ng-template #leadView>
+                    <strong>
+                      {{ getValue(contract.numeroLead) }}
+                    </strong>
+                  </ng-template>
+                </label>
+                <label>
+                  OFFER
+
+                  <input
+                    *ngIf="isEditing; else offerView"
+                    type="text"
+                    [(ngModel)]="editForm.offer"
+                  />
+
+                  <ng-template #offerView>
+                    <strong>
+                      {{ getValue(contract.offer) }}
+                    </strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  Data Contrato
+
+                  <input
+                    *ngIf="isEditing; else dataContratoView"
+                    type="date"
+                    [(ngModel)]="editForm.dataContrato"
+                  />
+
+                  <ng-template #dataContratoView>
+                    <strong>
+                      {{ formatDateOnly(contract.dataContrato) }}
+                    </strong>
                   </ng-template>
                 </label>
               </div>
@@ -270,175 +447,6 @@
                   <span class="cancellation-field-error" *ngIf="isEditing && isMotivoAnulacaoOutrasInvalid">
                     Descreva o motivo da anulação.
                   </span>
-                </label>
-              </div>
-
-
-              <div class="status-sale-row status-sale-row--three">
-                <label>
-                  Data Contrato
-
-                  <input
-                    *ngIf="isEditing; else dataContratoView"
-                    type="date"
-                    [(ngModel)]="editForm.dataContrato"
-                  />
-
-                  <ng-template #dataContratoView>
-                    <strong>
-                      {{ formatDateOnly(contract.dataContrato) }}
-                    </strong>
-                  </ng-template>
-                </label>
-
-                <label>
-                  Agendamento
-
-                  <input
-                    *ngIf="isEditing; else agendamentoView"
-                    type="datetime-local"
-                    [(ngModel)]="editForm.agendamento"
-                  />
-
-                  <ng-template #agendamentoView>
-                    <strong>
-                      {{ contract.agendamento ? formatDate(contract.agendamento) : '-' }}
-                    </strong>
-                  </ng-template>
-                </label>
-
-                <label>
-                  <span class="data-registo-label">
-                    Data de Registo
-                    <span
-                      *ngIf="isDataRegistoRequired"
-                      class="data-registo-required-marker"
-                      aria-hidden="true"
-                    >*</span>
-                  </span>
-
-                  <input
-                    *ngIf="isEditing; else dataRegistoView"
-                    class="data-registo-input"
-                    type="date"
-                    [(ngModel)]="editForm.dataRegisto"
-                    [required]="isDataRegistoRequired"
-                    [attr.aria-invalid]="isDataRegistoMissing ? 'true' : null"
-                    [attr.aria-describedby]="isDataRegistoMissing ? 'data-registo-error' : null"
-                  />
-
-                  <ng-template #dataRegistoView>
-                    <strong [class.data-registo-missing-value]="isDataRegistoMissing">
-                      {{ isDataRegistoMissing ? 'Em falta' : formatDateOnly(contract.dataRegisto) }}
-                    </strong>
-                  </ng-template>
-
-                  <small
-                    *ngIf="isDataRegistoMissing"
-                    id="data-registo-error"
-                    class="data-registo-validation-message"
-                  >
-                    A Data de Registo é obrigatória para este estado.
-                  </small>
-                </label>
-              </div>
-
-              <div class="status-sale-row status-sale-row--three">
-                <label>
-                  Data Instalação
-
-                  <input
-                    *ngIf="isEditing; else instalacaoView"
-                    type="date"
-                    [(ngModel)]="editForm.dataInstalacao"
-                  />
-
-                  <ng-template #instalacaoView>
-                    <strong>
-                      {{ formatDateOnly(contract.dataInstalacao) }}
-                    </strong>
-                  </ng-template>
-                </label>
-
-                <label>
-                  <span class="data-ativacao-label">
-                    Data de Ativação
-                    <span
-                      *ngIf="isDataAtivacaoRequired"
-                      class="data-ativacao-required-marker"
-                      aria-hidden="true"
-                      >*</span
-                    >
-                  </span>
-
-                  <input
-                    *ngIf="isEditing; else ativacaoView"
-                    class="data-ativacao-input"
-                    type="date"
-                    [(ngModel)]="editForm.dataAtivacao"
-                    [required]="isDataAtivacaoRequired"
-                    [attr.aria-invalid]="isDataAtivacaoInvalid ? 'true' : null"
-                  />
-
-                  <ng-template #ativacaoView>
-                    <strong [class.data-ativacao-missing-value]="isDataAtivacaoMissing">
-                      {{ isDataAtivacaoMissing ? 'Em falta' : formatDateOnly(contract.dataAtivacao) }}
-                    </strong>
-                  </ng-template>
-
-                  <small *ngIf="isDataAtivacaoMissing" class="data-ativacao-validation-message">
-                    A Data de Ativação é obrigatória ao alterar o estado para Ativo.
-                  </small>
-                </label>
-
-                <label>
-                  Data Baixa
-
-                  <input
-                    *ngIf="isEditing; else baixaView"
-                    type="date"
-                    [(ngModel)]="editForm.dataBaixa"
-                  />
-
-                  <ng-template #baixaView>
-                    <strong>
-                      {{ formatDateOnly(contract.dataBaixa) }}
-                    </strong>
-                  </ng-template>
-                </label>
-              </div>
-
-              <div class="status-sale-row status-sale-row--two">
-                <label>
-                  NRº Lead
-
-                  <input
-                    *ngIf="isEditing; else leadView"
-                    type="text"
-                    [(ngModel)]="editForm.numeroLead"
-                  />
-
-                  <ng-template #leadView>
-                    <strong>
-                      {{ getValue(contract.numeroLead) }}
-                    </strong>
-                  </ng-template>
-                </label>
-
-                <label>
-                  OFFER
-
-                  <input
-                    *ngIf="isEditing; else offerView"
-                    type="text"
-                    [(ngModel)]="editForm.offer"
-                  />
-
-                  <ng-template #offerView>
-                    <strong>
-                      {{ getValue(contract.offer) }}
-                    </strong>
-                  </ng-template>
                 </label>
               </div>
             </div>
@@ -606,9 +614,10 @@
               </label>
 
               <label>
-                Fatura Eletrónica
+                Fatura Eletrónica {{ isEditing ? ' *' : '' }}
 
-                <select *ngIf="isEditing; else faturaView" [(ngModel)]="editForm.faturaEletronica">
+                <select *ngIf="isEditing; else faturaView" [(ngModel)]="editForm.faturaEletronica" required>
+                  <option [ngValue]="null" disabled>Selecionar...</option>
                   <option [ngValue]="false">Não</option>
 
                   <option [ngValue]="true">Sim</option>
@@ -628,9 +637,10 @@
               </label>
 
               <label>
-                Débito Direto
+                Débito Direto {{ isEditing ? ' *' : '' }}
 
-                <select *ngIf="isEditing; else debitoView" [(ngModel)]="editForm.debitoDireto">
+                <select *ngIf="isEditing; else debitoView" [(ngModel)]="editForm.debitoDireto" required>
+                  <option [ngValue]="null" disabled>Selecionar...</option>
                   <option [ngValue]="false">Não</option>
 
                   <option [ngValue]="true">Sim</option>

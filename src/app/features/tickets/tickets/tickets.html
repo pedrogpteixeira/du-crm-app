@@ -1,8 +1,12 @@
-<section class="tickets-page" [class.embedded]="embedded">
+<section class="tickets-page" [class.embedded]="embedded" [attr.aria-labelledby]="embedded ? 'my-dashboard-tickets-title' : null" [attr.aria-busy]="isLoading">
   <header class="page-header">
     <div>
-      <span class="breadcrumb">{{ embedded ? 'Tickets associados' : 'Tickets' }}</span>
-      <h1>{{ embedded ? 'Os meus Tickets' : 'Os meus Tickets' }}</h1>
+      @if (embedded) {
+        <h2 id="my-dashboard-tickets-title">Os meus tickets</h2>
+      } @else {
+        <span class="breadcrumb">Tickets</span>
+        <h1>Os meus Tickets</h1>
+      }
     </div>
 
     <div class="header-actions">
@@ -10,8 +14,12 @@
         type="button"
         class="filters-toggle-button"
         [class.is-active]="showFilters || hasActiveFilters()"
+        [attr.aria-expanded]="showFilters && !isLoading && !errorMessage"
         (click)="toggleFilters()"
       >
+        @if (embedded) {
+          <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+        }
         Filtros
 
         <span
@@ -22,8 +30,8 @@
         </span>
       </button>
 
-      <div class="ticket-total" *ngIf="!isLoading && !errorMessage">
-        <span class="ticket-total-icon material-symbols-rounded" aria-hidden="true">
+      <div [class.ticket-total]="!embedded" [class.embedded-total]="embedded" *ngIf="!isLoading && !errorMessage">
+        <span *ngIf="!embedded" class="ticket-total-icon material-symbols-rounded" aria-hidden="true">
           confirmation_number
         </span>
 
@@ -41,6 +49,9 @@
           </div>
         </div>
       </div>
+      @if (embedded && isLoading) {
+        <span class="embedded-bone embedded-total-placeholder" aria-hidden="true"></span>
+      }
     </div>
   </header>
 
@@ -152,7 +163,32 @@
     </button>
   </section>
 
-  <app-loading-skeleton layout="list" label="A carregar tickets..." [rows]="6" *ngIf="isLoading" />
+  @if (isLoading) {
+    @if (embedded) {
+      <div class="company-ticket-section embedded-placeholder" role="status" aria-label="A carregar tickets">
+        <header class="company-header" aria-hidden="true">
+          <span class="embedded-bone group-name-placeholder"></span>
+          <span class="embedded-bone group-count-placeholder"></span>
+        </header>
+        <div class="tickets-table" aria-hidden="true">
+          <div class="tickets-header">
+            @for (column of [0, 1, 2, 3, 4, 5, 6]; track column) {
+              <span class="embedded-bone"></span>
+            }
+          </div>
+          @for (row of [0, 1]; track row) {
+            <div class="ticket-row skeleton-ticket">
+              @for (column of [0, 1, 2, 3, 4, 5, 6]; track column) {
+                <span class="embedded-bone"></span>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    } @else {
+      <app-loading-skeleton layout="table" variant="tickets" [columns]="7" [showHeader]="true" label="A carregar tickets..." [rows]="6" />
+    }
+  }
 
   <div class="error-state" *ngIf="!isLoading && errorMessage">
     <span class="material-symbols-rounded" aria-hidden="true">error</span>
@@ -203,8 +239,12 @@
     >
       <header class="company-header">
         <div>
-          <span class="company-kicker">Comercializadora</span>
-          <h2>{{ group.companyName }}</h2>
+          @if (embedded) {
+            <h3>{{ group.companyName }}</h3>
+          } @else {
+            <span class="company-kicker">Comercializadora</span>
+            <h2>{{ group.companyName }}</h2>
+          }
         </div>
 
         <span class="company-count">

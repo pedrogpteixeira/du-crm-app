@@ -1,30 +1,33 @@
+import { EnterActionDirective } from '../../directives/enter-action.directive';
 import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, AfterViewChecked, QueryList, ViewChildren, ViewChild, Input, Output, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import type { ContractFilterDefinition, ContractFilterOperator, ContractFilterDateRange, ContractFilterValue, ContractFilterScalar } from '../../../core/models/contract-filter.model';
-import type { ContractFilterStateService, ContractFilterState } from '../../../core/services/contract-filter-state';
-import { CONTRACT_FILTER_OPERATOR_LABELS, hasContractFilterValue } from '../../../core/utils/contract-filter-engine';
+import type { ContractFilterDefinition, ContractFilterOperator, ContractFilterDateRange, ContractFilterNumberRange, ContractFilterValue, ContractFilterScalar } from '../../../core/models/contract-filter.model';
+import type { ContractFilterEditorState, ContractFilterState } from '../../../core/services/contract-filter-state';
+import { CONTRACT_FILTER_OPERATOR_LABELS, hasContractFilterValue, isContractFilterNumberRange } from '../../../core/utils/contract-filter-engine';
 import type { ContractApiFilters } from '../../../core/utils/contract-kanban';
-import { quickContractFilters, type FilterEditorFocusRequest } from '../../../core/utils/contract-filter-presentation';
+import { quickContractFilters, recentContractFilters, type FilterEditorFocusRequest } from '../../../core/utils/contract-filter-presentation';
 import type { ContractFilterOption } from '../../../core/utils/contract-list-filters';
 
 @Component({
   selector: 'app-contract-catalogue-filters', standalone: true,
-  imports: [LoadingSkeleton, CommonModule, FormsModule],
+  imports: [EnterActionDirective, LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './contract-catalogue-filters.html',
   styleUrls: ['../contract-list-filters/contract-list-filters.scss', './contract-catalogue-filters.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ContractCatalogueFiltersComponent implements OnChanges, OnDestroy, AfterViewChecked {
-  @Input({ required: true }) state!: ContractFilterStateService;
+  @Input({ required: true }) state!: ContractFilterEditorState;
   /** Existing authorized team/user lookups, keyed by catalogue filterKey, values are IDs. */
   @Input() entityOptions: Readonly<Record<string, readonly ContractFilterOption[]>> = {};
   @Input() loadedCount = 0;
   @Input() hasMore = false;
   @Input() isLoading = false;
   @Input() providerLabel = '';
+  @Input() resultLabel = 'contratos carregados';
+  @Input() quickKeys?: readonly string[];
   @Input() focusRequest?: FilterEditorFocusRequest;
   @ViewChildren('filterCard', { read: ElementRef }) private filterCards?: QueryList<ElementRef<HTMLElement>>;
   @ViewChild('editorRoot') private editorRoot?: ElementRef<HTMLElement>;
@@ -42,7 +45,7 @@ export class ContractCatalogueFiltersComponent implements OnChanges, OnDestroy, 
   search = '';
   menuKey = '';
   entries: Record<string, string> = {};
-  operatorChoices: Record<string, ContractFilterOperator> = {};
+  operatorChoices: Record<string, ContractFilterOperator | 'range'> = {};
   private stateSubscription?: Subscription;
   private contextProvider?: string;
   ngOnChanges(changes: SimpleChanges): void {
@@ -113,7 +116,8 @@ export class ContractCatalogueFiltersComponent implements OnChanges, OnDestroy, 
     const target = origin?.isConnected && !origin.matches(':disabled') ? origin : fallback;
     target?.focus({ preventScroll: true });
   }
-  quickFields(s: ContractFilterState): ContractFilterDefinition[] { return quickContractFilters(s.definitions); }
+  quickFields(s: ContractFilterState): ContractFilterDefinition[] { return this.quickKeys ? this.quickKeys.flatMap(key => s.definitions.filter(f => f.key === key)) : quickContractFilters(s.definitions); }
+  recentFields(s: ContractFilterState): ContractFilterDefinition[] { return this.quickKeys ? s.recentFilterKeys.flatMap(key => s.definitions.filter(f => f.key === key && !this.quickKeys!.includes(key))).slice(0, 6) : recentContractFilters(s.definitions, s.recentFilterKeys); }
   isSelected(key: string): boolean { return this.selectedKeys.includes(key); }
   ngOnDestroy(): void { this.stateSubscription?.unsubscribe(); }
   private clearTransient(): void { this.localFocus = undefined; this.pendingFocus = false; this.selectedKeys = []; this.closePicker(); this.menuKey = ''; this.optionSearch = ''; this.entries = {}; this.operatorChoices = {}; this.dateMode = {}; }
@@ -184,7 +188,7 @@ export class ContractCatalogueFiltersComponent implements OnChanges, OnDestroy, 
   isNif(f: ContractFilterDefinition): boolean { return f.type === 'identifier' && (f.key === 'nif' || f.filterKey === 'nif'); }
   isEntity(f: ContractFilterDefinition): boolean { return f.filterKey === 'teamId' || f.filterKey === 'userId'; }
   options(f: ContractFilterDefinition): readonly ContractFilterOption[] {
-    const lookup = this.isEntity(f) ? this.entityOptions[f.filterKey] ?? [] : [];
+    const lookup = this.entityOptions[f.filterKey] ?? [];
     if (f.options) return f.options.map(value => ({ value, label: lookup.find(o => o.value === value)?.label ?? value }));
     return lookup;
   }
@@ -198,20 +202,48 @@ export class ContractCatalogueFiltersComponent implements OnChanges, OnDestroy, 
     return f.operators.filter(op => !(this.isNif(f) && (op === 'eq' || op === 'contains')) && !(f.type === 'number' && op === 'contains'));
   }
   showOperator(f: ContractFilterDefinition): boolean { return !this.isNif(f) && this.operators(f).length > 1 || this.isNif(f) && this.operators(f).length > 0; }
-  operator(s: ContractFilterState, f: ContractFilterDefinition): ContractFilterOperator | '' {
-    const selected = s.draft.find(x => x.key === f.key)?.operator ?? this.operatorChoices[f.key];
-    if (selected && f.operators.includes(selected)) return selected;
+  supportsNumberRange(f: ContractFilterDefinition): boolean {
+    return f.type === 'number' && !this.optionField(f) && f.operators.includes('gte') && f.operators.includes('lte');
+  }
+  operator(s: ContractFilterState, f: ContractFilterDefinition): ContractFilterOperator | 'range' | '' {
+    const draft = s.draft.find(x => x.key === f.key);
+    if (isContractFilterNumberRange(draft?.value ?? null)) return 'range';
+    const selected = draft?.operator ?? this.operatorChoices[f.key];
+    if (selected === 'range' && this.supportsNumberRange(f)) return selected;
+    if (selected && selected !== 'range' && f.operators.includes(selected)) return selected;
     return this.isNif(f) ? '' : this.isEntity(f) && f.operators.includes('eq') ? 'eq' : f.defaultOperator;
   }
-  setOperator(s: ContractFilterState, f: ContractFilterDefinition, operator: ContractFilterOperator | ''): void {
-    if (operator && !f.operators.includes(operator)) return;
+  setOperator(s: ContractFilterState, f: ContractFilterDefinition, operator: ContractFilterOperator | 'range' | ''): void {
+    if (operator === 'range' ? !this.supportsNumberRange(f) : operator && !f.operators.includes(operator)) return;
     const value = this.value(s, f);
     if (operator !== 'in' && Array.isArray(value) && value.length > 1) return;
+    const previous = this.operator(s, f);
     if (operator) this.operatorChoices[f.key] = operator; else delete this.operatorChoices[f.key];
     this.entries[f.key] = '';
-    // A multiple selection must be reduced explicitly before changing to a scalar operator.
-    const next = operator !== 'in' && Array.isArray(value) ? value[0] ?? null : value;
+    if (operator === 'range') {
+      // Preserve the bound implied by the previous comparison.
+      if (isContractFilterNumberRange(value)) return;
+      const raw = Array.isArray(value) ? String(value[0] ?? '') : this.textValue(s, f);
+      this.state.setSelection({ key: f.key, value: {
+        kind: 'number-range',
+        min: previous === 'lt' || previous === 'lte' ? '' : raw,
+        max: previous === 'gt' || previous === 'gte' ? '' : previous === 'lt' || previous === 'lte' ? raw : ''
+      } });
+      return;
+    }
+    const next = isContractFilterNumberRange(value) ? (operator === 'lt' || operator === 'lte' ? value.max || value.min : value.min || value.max) ?? null
+      : operator !== 'in' && Array.isArray(value) ? value[0] ?? null : value;
     if (hasContractFilterValue(next)) this.state.setSelection({ key: f.key, operator: operator || undefined, value: next });
+  }
+  numberRangeValue(s: ContractFilterState, f: ContractFilterDefinition, bound: 'min' | 'max'): string {
+    const value = this.value(s, f);
+    return isContractFilterNumberRange(value) ? value[bound] ?? '' : '';
+  }
+  onNumberRangeInput(s: ContractFilterState, f: ContractFilterDefinition, bound: 'min' | 'max', event: Event): void {
+    this.operatorChoices[f.key] = 'range';
+    const range: ContractFilterNumberRange = { kind: 'number-range', min: this.numberRangeValue(s, f, 'min'), max: this.numberRangeValue(s, f, 'max') };
+    range[bound] = (event.target as HTMLInputElement).value;
+    this.state.setSelection({ key: f.key, value: range });
   }
   scalarValue(s: ContractFilterState, f: ContractFilterDefinition): string | number | boolean { const v = this.value(s, f); return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : ''; }
   textValue(s: ContractFilterState, f: ContractFilterDefinition): string { return String(this.scalarValue(s, f)); }
@@ -219,7 +251,9 @@ export class ContractCatalogueFiltersComponent implements OnChanges, OnDestroy, 
     let next = value;
     if (typeof next === 'string' && (f.digitsOnly || this.isNif(f))) next = next.replace(/\D/g, '');
     if (typeof next === 'string' && this.isNif(f)) next = next.slice(0, 9);
-    this.state.setSelection({ key: f.key, operator: this.operator(s, f) || undefined, value: next });
+    const operator = this.operator(s, f);
+    if (operator === 'range') return;
+    this.state.setSelection({ key: f.key, operator: operator || undefined, value: next });
   }
   booleanInput(f: ContractFilterDefinition, value: string): void { this.state.setSelection({ key: f.key, operator: f.operators.includes('eq') ? 'eq' : f.defaultOperator, value: value === '' ? null : value === 'true' }); }
   booleanLabel(f: ContractFilterDefinition, yes: boolean): string { return f.filterKey === 'indexed' || f.key === 'indexed' ? (yes ? 'Indexado' : 'Fixo') : yes ? 'Sim' : 'Não'; }
@@ -265,6 +299,7 @@ export class ContractCatalogueFiltersComponent implements OnChanges, OnDestroy, 
     const f = s.definitions.find(d => d.key === key); const v = s.draft.find(x => x.key === key)?.value;
     if (typeof v === 'boolean') return f ? this.booleanLabel(f, v) : String(v);
     if (Array.isArray(v)) return f ? this.choiceSummary(s, f) : v.join(' · ');
+    if (isContractFilterNumberRange(v ?? null)) { const range = v as ContractFilterNumberRange; return `${range.min || '…'} — ${range.max || '…'}`; }
     if (v && typeof v === 'object') { const range = v as ContractFilterDateRange; return `${range.from || '…'} — ${range.to || '…'}`; }
     return f ? this.options(f).find(o => o.value === String(v))?.label ?? String(v ?? '') : String(v ?? '');
   }

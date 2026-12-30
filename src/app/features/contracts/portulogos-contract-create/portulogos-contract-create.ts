@@ -1,3 +1,4 @@
+import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
@@ -80,6 +81,7 @@ interface ProfileUserWithTeamPositions extends ProfileUser {
 }
 
 import { EditableSelectCombobox } from '../../../shared/components/editable-select-combobox/editable-select-combobox';
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { ContractFieldMaskDirective } from '../../../shared/directives/contract-field-mask.directive';
 import { FileDropzone } from '../../../shared/components/file-dropzone/file-dropzone';
 import { ContractPreflightModal } from '../../../shared/components/contract-preflight-modal/contract-preflight-modal';
@@ -93,6 +95,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
     CommonModule,
     FormsModule,
     ContractFieldMaskDirective,
+    EnterActionDirective,
     RouterLink,
     FileDropzone,
     ContractPreflightModal,
@@ -210,6 +213,33 @@ export class PortulogosContractCreate implements OnInit {
 
   estadoOptions: readonly PortulogosContractStatus[] = PORTULOGOS_CONTRACT_STATUSES;
 
+  readonly creationCancellationReasons = cancellationReasonsFor('portulogos');
+  creationCancellationReason = '';
+  creationCancellationDetail = '';
+
+  get canChooseCreationState(): boolean {
+    return canChooseContractCreationState(this.currentUser);
+  }
+
+  get creationState() {
+    return resolveContractCreationState(this.estadoOptions, this.contractForm.estado, this.currentUser);
+  }
+
+  get hasCustomCreationState(): boolean {
+    return this.creationState !== this.estadoOptions[0];
+  }
+
+  get isCreationCancellation(): boolean {
+    return this.hasCustomCreationState && isContractCancellationState(this.creationState);
+  }
+
+  get creationStateValidationError(): string | null {
+    return this.hasCustomCreationState
+      ? contractCreationStateError('portulogos', this.creationState, this.contractForm, this.creationCancellationReason, this.creationCancellationDetail)
+      : null;
+  }
+
+
   cicloHorarioOptions = [
     'Simples',
     'Bi-Horário Diário',
@@ -273,10 +303,10 @@ export class PortulogosContractCreate implements OnInit {
     moradaFaturacaoCodigoPostal: '',
     moradaFaturacaoPais: 'Portugal',
 
-    faturaEletronica: false,
+    faturaEletronica: null as boolean | null,
     emailFaturaEletronica: '',
-    sva: false,
-    debitoDireto: false,
+    sva: null as boolean | null,
+    debitoDireto: null as boolean | null,
     iban: '',
 
     campanha: '',
@@ -390,7 +420,7 @@ export class PortulogosContractCreate implements OnInit {
     this.contractLayout = this.preferencesService.getContractLayout();
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Pedido de Chamada';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
   }
   private loadAssignmentData(): void {
@@ -667,6 +697,8 @@ export class PortulogosContractCreate implements OnInit {
   }
 
   checkClientByNif(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client) return;
+
     if (!this.nif) {
       this.errorMessage = 'O NIF é obrigatório.';
 
@@ -723,6 +755,8 @@ export class PortulogosContractCreate implements OnInit {
   }
 
   createClient(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client || !this.clientNotFound) return;
+
     if (!this.nif || !this.clientName.trim()) {
       this.errorMessage = 'O NIF e o nome do cliente são obrigatórios.';
 
@@ -808,7 +842,7 @@ export class PortulogosContractCreate implements OnInit {
       return;
     }
 
-    this.contractForm.estado = this.estadoOptions[0];
+    if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
 
     if (!this.client) {
       this.errorMessage = 'É necessário identificar ou criar o cliente.';
@@ -821,6 +855,13 @@ export class PortulogosContractCreate implements OnInit {
 
       return;
     }
+
+    this.contractForm.estado = this.creationState;
+    if (this.creationStateValidationError) {
+      this.errorMessage = this.creationStateValidationError;
+      return;
+    }
+
 
     if (!this.assignedUserId) {
       this.errorMessage = 'É obrigatório selecionar o utilizador atribuído.';
@@ -871,12 +912,13 @@ export class PortulogosContractCreate implements OnInit {
     }
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Pedido de Chamada';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
 
     const fieldValidationError = getContractFormValidationError(
       this.contractForm as unknown as Record<string, unknown>,
       {
+        requireCommercialChoices: true,
         validateCpe: this.isProLayout() && this.shouldShowLuzFields(),
         validateCui: this.isProLayout() && this.shouldShowGasFields(),
         ibanMode: 'international',
@@ -1104,7 +1146,7 @@ export class PortulogosContractCreate implements OnInit {
       throw new Error('Cliente não identificado.');
     }
 
-    const estado: PortulogosContractStatus = this.estadoOptions[0];
+    const estado: PortulogosContractStatus = this.creationState;
 
     const payload: CreatePortulogosContractRequest = {
       indexed: this.contractForm.indexed === true,
@@ -1123,11 +1165,18 @@ export class PortulogosContractCreate implements OnInit {
     };
 
     this.addSharedFields(payload);
+    this.addIfFilled(payload, 'antigaComercializadora', this.contractForm.antigaComercializadora.trim());
 
     if (this.isLightLayout()) {
       this.addLightRegistrationFields(payload);
     } else {
       this.addProFields(payload);
+    }
+
+    payload.estado = this.creationState;
+    if (this.hasCustomCreationState) {
+      Object.assign(payload, contractCreationStateFields('portulogos', this.creationState, this.contractForm,
+        this.creationCancellationReason, this.creationCancellationDetail));
     }
 
     return payload;
@@ -1258,7 +1307,6 @@ export class PortulogosContractCreate implements OnInit {
 
     this.addIfFilled(payload, 'moradaFaturacao', this.getMoradaFaturacao());
 
-    this.addIfFilled(payload, 'antigaComercializadora', this.contractForm.antigaComercializadora);
 
     this.addIfFilled(payload, 'cpe', this.contractForm.cpe);
 
@@ -1332,7 +1380,8 @@ export class PortulogosContractCreate implements OnInit {
     (payload as Record<string, unknown>)[key as string] = value;
   }
 
-  private addBoolean<T extends object>(payload: T, key: keyof T, value: boolean): void {
+  private addBoolean<T extends object>(payload: T, key: keyof T, value: boolean | null): void {
+    if (typeof value !== 'boolean') return;
     (payload as Record<string, unknown>)[key as string] = value;
   }
 

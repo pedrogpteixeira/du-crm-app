@@ -81,6 +81,8 @@
             *ngIf="field.type !== 'select' && field.type !== 'boolean'"
             [id]="'contract-filter-' + field.key"
             [type]="field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'search'"
+            [appEnterAction]="applyLegacyFiltersButton"
+            [attr.enterkeyhint]="field.type === 'date' ? null : 'search'"
             [attr.inputmode]="field.inputMode ?? null"
             [attr.step]="field.type === 'number' ? 'any' : null"
             [placeholder]="field.placeholder ?? ''"
@@ -225,7 +227,7 @@
         Limpar
       </button>
 
-      <button type="button" class="apply-filters-button" [disabled]="isLoading" (click)="apply()">
+      <button type="button" class="apply-filters-button" #applyLegacyFiltersButton [disabled]="isLoading" (click)="apply()">
         <span class="material-symbols-rounded">filter_alt</span>
         {{ isLoading ? 'A aplicar...' : 'Aplicar filtros' }}
         <span class="apply-count" *ngIf="draftFilterCount && !isLoading">{{ draftFilterCount }}</span>

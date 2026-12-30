@@ -21,29 +21,20 @@
         </button>
       </div>
 
-      @if (viewMode === 'table') {
-        <app-contract-table-settings
-          [filtersOpen]="showFilters"
-          [activeFilterCount]="activeFilterCount"
-          [canCustomize]="canCustomizeTable"
-          (filtersRequested)="toggleFilters()"
-          (columnsRequested)="customizationOpen = true"
-        ></app-contract-table-settings>
-      } @else {
-        <button
-          type="button"
-          class="filters-toggle-button"
-          [class.is-active]="showFilters || hasActiveFilters()"
-          (click)="toggleFilters()"
-        >
-          <span class="material-symbols-rounded">filter_alt</span>
-          Filtros
-
-          <span class="filter-count" *ngIf="hasActiveFilters()">
-            {{ activeFilterCount }}
-          </span>
-        </button>
-      }
+      <app-contract-table-settings
+        [filtersOpen]="showFilters"
+        [activeFilterCount]="activeFilterCount"
+        [showColumns]="viewMode === 'table'"
+        [canCustomize]="canCustomizeTable"
+        [sortFields]="sortOptions"
+        [sortValue]="currentContractSort"
+        [savedSort]="persistedContractSort"
+        [sortSaving]="sortSaving"
+        [sortError]="sortPreferenceError"
+        (filtersRequested)="toggleFilters()"
+        (columnsRequested)="customizationOpen = true"
+        (sortRequested)="saveContractSort($event)"
+      />
       <button type="button" class="create-btn" routerLink="/home/contracts/plenitude-b2b/create">
         + Novo contrato
       </button>
@@ -63,7 +54,7 @@
     ></app-contract-list-filters>
   </section>
 
-  <app-loading-skeleton layout="kanban" label="A carregar contratos..." [rows]="3" [columns]="4" *ngIf="viewMode === 'kanban' && !contractFiltersUsable && isLoadingKanban"/>
+  <app-loading-skeleton layout="kanban" [metadataRows]="5" label="A carregar contratos..." [rows]="3" [columns]="visibleStatuses.length || 4" *ngIf="viewMode === 'kanban' && !contractFiltersUsable && isLoadingKanban"/>
   <p class="error-message" role="alert" *ngIf="viewMode === 'kanban' && errorMessage">{{ errorMessage }}</p>
 
   <div class="contracts-total-summary" [class.has-filter-summary]="hasActiveFilters()" *ngIf="!isLoading && !errorMessage">
@@ -336,7 +327,7 @@
             {{ hasActiveFilters() ? 'Sem contratos com os filtros atuais.' : 'Sem contratos.' }}
           </p>
 
-          <app-loading-skeleton layout="kanban-cards" label="A carregar contratos..." [rows]="3" *ngIf="(isLoadingKanban || isLoadingStatus(status)) && !getContractsByStatus(status).length"/>
+          <app-loading-skeleton layout="kanban-cards" [metadataRows]="5" label="A carregar contratos..." [rows]="3" *ngIf="(isLoadingKanban || isLoadingStatus(status)) && !getContractsByStatus(status).length"/>
           <p class="column-loading" *ngIf="isLoadingStatus(status) && getContractsByStatus(status).length">A carregar mais contratos...</p>
 
           <button

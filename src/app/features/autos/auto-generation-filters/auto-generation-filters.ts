@@ -1,3 +1,4 @@
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { AutoFilterEditor, AutoFilterField, resetAutoFilterFields, normalizeFilterSearch } from '../auto-filter-editor/auto-filter-editor';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
@@ -146,7 +147,7 @@ const KNOWN_CALCULATION_STATUSES = [
 
 @Component({
   selector: 'app-auto-generation-filters',
-  imports: [AutoFilterEditor, AutoFilterField, LoadingSkeleton, CommonModule, FormsModule],
+  imports: [EnterActionDirective, AutoFilterEditor, AutoFilterField, LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './auto-generation-filters.html',
   styleUrl: './auto-generation-filters.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

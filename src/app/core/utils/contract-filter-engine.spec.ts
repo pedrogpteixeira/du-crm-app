@@ -170,3 +170,30 @@ describe('Filter audit: unambiguous transport and catalogue constraints', () => 
     }
   });
 });
+
+describe('Numeric quantity filters', () => {
+  const cat = {...catalogue, filters:[def('consumo','number',['eq','ne','in','gt','gte','lt','lte']),def('go','number',['eq','gt','gte','lte','lt'])]};
+  it('compares quantities numerically, accepting local decimals and grouped digits',()=>{
+    const filters = compile([{key:'consumo',operator:'gt',value:'18 754'},{key:'go',operator:'lte',value:'1,10'}],cat);
+    expect(filters).toEqual({consumo__gt:18754,go__lte:1.1});
+    expect(buildContractExportFilters(filters,[])).toEqual(filters);
+    for (const transport of [buildContractFiltersParams(filters),buildContractTableParams({offset:0,filters})]) {
+      expect(transport.get('consumo__gt')).toBe('18754');
+      expect(transport.get('go__lte')).toBe('1.1');
+    }
+    expect(compile([{key:'consumo',operator:'eq',value:'18 754'}],cat)).toEqual({consumo__eq:18754});
+    expect(compile([{key:'consumo',operator:'eq',value:'18 754'}],cat)).toEqual({consumo__eq:18754});
+  });
+  it('uses inclusive, optional numeric bounds and retains zero',()=>{
+    expect(compile([{key:'consumo',value:{kind:'number-range',min:'0',max:'20 000'}}],cat)).toEqual({consumo__gte:0,consumo__lte:20000});
+    expect(compile([{key:'go',value:{kind:'number-range',max:'1,1'}}],cat)).toEqual({go__lte:1.1});
+    expect(compile([{key:'go',value:{kind:'number-range',min:'0'}}],cat)).toEqual({go__gte:0});
+    expect(compile([{key:'go',value:{kind:'number-range',min:'0,0000001'}}],cat)).toEqual({go__gte:'0.0000001'});
+  });
+  it('rejects invalid numbers and reversed ranges without broadening the query',()=>{
+    for(const value of ['1 2','10 kWh','1,2,3','NaN','0x10','1e3']) invalid([{key:'consumo',operator:'gt',value}],cat);
+    invalid([{key:'consumo',value:{kind:'number-range',min:'20',max:'10'}}],cat);
+    invalid([{key:'consumo',value:{kind:'number-range',min:'100',max:'abc'}}],cat);
+    invalid([{key:'dataContrato',value:{kind:'number-range',min:'100'}}]);
+  });
+});

@@ -123,7 +123,7 @@
         }}</span>
       </header>
 
-      <app-loading-skeleton layout="cards" label="A carregar monitorização Atlas..." [rows]="3" *ngIf="loading.atlas && !atlas" />
+      <app-loading-skeleton layout="table" [columns]="2" label="A carregar monitorização Atlas..." [rows]="3" *ngIf="loading.atlas && !atlas" />
       <div class="section-error compact" *ngIf="errors.atlas">
         <span class="material-symbols-rounded">warning</span><span>{{ errors.atlas }}</span>
       </div>
@@ -250,7 +250,7 @@
         }}</span>
       </header>
 
-      <app-loading-skeleton layout="cards" label="A medir armazenamento..." [rows]="3" *ngIf="loading.storage && !storage"/>
+      <app-loading-skeleton layout="cards" variant="metrics" label="A medir armazenamento..." [rows]="3" *ngIf="loading.storage && !storage"/>
       <div class="section-error compact" *ngIf="errors.storage">
         <span class="material-symbols-rounded">warning</span><span>{{ errors.storage }}</span>
       </div>
@@ -300,7 +300,7 @@
         </div>
       </header>
 
-      <app-loading-skeleton layout="cards" label="A estimar custos de armazenamento..." [rows]="2" *ngIf="loading.cost && !cost" />
+      <app-loading-skeleton layout="cards" variant="metrics" label="A estimar custos de armazenamento..." [rows]="2" *ngIf="loading.cost && !cost" />
       <div class="section-error compact" *ngIf="errors.cost">
         <span class="material-symbols-rounded">warning</span><span>{{ errors.cost }}</span>
       </div>
@@ -353,7 +353,7 @@
       <span class="result-count" *ngIf="!loading.history">{{ history.length }} {{ history.length === 1 ? 'registo' : 'registos' }}</span>
     </div>
 
-    <app-loading-skeleton layout="table" label="A carregar histórico..." [rows]="5" *ngIf="loading.history && !history.length" />
+    <app-loading-skeleton layout="table" [columns]="8" label="A carregar histórico..." [rows]="5" *ngIf="loading.history && !history.length" />
     <div class="section-error" *ngIf="errors.history">
       <span class="material-symbols-rounded">warning</span><span>{{ errors.history }}</span>
     </div>

@@ -320,7 +320,10 @@ select:disabled {
 }
 
 .contracts-page .status-non-compliance,
-.contract-detail-page .status-non-compliance,
+.contract-detail-page .status-non-compliance {
+  background: #c52222 !important;
+}
+
 .contracts-page .status-docs,
 .contract-detail-page .status-docs,
 .contracts-page .status-docs-pending,
@@ -1468,3 +1471,6 @@ html body .contract-detail-page > .page-header .header-actions > button:is(
 .attachment-item:has(> app-attachment-rename-button) { align-items:center; gap:4px; }
 .attachment-item:has(> app-attachment-rename-button):hover { transform:none; }
 .attachment-item:has(> app-attachment-rename-button) .attachment-transfer-select { align-self:stretch; }
+
+/* Keep the horizontal layout stable between short and long commission views. */
+html:has(app-individual-commission-shell) { scrollbar-gutter: stable; }

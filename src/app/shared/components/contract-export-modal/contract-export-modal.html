@@ -8,7 +8,7 @@
     <header class="contract-export-header">
       <div>
         <span class="contract-export-eyebrow">{{ supplierLabel }}</span>
-        <h2 id="contract-export-title">Exportar contratos</h2>
+        <h2 id="contract-export-title">{{ report ? 'Exportar ' + report.label : 'Exportar contratos' }}</h2>
         <p>Personalize os campos que pretende incluir no ficheiro Excel.</p>
       </div>
 
@@ -30,13 +30,14 @@
             <span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>
             <div>
               <strong>Âmbito da exportação</strong>
-              <small>{{ selectedContractCount }} {{ selectedContractCount === 1 ? 'contrato abrangido' : 'contratos abrangidos' }}</small>
+              <small>{{ selectedContractCount }} {{ report ? (selectedContractCount === 1 ? 'ponto abrangido' : 'pontos abrangidos') : (selectedContractCount === 1 ? 'contrato abrangido' : 'contratos abrangidos') }}</small>
             </div>
           </div>
         </div>
 
-        <div class="scope-options">
+        <div class="scope-options" [class.report-scope]="!!report">
           <label
+            *ngIf="!report"
             class="scope-option"
             [class.is-active]="exportMode === 'selected'"
             [class.is-disabled]="!manualSelectedIds.length"
@@ -76,9 +77,9 @@
             />
             <span class="scope-option-icon material-symbols-rounded" aria-hidden="true">select_all</span>
             <span>
-              <strong>Todos os contratos filtrados</strong>
+              <strong>{{ report ? 'Todos os pontos filtrados' : 'Todos os contratos filtrados' }}</strong>
               <small>
-                {{ filteredTotal }} {{ filteredTotal === 1 ? 'contrato corresponde' : 'contratos correspondem' }} aos filtros atuais
+                {{ filteredTotal }} {{ report ? (filteredTotal === 1 ? 'ponto corresponde' : 'pontos correspondem') : (filteredTotal === 1 ? 'contrato corresponde' : 'contratos correspondem') }} aos filtros atuais
               </small>
             </span>
           </label>
@@ -86,7 +87,8 @@
       </section>
 
       <section class="contract-export-fields">
-        <div class="export-presets" *ngIf="fields.length">
+        @if (report) { <p class="report-note">As colunas selecionadas aplicam-se à folha Resultados. O Resumo e a repartição por comercializadora são sempre incluídos.</p> }
+        <div class="export-presets" *ngIf="fields.length && !report">
           <div class="preset-line">
             <label for="export-preset">Os meus modelos</label>
             <select id="export-preset" [ngModel]="activeTemplate?.id ?? ''"
@@ -112,8 +114,8 @@
             <ng-container *ngIf="templateAction !== 'delete'; else confirmDelete">
               <label for="export-preset-name">Nome do modelo</label>
               <input id="export-preset-name" type="text" [(ngModel)]="templateName" maxlength="70"
-                placeholder="Ex. Controlo mensal" [disabled]="savingTemplate" (keydown.enter)="confirmTemplate()" />
-              <button type="button" class="accent" [disabled]="savingTemplate || !templateName.trim() || !selectedFieldCount"
+                placeholder="Ex. Controlo mensal" [disabled]="savingTemplate" [appEnterAction]="saveTemplateButton" enterkeyhint="done" />
+              <button type="button" class="accent" #saveTemplateButton [disabled]="savingTemplate || !templateName.trim() || !selectedFieldCount"
                 (click)="confirmTemplate()">{{ templateAction === 'create' ? 'Guardar' : 'Guardar alterações' }} ({{ selectedFieldCount }})</button>
             </ng-container>
             <ng-template #confirmDelete>

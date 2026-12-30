@@ -1,0 +1,28 @@
+<dialog #dialog class="sort-dialog" [attr.aria-label]="title">
+  <form (ngSubmit)="save()">
+    <header>
+      <h3>{{ title }}</h3>
+      <button type="button" class="close" aria-label="Fechar" (click)="close()"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
+    </header>
+    <div class="sort-fields">
+      <label>Ordenar por
+        <select name="field" [(ngModel)]="draft.orderBy" autofocus>
+          @for (field of fields; track field.key) {
+            <option [value]="field.key">{{ field.label }}</option>
+          }
+        </select>
+      </label>
+      <label>Ordem
+        <select name="direction" [(ngModel)]="draft.order">
+          <option value="desc">Mais recentes primeiro</option>
+          <option value="asc">Mais antigos primeiro</option>
+        </select>
+      </label>
+    </div>
+    @if (error) { <p class="sort-error" role="alert">{{ error }}</p> }
+    <footer>
+      <button type="button" class="reset" (click)="reset()">Repor</button>
+      <button type="submit" class="primary" [disabled]="!canSave">Guardar</button>
+    </footer>
+  </form>
+</dialog>

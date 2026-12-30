@@ -129,6 +129,7 @@ export class RepsolContracts extends ContractTableHost<RepsolContractList> imple
       .getRepsolContracts(userId, {
         offset: 5,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -144,6 +145,7 @@ export class RepsolContracts extends ContractTableHost<RepsolContractList> imple
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           this.replaceWithResponse(response);
         },
         error: (error) => {
@@ -151,7 +153,7 @@ export class RepsolContracts extends ContractTableHost<RepsolContractList> imple
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
           this.resetLoadedContracts();
           this.errorMessage =
             error?.error?.message || 'Não foi possível carregar os contratos Repsol.';
@@ -179,6 +181,7 @@ export class RepsolContracts extends ContractTableHost<RepsolContractList> imple
         offset: column.nextOffset,
         estado: status,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -202,6 +205,7 @@ export class RepsolContracts extends ContractTableHost<RepsolContractList> imple
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           const state = response.states.find((item) => item.estado === status);
 
           if (!state) {
@@ -235,7 +239,7 @@ export class RepsolContracts extends ContractTableHost<RepsolContractList> imple
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },
       });

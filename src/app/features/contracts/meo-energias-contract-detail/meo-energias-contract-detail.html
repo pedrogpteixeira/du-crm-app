@@ -1,5 +1,5 @@
 <section class="contract-detail-page">
-  <app-loading-skeleton layout="detail" label="A carregar contrato..." [rows]="3" *ngIf="isLoading && !contract"/>
+  <app-loading-skeleton layout="detail" variant="contract-detail" label="A carregar contrato..." [rows]="3" *ngIf="isLoading && !contract"/>
   <p class="loading" role="status" *ngIf="isLoading && contract">A atualizar contrato...</p>
 
   <p class="socket-message" *ngIf="socketMessage">
@@ -209,7 +209,7 @@
 
           <div class="section-content" *ngIf="!collapsedSections.dates">
             <div class="status-sale-layout">
-              <div class="status-sale-state">
+              <div class="status-sale-row status-sale-row--two">
                 <label>
                   Estado
 
@@ -230,77 +230,6 @@
                     </span>
                   </ng-template>
                 </label>
-              </div>
-
-              <div
-                class="status-sale-row status-sale-row--two cancellation-reason-row"
-                *ngIf="shouldShowCancellationReason"
-              >
-                <label>
-                  <span>
-                    Motivo de anulação
-                    <span *ngIf="isEditing && isCancellationReasonRequired" class="cancellation-required-marker" aria-hidden="true">*</span>
-                  </span>
-                  <select
-                    *ngIf="isEditing; else motivoAnulacaoView"
-                    class="cancellation-reason-input"
-                    [(ngModel)]="editForm.motivoAnulacao"
-                    (ngModelChange)="onMotivoAnulacaoChange($event)"
-                    [required]="isCancellationReasonRequired"
-                    [attr.aria-invalid]="isMotivoAnulacaoInvalid ? 'true' : null"
-                  >
-                    <option value="">Selecionar motivo</option>
-                    <option *ngIf="editForm.motivoAnulacao && !cancellationReasonOptions.includes($any(editForm.motivoAnulacao))" [value]="editForm.motivoAnulacao" disabled>{{ editForm.motivoAnulacao }} (histórico)</option>
-                    <option *ngFor="let option of cancellationReasonOptions" [value]="option">{{ option }}</option>
-                  </select>
-                  <ng-template #motivoAnulacaoView>
-                    <strong>{{ getValue(contract.motivoAnulacao) }}</strong>
-                  </ng-template>
-                  <span class="cancellation-field-error" *ngIf="isEditing && isMotivoAnulacaoInvalid">
-                    Selecione um motivo de anulação.
-                  </span>
-                </label>
-
-                <label *ngIf="shouldShowCancellationReasonOther">
-                  <span>
-                    Descreva o motivo
-                    <span *ngIf="isEditing && isCancellationReasonRequired" class="cancellation-required-marker" aria-hidden="true">*</span>
-                  </span>
-                  <textarea
-                    *ngIf="isEditing; else motivoAnulacaoOutrasView"
-                    class="cancellation-reason-input cancellation-reason-textarea"
-                    rows="2"
-                    [(ngModel)]="editForm.motivoAnulacaoOutras"
-                    [required]="isCancellationReasonRequired && editForm.motivoAnulacao === 'Outras'"
-                    [attr.aria-invalid]="isMotivoAnulacaoOutrasInvalid ? 'true' : null"
-                    placeholder="Descreva o motivo da anulação"
-                  ></textarea>
-                  <ng-template #motivoAnulacaoOutrasView>
-                    <strong>{{ getValue(contract.motivoAnulacaoOutras) }}</strong>
-                  </ng-template>
-                  <span class="cancellation-field-error" *ngIf="isEditing && isMotivoAnulacaoOutrasInvalid">
-                    Descreva o motivo da anulação.
-                  </span>
-                </label>
-              </div>
-
-              <div class="status-sale-row status-sale-row--three">
-                <label>
-                  Data Contrato
-
-                  <input
-                    *ngIf="isEditing; else dataContratoView"
-                    type="date"
-                    [(ngModel)]="editForm.dataContrato"
-                  />
-
-                  <ng-template #dataContratoView>
-                    <strong>
-                      {{ formatDateOnly(contract.dataContrato) }}
-                    </strong>
-                  </ng-template>
-                </label>
-
                 <label>
                   Agendamento
 
@@ -316,7 +245,17 @@
                     </strong>
                   </ng-template>
                 </label>
+              </div>
 
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  Data de assinatura
+
+                  <input *ngIf="isEditing; else dataAssinaturaView" type="date" [(ngModel)]="editForm.dataAssinatura" />
+                  <ng-template #dataAssinaturaView>
+                    <strong>{{ formatDateOnly(contract.dataAssinatura) }}</strong>
+                  </ng-template>
+                </label>
                 <label>
                   <span class="data-registo-label">
                     Data de Registo
@@ -427,7 +366,76 @@
                     </small>
                   </label>
                 </ng-container>
+              </div>
 
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  Data Contrato
+
+                  <input
+                    *ngIf="isEditing; else dataContratoView"
+                    type="date"
+                    [(ngModel)]="editForm.dataContrato"
+                  />
+
+                  <ng-template #dataContratoView>
+                    <strong>
+                      {{ formatDateOnly(contract.dataContrato) }}
+                    </strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <div
+                class="status-sale-row status-sale-row--two cancellation-reason-row"
+                *ngIf="shouldShowCancellationReason"
+              >
+                <label>
+                  <span>
+                    Motivo de anulação
+                    <span *ngIf="isEditing && isCancellationReasonRequired" class="cancellation-required-marker" aria-hidden="true">*</span>
+                  </span>
+                  <select
+                    *ngIf="isEditing; else motivoAnulacaoView"
+                    class="cancellation-reason-input"
+                    [(ngModel)]="editForm.motivoAnulacao"
+                    (ngModelChange)="onMotivoAnulacaoChange($event)"
+                    [required]="isCancellationReasonRequired"
+                    [attr.aria-invalid]="isMotivoAnulacaoInvalid ? 'true' : null"
+                  >
+                    <option value="">Selecionar motivo</option>
+                    <option *ngIf="editForm.motivoAnulacao && !cancellationReasonOptions.includes($any(editForm.motivoAnulacao))" [value]="editForm.motivoAnulacao" disabled>{{ editForm.motivoAnulacao }} (histórico)</option>
+                    <option *ngFor="let option of cancellationReasonOptions" [value]="option">{{ option }}</option>
+                  </select>
+                  <ng-template #motivoAnulacaoView>
+                    <strong>{{ getValue(contract.motivoAnulacao) }}</strong>
+                  </ng-template>
+                  <span class="cancellation-field-error" *ngIf="isEditing && isMotivoAnulacaoInvalid">
+                    Selecione um motivo de anulação.
+                  </span>
+                </label>
+
+                <label *ngIf="shouldShowCancellationReasonOther">
+                  <span>
+                    Descreva o motivo
+                    <span *ngIf="isEditing && isCancellationReasonRequired" class="cancellation-required-marker" aria-hidden="true">*</span>
+                  </span>
+                  <textarea
+                    *ngIf="isEditing; else motivoAnulacaoOutrasView"
+                    class="cancellation-reason-input cancellation-reason-textarea"
+                    rows="2"
+                    [(ngModel)]="editForm.motivoAnulacaoOutras"
+                    [required]="isCancellationReasonRequired && editForm.motivoAnulacao === 'Outras'"
+                    [attr.aria-invalid]="isMotivoAnulacaoOutrasInvalid ? 'true' : null"
+                    placeholder="Descreva o motivo da anulação"
+                  ></textarea>
+                  <ng-template #motivoAnulacaoOutrasView>
+                    <strong>{{ getValue(contract.motivoAnulacaoOutras) }}</strong>
+                  </ng-template>
+                  <span class="cancellation-field-error" *ngIf="isEditing && isMotivoAnulacaoOutrasInvalid">
+                    Descreva o motivo da anulação.
+                  </span>
+                </label>
               </div>
             </div>
           </div>
@@ -603,12 +611,12 @@
               </label>
 
               <label>
-                Fatura Eletrónica
+                Fatura Eletrónica {{ isEditing ? ' *' : '' }}
 
                 <select
                   *ngIf="isEditing; else faturaEletronicaView"
-                  [(ngModel)]="editForm.faturaEletronica"
-                >
+                  [(ngModel)]="editForm.faturaEletronica" required>
+                  <option [ngValue]="null" disabled>Selecionar...</option>
                   <option [ngValue]="false">Não</option>
 
                   <option [ngValue]="true">Sim</option>
@@ -647,12 +655,12 @@
               </label>
 
               <label>
-                Débito Direto
+                Débito Direto {{ isEditing ? ' *' : '' }}
 
                 <select
                   *ngIf="isEditing; else debitoDiretoView"
-                  [(ngModel)]="editForm.debitoDireto"
-                >
+                  [(ngModel)]="editForm.debitoDireto" required>
+                  <option [ngValue]="null" disabled>Selecionar...</option>
                   <option [ngValue]="false">Não</option>
 
                   <option [ngValue]="true">Sim</option>
@@ -757,9 +765,9 @@
               </label>
 
               <label>
-                Antiga Comercializadora
+                Antiga Comercializadora {{ isEditing ? ' *' : '' }}
 
-                <app-editable-select-combobox
+                <app-editable-select-combobox [required]="true"
                   *ngIf="isEditing; else comercializadoraView"
                   [(ngModel)]="editForm.antigaComercializadora"
                   [options]="antigaComercializadoraSuggestions"

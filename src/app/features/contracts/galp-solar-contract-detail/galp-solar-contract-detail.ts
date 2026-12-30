@@ -99,9 +99,9 @@ interface EditableContractForm {
   moradaInstalacao: string;
   moradaFaturacao: string;
 
-  faturaEletronica: boolean;
+  faturaEletronica: boolean | null;
   emailFaturaEletronica: string;
-  debitoDireto: boolean;
+  debitoDireto: boolean | null;
   nib: string;
 
   tipoPainel: string;
@@ -798,7 +798,8 @@ export class GalpSolarContractDetail implements OnInit {
 
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
-    { originalElectronicInvoice: this.originalEditForm },
+    {
+        requireCommercialChoices: true, originalElectronicInvoice: this.originalEditForm },
     );
 
     if (fieldValidationError) {
@@ -1091,7 +1092,7 @@ export class GalpSolarContractDetail implements OnInit {
   getStatusClass(status: GalpSolarContractStatus): string {
     const classes: Record<GalpSolarContractStatus, string> = {
       'Pedido de Proposta': 'status-proposal-request',
-      'Proposta enviada': 'status-proposal-sent',
+      'Proposta Enviada': 'status-proposal-sent',
       'Envio Quality Check': 'status-quality-check',
       'Pendente Docs': 'status-docs-pending',
       'Documentos Enviados': 'status-docs-sent',
@@ -1103,8 +1104,8 @@ export class GalpSolarContractDetail implements OnInit {
     return classes[status];
   }
 
-  formatBoolean(value: boolean | undefined): string {
-    return value ? 'Sim' : 'Não';
+  formatBoolean(value: boolean | null | undefined): string {
+    return value === true ? 'Sim' : value === false ? 'Não' : '-';
   }
 
   formatDate(date: string): string {
@@ -1398,9 +1399,9 @@ export class GalpSolarContractDetail implements OnInit {
       moradaInstalacao: contract.moradaInstalacao ?? '',
       moradaFaturacao: contract.moradaFaturacao ?? '',
 
-      faturaEletronica: Boolean(contract.faturaEletronica),
+      faturaEletronica: typeof contract.faturaEletronica === 'boolean' ? contract.faturaEletronica : null,
       emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
-      debitoDireto: Boolean(contract.debitoDireto),
+      debitoDireto: typeof contract.debitoDireto === 'boolean' ? contract.debitoDireto : null,
       nib: contract.nib ?? '',
 
       tipoPainel: contract.tipoPainel ?? '',
@@ -1555,8 +1556,8 @@ export class GalpSolarContractDetail implements OnInit {
     this.assignChangedValue(
       payload,
       'faturaEletronica',
-      this.editForm.faturaEletronica,
-      this.originalEditForm.faturaEletronica,
+      this.editForm.faturaEletronica ?? undefined,
+      this.originalEditForm.faturaEletronica ?? undefined,
     );
     const invoiceEmail = this.editForm.faturaEletronica
       ? this.editForm.emailFaturaEletronica.trim()
@@ -1567,8 +1568,8 @@ export class GalpSolarContractDetail implements OnInit {
     this.assignChangedValue(
       payload,
       'debitoDireto',
-      this.editForm.debitoDireto,
-      this.originalEditForm.debitoDireto,
+      this.editForm.debitoDireto ?? undefined,
+      this.originalEditForm.debitoDireto ?? undefined,
     );
     this.assignChangedValue(payload, 'nib', this.editForm.nib, this.originalEditForm.nib);
     this.assignChangedValue(
@@ -1686,9 +1687,9 @@ export class GalpSolarContractDetail implements OnInit {
       moradaInstalacao: '',
       moradaFaturacao: '',
 
-      faturaEletronica: false,
+      faturaEletronica: null as boolean | null,
       emailFaturaEletronica: '',
-      debitoDireto: false,
+      debitoDireto: null as boolean | null,
       nib: '',
 
       tipoPainel: '',

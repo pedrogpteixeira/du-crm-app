@@ -1,3 +1,4 @@
+import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { commissionSessionKey, parseVodafoneCommission, vodafoneCommissionCreatePayload, VODAFONE_COMMISSION_ERROR } from '../../../core/utils/vodafone-commercial-commission';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
@@ -95,9 +96,9 @@ interface VodafoneContractCreateForm {
   moradaFaturacaoCodigoPostal: string;
   moradaFaturacaoPais: string;
 
-  faturaEletronica: boolean;
+  faturaEletronica: boolean | null;
   emailFaturaEletronica: string;
-  debitoDireto: boolean;
+  debitoDireto: boolean | null;
   iban: string;
 
   comissaoComercial: string;
@@ -115,6 +116,7 @@ interface ProfileUserWithTeamPositions extends ProfileUser {
 }
 
 import { EditableSelectCombobox } from '../../../shared/components/editable-select-combobox/editable-select-combobox';
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { ContractFieldMaskDirective } from '../../../shared/directives/contract-field-mask.directive';
 import { FileDropzone } from '../../../shared/components/file-dropzone/file-dropzone';
 import { canAccessInternalObservations as hasInternalObservationsAccess } from '../../../core/utils/internal-observations-access';
@@ -127,6 +129,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
     CommonModule,
     FormsModule,
     ContractFieldMaskDirective,
+    EnterActionDirective,
     FileDropzone,
   ],
   templateUrl: './vodafone-contract-create.html',
@@ -222,6 +225,33 @@ export class VodafoneContractCreate implements OnInit {
 
   readonly estadoOptions: readonly VodafoneContractStatus[] = VODAFONE_STATES;
 
+  readonly creationCancellationReasons = cancellationReasonsFor('vodafone');
+  creationCancellationReason = '';
+  creationCancellationDetail = '';
+
+  get canChooseCreationState(): boolean {
+    return canChooseContractCreationState(this.currentUser);
+  }
+
+  get creationState() {
+    return resolveContractCreationState(this.estadoOptions, this.contractForm.estado, this.currentUser);
+  }
+
+  get hasCustomCreationState(): boolean {
+    return this.creationState !== this.estadoOptions[0];
+  }
+
+  get isCreationCancellation(): boolean {
+    return this.hasCustomCreationState && isContractCancellationState(this.creationState);
+  }
+
+  get creationStateValidationError(): string | null {
+    return this.hasCustomCreationState
+      ? contractCreationStateError('vodafone', this.creationState, this.contractForm, this.creationCancellationReason, this.creationCancellationDetail)
+      : null;
+  }
+
+
   readonly moradaFaturacaoOptions: MoradaFaturacaoSelecao[] = ['Igual à de Instalação', 'Outra'];
 
   readonly antigaComercializadoraSuggestions = ANTIGA_COMERCIALIZADORA_SUGGESTIONS;
@@ -264,9 +294,9 @@ export class VodafoneContractCreate implements OnInit {
     moradaFaturacaoCodigoPostal: '',
     moradaFaturacaoPais: 'Portugal',
 
-    faturaEletronica: false,
+    faturaEletronica: null as boolean | null,
     emailFaturaEletronica: '',
-    debitoDireto: false,
+    debitoDireto: null as boolean | null,
     iban: '',
 
     comissaoComercial: '',
@@ -384,6 +414,8 @@ export class VodafoneContractCreate implements OnInit {
   }
 
   checkClientByNif(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client) return;
+
     if (!this.nif) {
       this.errorMessage = 'O NIF é obrigatório.';
       return;
@@ -440,6 +472,8 @@ export class VodafoneContractCreate implements OnInit {
   }
 
   createClient(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client || !this.clientNotFound) return;
+
     if (!this.nif || !this.clientName.trim()) {
       this.errorMessage = 'O NIF e o nome do cliente são obrigatórios.';
       return;
@@ -547,7 +581,7 @@ export class VodafoneContractCreate implements OnInit {
       return;
     }
 
-    this.contractForm.estado = this.estadoOptions[0];
+    if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
 
     if (!this.client) {
       this.errorMessage = 'É necessário identificar ou criar o cliente.';
@@ -558,6 +592,13 @@ export class VodafoneContractCreate implements OnInit {
       this.errorMessage = 'Não foi possível identificar o utilizador autenticado.';
       return;
     }
+
+    this.contractForm.estado = this.creationState;
+    if (this.creationStateValidationError) {
+      this.errorMessage = this.creationStateValidationError;
+      return;
+    }
+
 
     if (!this.assignedUserId) {
       this.errorMessage = 'É obrigatório selecionar o utilizador atribuído.';
@@ -607,7 +648,7 @@ export class VodafoneContractCreate implements OnInit {
     }
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Em validação';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
 
     const lifecycleDateValidationError = getVodafoneLifecycleDateValidationError(
@@ -623,7 +664,8 @@ export class VodafoneContractCreate implements OnInit {
 
     const fieldValidationError = getContractFormValidationError(
       this.contractForm as unknown as Record<string, unknown>,
-      { ibanMode: 'international' },
+      {
+        requireCommercialChoices: true, ibanMode: 'international' },
     );
 
     if (fieldValidationError) {
@@ -719,7 +761,7 @@ export class VodafoneContractCreate implements OnInit {
     this.contractLayout = this.preferencesService.getContractLayout();
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Em validação';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
   }
 
@@ -976,12 +1018,12 @@ export class VodafoneContractCreate implements OnInit {
 
       teams: this.resolveContractTeams(),
 
-      faturaEletronica: this.contractForm.faturaEletronica,
+      faturaEletronica: this.contractForm.faturaEletronica ?? undefined,
       emailFaturaEletronica: this.contractForm.faturaEletronica
         ? this.contractForm.emailFaturaEletronica.trim()
         : '',
 
-      debitoDireto: this.contractForm.debitoDireto,
+      debitoDireto: this.contractForm.debitoDireto ?? undefined,
     };
 
     this.addIfFilled(payload, 'email', this.contractForm.email.trim());
@@ -1028,6 +1070,12 @@ export class VodafoneContractCreate implements OnInit {
     Object.assign(payload, vodafoneCommissionCreatePayload(
       this.contractForm.comissaoComercial, this.canAccessCommercialCommission,
     ));
+
+    payload.estado = this.creationState;
+    if (this.hasCustomCreationState) {
+      Object.assign(payload, contractCreationStateFields('vodafone', this.creationState, this.contractForm,
+        this.creationCancellationReason, this.creationCancellationDetail));
+    }
 
     return payload;
   }

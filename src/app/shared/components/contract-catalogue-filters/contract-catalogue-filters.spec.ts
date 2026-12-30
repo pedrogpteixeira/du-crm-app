@@ -5,7 +5,8 @@ import type { ContractTableCatalogue } from '../../../core/models/contract-table
 import { ContractFilterStateService } from '../../../core/services/contract-filter-state';
 import { ContractTableService, type ContractTableSession } from '../../../core/services/contract-table';
 import type { ClientContractProvider } from '../../../core/services/client';
-import { appliedFilterChips, quickContractFilters } from '../../../core/utils/contract-filter-presentation';
+import { appliedFilterChips, quickContractFilters, recentContractFilters } from '../../../core/utils/contract-filter-presentation';
+import { loadRecentContractFilterKeys, rememberRecentContractFilterKeys } from '../../../core/utils/contract-filter-recent';
 import { ContractCatalogueFiltersComponent } from './contract-catalogue-filters';
 
 const def = (key: string, type: ContractFilterDefinition['type'], operators: ContractFilterDefinition['operators'], extra: Partial<ContractFilterDefinition> = {}): ContractFilterDefinition => ({ key, label: key, filterKey: key, group: 'Contrato', type, operators, defaultOperator: operators[0], ...extra });
@@ -21,6 +22,11 @@ const fields = [
   def('agendamento', 'date', ['gte','lt'], {filterKey: 'dataAgendamento'}),
   def('userId', 'identifier', ['eq']),
   def('teamId', 'identifier', ['eq'], {options: ['tea_1']}),
+  def('tipoProduto', 'enum', ['eq','in'], {options: ['Luz','Gás','Dual']}),
+  def('cui', 'identifier', ['eq','contains']),
+  def('nomeRegistoCE', 'string', ['contains','eq']),
+  def('cpe', 'identifier', ['eq','contains']),
+  def('codigoRegistoCE', 'identifier', ['eq','contains']),
 ];
 const catalogue: ContractTableCatalogue = { provider: 'repsol', version: 5, filterVersion: 2, fields: [], defaultColumns: [], filters: fields };
 const field = (key: string) => fields.find(f => f.key === key)!;
@@ -38,8 +44,14 @@ function setup() {
 
 describe('Catalogue filter state and dynamic interface', () => {
   let s: ReturnType<typeof setup>;
-  beforeEach(()=>{s=setup();s.state.load('repsol',catalogue);});
-  afterEach(()=>s.destroy());
+  const historyKey = (user = 'usr_a', provider = 'repsol') => 'crm:contract-recent-filters:v1:' + user + ':' + provider;
+  const clearHistory = () => {
+    for (const user of ['usr_a','usr_b','usr_other']) {
+      for (const provider of ['repsol','edp']) localStorage.removeItem(historyKey(user,provider));
+    }
+  };
+  beforeEach(()=>{clearHistory();s=setup();s.state.load('repsol',catalogue);});
+  afterEach(()=>{s.destroy();clearHistory();});
   it('reuses an authorized catalogue and does not request it again when ready',()=>{
     s.state.load('repsol'); expect(s.calls).toEqual([]); expect(s.state.appliedQuery?.filters).toEqual({});
   });
@@ -78,6 +90,28 @@ describe('Catalogue filter state and dynamic interface', () => {
     s.component.setOperator(s.state.snapshot,field('escalao'),'gte');
     s.component.scalarInput(s.state.snapshot,field('escalao'),'0'); s.component.apply();
     expect(s.emitted[0]).toEqual({escalao__gte:0});
+  });
+  it('supports inclusive numeric intervals, explicit apply, chips and re-editing without refetching',()=>{
+    const f=field('escalao');
+    expect(s.component.supportsNumberRange(f)).toBeTrue();
+    expect(s.component.supportsNumberRange(field('nif'))).toBeFalse();
+    s.component.addField(f.key);
+    s.component.setOperator(s.state.snapshot,f,'range');
+    const set = (bound:'min'|'max',value:string)=>s.component.onNumberRangeInput(s.state.snapshot,f,bound,{target:{value}} as unknown as Event);
+    set('min','0'); set('max','10,5');
+    expect(s.component.operator(s.state.snapshot,f)).toBe('range');
+    expect(s.emitted).toEqual([]);
+    s.component.apply();
+    expect(s.emitted).toEqual([{escalao__gte:0,escalao__lte:10.5}]);
+    expect(appliedFilterChips(s.state.snapshot)[0].value).toBe('0 – 10,5');
+    set('min','20'); s.component.apply();
+    expect(s.state.snapshot.validation.valid).toBeFalse(); expect(s.emitted.length).toBe(1);
+    s.component.cancel();
+    expect(s.component.numberRangeValue(s.state.snapshot,f,'min')).toBe('0');
+    s.component.setOperator(s.state.snapshot,f,'lte');
+    expect(s.component.textValue(s.state.snapshot,f)).toBe('10,5');
+    s.component.apply(); expect(s.emitted[1]).toEqual({escalao__lte:10.5});
+    expect(s.calls).toEqual([]);
   });
   it('prevents an invalid numeric input from silently clearing a criterion',()=>{
     s.component.scalarInput(s.state.snapshot,field('escalao'),'5'); s.component.apply();
@@ -245,13 +279,67 @@ describe('Catalogue filter state and dynamic interface', () => {
 
   it('only offers quick shortcuts from the authorized catalogue, including entity aliases',()=>{
     const quick=s.component.quickFields(s.state.snapshot);
-    expect(quick.map(f=>f.key)).toEqual(['nome','nif','estado','teamId','userId']);
-    const alias=def('responsavel','identifier',['eq'],{filterKey:'userId'});
-    expect(quickContractFilters([alias]).map(f=>f.key)).toEqual(['responsavel']);
+    expect(quick.map(f=>f.key)).toEqual(['nomeRegistoCE','codigoRegistoCE','cpe','cui','tipoProduto','nif']);
+    const alias=def('registo','string',['contains'],{filterKey:'nomeRegistoCE'});
+    expect(quickContractFilters([field('userId'), def('CPE','identifier',['eq']), alias]).map(f=>f.key)).toEqual(['registo','CPE']);
     expect(quickContractFilters([])).toEqual([]);
     s.component.addField('nif'); s.component.addField('nif');
     expect(s.component.isSelected('nif')).toBeTrue();
     expect(s.state.appliedQuery?.filters).toEqual({}); expect(s.calls).toEqual([]);
+  });
+  it('tracks only applied fields, never fixed shortcuts, cancelled drafts or customer values',()=>{
+    const recent = () => s.component.recentFields(s.state.snapshot).map(f=>f.key);
+    s.component.addField('estado'); s.component.apply();
+    expect(recent()).toEqual([]);
+    s.component.setChoice(field('estado'),'Ativo'); s.component.cancel();
+    expect(recent()).toEqual([]); expect(localStorage.getItem(historyKey())).toBeNull();
+    s.component.setChoice(field('estado'),'Ativo');
+    s.component.booleanInput(field('indexed'),'false');
+    s.component.scalarInput(s.state.snapshot,field('nif'),'123456789');
+    s.component.apply();
+    expect(recent()).toEqual(['indexed','estado']);
+    expect(JSON.parse(localStorage.getItem(historyKey())!)).toEqual(['indexed','estado']);
+    expect(s.emitted.length).toBe(1);
+    s.component.reset(); s.component.apply();
+    expect(recent()).toEqual(['indexed','estado']);
+    s.component.addField('estado',true);
+    expect(s.component.choiceValues(s.state.snapshot,field('estado'))).toEqual([]);
+    expect(s.state.appliedQuery?.filters).toEqual({});
+    expect(s.calls).toEqual([]); expect(s.emitted.length).toBe(2);
+  });
+  it('limits, deduplicates and reorders recent shortcuts using only authorized fields',()=>{
+    const used = ['nome','teamId','userId','estado','tipoSVA','potencia','escalao','indexed','nif']
+      .map(key=>({key,value:'example'}));
+    expect(rememberRecentContractFilterKeys('usr_a','repsol',fields,used)).toEqual(['indexed','escalao','potencia','tipoSVA','estado','userId']);
+    expect(rememberRecentContractFilterKeys('usr_a','repsol',fields,[{key:'estado',value:'Baixa'}])).toEqual(['estado','indexed','escalao','potencia','tipoSVA','userId']);
+    expect(recentContractFilters(fields,['estado','estado','nif','not-authorized',null,'indexed']).map(f=>f.key)).toEqual(['estado','indexed']);
+  });
+  it('restores shortcuts after reopening, isolates users and providers, and hides revoked fields',()=>{
+    s.component.setChoice(field('estado'),'Ativo'); s.component.apply();
+    const reopened=setup();
+    try {
+      reopened.state.load('repsol',catalogue);
+      expect(reopened.state.snapshot.recentFilterKeys).toEqual(['estado']);
+      reopened.state.load('edp',{...catalogue,provider:'edp'});
+      expect(reopened.state.snapshot.recentFilterKeys).toEqual([]);
+      reopened.state.load('repsol',catalogue);
+      expect(reopened.state.snapshot.recentFilterKeys).toEqual(['estado']);
+      reopened.session$.next({userId:'usr_b',revision:2});
+      expect(reopened.state.snapshot.recentFilterKeys).toEqual([]);
+      reopened.state.load('repsol',catalogue);
+      expect(reopened.state.snapshot.recentFilterKeys).toEqual([]);
+      reopened.session$.next({userId:'usr_a',revision:3});
+      reopened.state.load('repsol',{...catalogue,filters:fields.filter(f=>f.key!=='estado')});
+      expect(reopened.state.snapshot.recentFilterKeys).toEqual([]);
+      reopened.session$.next(null);
+      expect(reopened.state.snapshot.recentFilterKeys).toEqual([]);
+    } finally { reopened.destroy(); }
+  });
+  it('handles malformed or obsolete storage without exposing unauthorized shortcuts',()=>{
+    localStorage.setItem(historyKey(),'{bad json');
+    expect(loadRecentContractFilterKeys('usr_a','repsol',fields)).toEqual([]);
+    localStorage.setItem(historyKey(),JSON.stringify(['nif','missing','estado','estado',123]));
+    expect(loadRecentContractFilterKeys('usr_a','repsol',fields)).toEqual(['estado']);
   });
   it('shows only applied chips, preserves zero, false, identifier zeros and actual operators',()=>{
     s.component.scalarInput(s.state.snapshot,field('nif'),'001');

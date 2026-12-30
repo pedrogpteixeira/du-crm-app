@@ -30,6 +30,10 @@
           <input
             type="tel"
             [(ngModel)]="nif"
+            (ngModelChange)="clientNotFound = false; clientChecked = false"
+            [readonly]="isCheckingClient || isCreatingClient"
+            [appEnterAction]="verifyClientButton"
+            enterkeyhint="go"
             [disabled]="!!client"
             appContractMask="nif"
             appContractMaskPlaceholder=""
@@ -37,7 +41,8 @@
 
           <button
             type="button"
-            [disabled]="isCheckingClient || !!client"
+            [disabled]="isCheckingClient || isCreatingClient || !!client"
+            #verifyClientButton
             (click)="checkClientByNif()"
           >
             {{ isCheckingClient ? 'A procurar...' : 'Verificar' }}
@@ -66,11 +71,11 @@
         <label>
           Nome Cliente / Empresa *
 
-          <input type="text" [(ngModel)]="clientName" />
+          <input type="text" [(ngModel)]="clientName" [readonly]="isCreatingClient" [appEnterAction]="createClientButton" enterkeyhint="done" />
         </label>
 
         <div class="actions">
-          <button type="button" [disabled]="isCreatingClient" (click)="createClient()">
+          <button type="button" #createClientButton [disabled]="isCreatingClient || isCheckingClient" (click)="createClient()">
             {{ isCreatingClient ? 'A criar cliente...' : 'Criar cliente' }}
           </button>
         </div>
@@ -90,7 +95,7 @@
         {{ assignmentErrorMessage }}
       </p>
 
-      <app-loading-skeleton layout="form" label="A carregar utilizadores e equipas..." [rows]="2" *ngIf="isLoadingAssignment"/>
+      <app-loading-skeleton layout="form" variant="contract-assignment" label="A carregar utilizadores e equipas..." [rows]="2" *ngIf="isLoadingAssignment"/>
 
       <div class="form-grid two-columns" *ngIf="!isLoadingAssignment">
         <label>
@@ -191,37 +196,41 @@
       <div class="section-title">Estado da Venda</div>
 
       <div class="status-sale-layout">
-        <div class="status-sale-state">
+        <div class="status-sale-row status-sale-row--two">
           <label>
             Estado
 
             <div class="initial-status-field">
-              <input type="text" class="readonly-status" [value]="estadoOptions[0]" readonly />
-              <small>O contrato é criado sempre no estado inicial.</small>
+              <select *ngIf="canChooseCreationState; else initialStateReadonly" [(ngModel)]="contractForm.estado">
+                <option *ngFor="let option of estadoOptions" [value]="option">{{ option }}</option>
+              </select>
+              <ng-template #initialStateReadonly>
+                <input type="text" class="readonly-status" [value]="estadoOptions[0]" readonly />
+              </ng-template>
             </div>
           </label>
-        </div>
-
-        <div class="status-sale-row status-sale-row--three">
-          <label *ngIf="isProLayout()">
-            Data de Assinatura
-
-            <input type="date" [(ngModel)]="contractForm.dataAssinatura" />
-          </label>
-
           <label>
             Agendamento
 
             <input type="datetime-local" [(ngModel)]="contractForm.agendamento" />
           </label>
+        </div>
 
-          <label *ngIf="isProLayout()">
+        <div class="status-sale-row status-sale-row--two" *ngIf="(isProLayout() || hasCustomCreationState)">
+          <label *ngIf="isProLayout() || hasCustomCreationState">
+            Data de Assinatura
+
+            <input type="date" [(ngModel)]="contractForm.dataAssinatura" />
+          </label>
+          <label *ngIf="isProLayout() || hasCustomCreationState">
             Data de Registo
 
             <input type="date" [(ngModel)]="contractForm.dataRegisto" />
           </label>
+        </div>
 
-          <label *ngIf="isProLayout()">
+        <div class="status-sale-row status-sale-row--two" *ngIf="(isProLayout() || hasCustomCreationState)">
+          <label *ngIf="isProLayout() || hasCustomCreationState">
             Data de Ativação{{ isDataAtivacaoRequired() ? ' *' : '' }}
 
             <input
@@ -230,8 +239,7 @@
               [required]="isDataAtivacaoRequired()"
             />
           </label>
-
-          <label *ngIf="isProLayout()">
+          <label *ngIf="isProLayout() || hasCustomCreationState">
             Data de Baixa{{ isDataBaixaRequired() ? ' *' : '' }}
 
             <input
@@ -241,6 +249,63 @@
             />
           </label>
         </div>
+
+        <div class="status-sale-row status-sale-row--two" *ngIf="isCreationCancellation">
+        <label>
+        Motivo de anulação *
+        <select [(ngModel)]="creationCancellationReason" (ngModelChange)="creationCancellationDetail = ''" required>
+        <option value="" disabled>Selecionar motivo</option>
+        <option *ngFor="let reason of creationCancellationReasons" [value]="reason">{{ reason }}</option>
+        </select>
+        </label>
+        <label *ngIf="creationCancellationReason === 'Outras'">
+        Descreve o motivo *
+        <input [(ngModel)]="creationCancellationDetail" type="text" maxlength="2000" required />
+        </label>
+        </div>
+
+        <p class="error-message" role="alert" *ngIf="creationStateValidationError">{{ creationStateValidationError }}</p>
+      </div>
+    </article>
+
+    <article class="card" *ngIf="isLightLayout()">
+      <div class="section-title">Dados comerciais</div>
+      <div class="form-grid two-columns">
+        <label>
+          Antiga Operadora
+
+          <app-editable-select-combobox [required]="true"
+            [(ngModel)]="contractForm.antigaComercializadora"
+            [options]="antigaComercializadoraSuggestions"
+          />
+        </label>
+
+        <label>
+          Fatura Eletrónica *
+
+          <select [(ngModel)]="contractForm.faturaEletronica" required>
+            <option [ngValue]="null" disabled>Selecionar...</option>
+            <option [ngValue]="false">Não</option>
+
+            <option [ngValue]="true">Sim</option>
+          </select>
+        </label>
+
+        <label *ngIf="contractForm.faturaEletronica">
+          Email para envio da fatura *
+          <input type="email" [(ngModel)]="contractForm.emailFaturaEletronica" required maxlength="254" autocomplete="email" />
+        </label>
+
+        <label>
+          Débito Direto *
+
+          <select [(ngModel)]="contractForm.debitoDireto" required>
+            <option [ngValue]="null" disabled>Selecionar...</option>
+            <option [ngValue]="false">Não</option>
+
+            <option [ngValue]="true">Sim</option>
+          </select>
+        </label>
       </div>
     </article>
 
@@ -384,9 +449,10 @@
 
       <div class="form-grid two-columns billing-data-grid">
         <label>
-          Fatura Eletrónica
+          Fatura Eletrónica *
 
-          <select [(ngModel)]="contractForm.faturaEletronica">
+          <select [(ngModel)]="contractForm.faturaEletronica" required>
+            <option [ngValue]="null" disabled>Selecionar...</option>
             <option [ngValue]="false">Não</option>
 
             <option [ngValue]="true">Sim</option>
@@ -399,9 +465,10 @@
         </label>
 
         <label>
-          Débito Direto
+          Débito Direto *
 
-          <select [(ngModel)]="contractForm.debitoDireto">
+          <select [(ngModel)]="contractForm.debitoDireto" required>
+            <option [ngValue]="null" disabled>Selecionar...</option>
             <option [ngValue]="false">Não</option>
 
             <option [ngValue]="true">Sim</option>
@@ -459,7 +526,7 @@
         <label [class.product-provider-field]="!canAccessCommercialCommission" *ngIf="isProLayout()">
           Antiga Operadora
 
-          <app-editable-select-combobox
+          <app-editable-select-combobox [required]="true"
             [(ngModel)]="contractForm.antigaComercializadora"
             [options]="antigaComercializadoraSuggestions"
           />

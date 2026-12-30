@@ -7,12 +7,12 @@ export function isRepsolSvaType(value: unknown): value is RepsolSvaType {
   return REPSOL_SVA_TYPES.some(type => type === value);
 }
 
-export function normalizeRepsolSvaType(sva: boolean, value: unknown): RepsolSvaType | null {
+export function normalizeRepsolSvaType(sva: boolean | null, value: unknown): RepsolSvaType | null {
   return sva && isRepsolSvaType(value) ? value : null;
 }
 
 export interface RepsolSvaForm {
-  sva: boolean;
+  sva: boolean | null;
   tipoSVA: RepsolSvaType | null;
 }
 
@@ -26,8 +26,9 @@ export function repsolSvaValidationError(current: RepsolSvaForm, original?: Reps
   return current.tipoSVA !== null || requiresRepsolSvaType(original, reactivated) ? REPSOL_SVA_REQUIRED_MESSAGE : null;
 }
 
-export function buildRepsolSvaPatch(current: RepsolSvaForm, original: RepsolSvaForm): Partial<RepsolSvaForm> {
-  const patch: Partial<RepsolSvaForm> = {};
+export function buildRepsolSvaPatch(current: RepsolSvaForm, original: RepsolSvaForm): { sva?: boolean; tipoSVA?: RepsolSvaType | null } {
+  const patch: { sva?: boolean; tipoSVA?: RepsolSvaType | null } = {};
+  if (current.sva === null) return patch;
   if (current.sva !== original.sva) patch.sva = current.sva;
   if (!current.sva) {
     if (original.sva || original.tipoSVA !== null) patch.tipoSVA = null;

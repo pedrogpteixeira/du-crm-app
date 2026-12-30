@@ -2,7 +2,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Directive, DestroyRef, Injector, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, map, skip, Subscription, type Observable } from 'rxjs';
-import type { ContractTableField, ContractTableInvalidatedEvent, ContractTableRow, ProjectedContractTableResponse } from '../models/contract-table.model';
+import { PreferencesService } from '../services/preferences';
+import { ToastService } from '../services/toast';
+import { DEFAULT_CONTRACT_SORT, contractSortFields, sameContractSort } from './contract-sort-preferences';
+import type { ContractTableCatalogue, ContractTableField, ContractTableInvalidatedEvent, ContractTableRow, ProjectedContractTableResponse } from '../models/contract-table.model';
 import { Auth } from '../services/auth';
 import { SocketService, type ContractObservationMessageEvent } from '../services/socket';
 import type { ClientContractProvider } from '../services/client';
@@ -17,7 +20,7 @@ import { CONTRACT_COMPANY_IDS } from '../config/contract-company';
 import { contractTableNeedsProjection } from './contract-table-preferences';
 import { contractTableGrid, contractTableLoadedFields, formatContractTableCell, loadContractTableWindow, projectLegacyTableRow } from './contract-table-projection';
 import { canReadContractTableRows, contractTableRowsNeedRevalidation, ContractTableSyncQueue, readContractTableRows, type ContractTableSyncBatch } from './contract-table-sync';
-import { mergeContractsById, mergeContractListSocketPayload, prependContractById, type ContractApiFilters, type ContractListItemBase, type ContractListSocketPayload, type ContractKanbanColumnState } from './contract-kanban';
+import { mergeContractsById, mergeContractListSocketPayload, prependContractById, type ContractApiFilters, type ContractListItemBase, type ContractListSocketPayload, type ContractKanbanColumnState, type ContractKanbanResponse } from './contract-kanban';
 import { assertContractTableOrder, type ContractTableQuery, type ContractTableResponse, type ContractTableSort, type ContractTableOrder } from './contract-table';
 import type { ContractExportSelection } from './contract-export';
 
@@ -75,7 +78,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   protected get catalogueFilterCount(): number { return this.catalogueFilters?.snapshot.applied.length ?? 0; }
   protected prepareKanbanFilters(): boolean {
     const state = this.catalogueFilters;
-    if (!state || this.contractFiltersUsable) return true;
+    if (!state || this.contractFiltersUsable) { this.restoreSavedSort(state?.snapshot.catalogue); return true; }
     this.waitingForKanbanCatalogue = true;
     if (state.snapshot.status === 'idle') {
       state.load(this.tableProvider);
@@ -168,6 +171,89 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   private recoveringColumns = false;
   private recoveringSort = false;
   private tableSort: ContractTableSort | null = null;
+  private readonly sortPreferences = inject(PreferencesService);
+  private readonly sortToast = inject(ToastService, { optional: true });
+  private savedSort: ContractTableSort | null = null;
+  private storedSort: ContractTableSort = { ...DEFAULT_CONTRACT_SORT };
+  private temporaryTableSort = false;
+  private rejectedSort: ContractTableSort | null = null;
+  sortSaving = false;
+  sortPreferenceError = '';
+
+  private get authorizedSortCatalogue(): ContractTableCatalogue | undefined {
+    return this.viewMode === 'table' ? this.tableLayout?.catalogue : this.catalogueFilters?.snapshot.catalogue;
+  }
+  get sortOptions(): ContractTableField[] {
+    return contractSortFields(this.authorizedSortCatalogue?.fields ?? []);
+  }
+  get currentContractSort(): ContractTableSort {
+    return this.viewMode === 'table' ? this.tableSort ?? DEFAULT_CONTRACT_SORT : this.savedSort ?? DEFAULT_CONTRACT_SORT;
+  }
+  get persistedContractSort(): ContractTableSort { return this.storedSort; }
+  protected get kanbanQuerySort(): Partial<ContractTableSort> { return this.savedSort ?? {}; }
+
+  private restoreSavedSort(catalogue = this.authorizedSortCatalogue): void {
+    this.storedSort = this.sortPreferences.getContractSort(this.tableProvider);
+    const available = !!catalogue && contractSortFields(catalogue.fields).some(field => field.key === this.storedSort.orderBy);
+    const rejected = !!this.rejectedSort && sameContractSort(this.rejectedSort, this.storedSort);
+    this.savedSort = available && !rejected && !sameContractSort(this.storedSort, DEFAULT_CONTRACT_SORT) ? this.storedSort : null;
+    if (!this.temporaryTableSort) this.tableSort = this.savedSort;
+  }
+
+  saveContractSort(sort: ContractTableSort): void {
+    if (this.sortSaving || !this.sortOptions.some(field => field.key === sort.orderBy) ||
+        (sort.order !== 'asc' && sort.order !== 'desc')) return;
+    this.sortPreferenceError = '';
+    if (sameContractSort(sort, this.storedSort)) {
+      if (!this.temporaryTableSort && !this.rejectedSort && sameContractSort(sort, this.currentContractSort)) return;
+      this.temporaryTableSort = false;
+      this.rejectedSort = null;
+      this.restoreSavedSort();
+      this.loadContracts();
+      return;
+    }
+    const owner = this.auth.getCurrentUser()?.id;
+    if (!owner) return;
+    this.sortSaving = true;
+    this.sortPreferences.saveContractSort(this.tableProvider, sort)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => { this.sortSaving = false; }))
+      .subscribe({
+        next: () => {
+          if (this.auth.getCurrentUser()?.id !== owner) return;
+          this.temporaryTableSort = false;
+          this.rejectedSort = null;
+          this.recoveringSort = false;
+          this.restoreSavedSort();
+          this.loadContracts();
+        },
+        error: () => {
+          if (this.auth.getCurrentUser()?.id !== owner) return;
+          this.sortPreferenceError = 'Não foi possível guardar a ordenação. A anterior foi mantida.';
+          this.sortToast?.error(this.sortPreferenceError);
+        },
+      });
+  }
+
+  protected acceptKanbanSort(response: ContractKanbanResponse<T>): boolean {
+    const sort = this.savedSort;
+    // The historical default is already authoritative in older responses.
+    if (!sort || (response.orderBy === sort.orderBy && response.order === sort.order)) return true;
+    return !this.restoreDefaultKanbanSort();
+  }
+  protected handleKanbanSortError(error: unknown): boolean {
+    return error instanceof HttpErrorResponse && error.status === 400 &&
+      (error.error?.code === 'INVALID_CONTRACT_TABLE_SORT' || error.error?.error === 'INVALID_CONTRACT_TABLE_SORT') &&
+      this.restoreDefaultKanbanSort();
+  }
+  private restoreDefaultKanbanSort(): boolean {
+    if (!this.savedSort) return false;
+    this.rejectedSort = this.savedSort;
+    this.savedSort = this.tableSort = null;
+    this.sortPreferenceError = 'A ordenação guardada não está disponível. Foi utilizada a ordenação por atualização.';
+    this.sortToast?.warning(this.sortPreferenceError);
+    this.loadKanbanContracts();
+    return true;
+  }
   private failedAppend = false;
   private tableResponseLoaded = false;
   customizationOpen = false;
@@ -190,7 +276,8 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   toggleTableSort(key: string): void {
     if (this.viewMode !== 'table' || !this.tableHeaders.some(field => field.key === key && field.sortable === true)) return;
     const direction = this.getTableSortDirection(key);
-    this.tableSort = direction === 'asc' ? null : { orderBy: key, order: direction === 'desc' ? 'asc' : 'desc' };
+    this.temporaryTableSort = direction !== 'asc';
+    this.tableSort = this.temporaryTableSort ? { orderBy: key, order: direction === 'desc' ? 'asc' : 'desc' } : this.savedSort;
     this.recoveringSort = false;
     this.loadTableContracts(true);
   }
@@ -236,6 +323,15 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
 
 
   protected initializeTable(): void {
+    this.storedSort = this.sortPreferences.getContractSort(this.tableProvider);
+    this.sortPreferences.preferences$.pipe(skip(1), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      const current = this.sortPreferences.getContractSort(this.tableProvider);
+      if (this.sortSaving || sameContractSort(current, this.storedSort)) return;
+      this.temporaryTableSort = false;
+      this.rejectedSort = null;
+      this.restoreSavedSort();
+      if (this.authorizedSortCatalogue && this.contractFiltersUsable) this.loadContracts();
+    });
     let priorFilterStatus = this.catalogueFilters?.snapshot.status;
     this.catalogueFilters?.state$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(state => {
       const wasLoading = priorFilterStatus === 'loading';
@@ -260,7 +356,11 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     });
     this.tableStore.state$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(state => this.handleTableLayout(state));
     this.tableApi.session$.pipe(skip(1), takeUntilDestroyed(this.destroyRef)).subscribe(session => {
-      this.tableSort = null;
+      this.tableSort = this.savedSort = null;
+      this.temporaryTableSort = false;
+      this.rejectedSort = null;
+      this.sortPreferenceError = '';
+      this.storedSort = this.sortPreferences.getContractSort(this.tableProvider);
       this.recoveringSort = false;
       this.entityOptionsSession++;
       this.filterEntityOptions = {};
@@ -341,13 +441,17 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
       filterCatalogue?.filterVersion !== state.catalogue.filterVersion ||
       JSON.stringify(filterCatalogue?.filters) !== JSON.stringify(state.catalogue.filters));
     if (filterCatalogueChanged) this.catalogueFilters!.load(this.tableProvider, state.catalogue);
-    // Do not keep an invisible sort that the user cannot reset from the header.
-    const sortRevoked = this.tableSort !== null && !this.tableHeaders.some(field =>
-      field.key === this.tableSort?.orderBy && field.sortable === true);
-    if (sortRevoked) {
-      this.tableSort = null;
-      targetCount = 0;
+    const previousSort = this.tableSort ?? DEFAULT_CONTRACT_SORT;
+    this.restoreSavedSort(state.catalogue);
+    // A personal default may use a hidden date. Only temporary header sorting
+    // is reset when its column is hidden or no longer permitted.
+    if (this.temporaryTableSort && this.tableSort && !this.tableHeaders.some(field =>
+      field.key === this.tableSort?.orderBy && field.sortable === true)) {
+      this.temporaryTableSort = false;
+      this.tableSort = this.savedSort;
     }
+    const sortRevoked = !sameContractSort(previousSort, this.tableSort ?? DEFAULT_CONTRACT_SORT);
+    if (sortRevoked) targetCount = 0;
     if (!this.contractFiltersUsable) {
       this.isLoadingTable = false;
       this.errorMessage = this.catalogueFilters?.snapshot.notice ?? 'Reveja os filtros antes de continuar.';
@@ -428,7 +532,9 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
         this.tableSort && !this.recoveringSort) {
       // Reset before reloading the catalogue; do not retry an invalid field or write preferences.
       this.recoveringSort = true;
-      this.tableSort = null;
+      if (!this.temporaryTableSort && this.savedSort) this.rejectedSort = this.savedSort;
+      this.temporaryTableSort = false;
+      this.tableSort = this.savedSort = null;
       this.tableWindowSize = 0;
       this.cancelTableRequest();
       this.resetLoadedContracts();
@@ -509,6 +615,8 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
     this.recoveringSort = false;
     this.failedAppend = false;
     this.viewMode = mode;
+    this.temporaryTableSort = false;
+    this.tableSort = this.savedSort;
     this.waitingForKanbanCatalogue = false;
     this.resetLoadedContracts();
     this.tableStore.clear();
@@ -721,7 +829,7 @@ export abstract class ContractTableHost<T extends ContractListItemBase> {
   /** Handle table events and defer Kanban merges while an authoritative refresh is queued. */
   protected handleLegacyTableSocket(event: ContractListSocketPayload): boolean {
     if (this.viewMode !== 'table') {
-      if (!this.kanbanSyncPending) return false;
+      if (!this.kanbanSyncPending && !this.savedSort) return false;
       // A late legacy event must not reinsert a row removed by an invalidation.
       this.scheduleKanbanSync();
       return true;

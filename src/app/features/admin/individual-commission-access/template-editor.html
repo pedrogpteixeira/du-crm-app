@@ -1,0 +1,56 @@
+@if (error()) {
+  <div class="error" role="alert">{{ error() }}
+    <button type="button" [disabled]="busy()" (click)="request(false)">{{ data() ? 'Descartar alterações e recarregar' : 'Tentar novamente' }}</button>
+  </div>
+}
+@if (data(); as view) {
+  <div class="panels">
+    <section>
+      <header>
+        <h2>Template B2B</h2>
+        <span class="status" [class.active]="view.current.enabled">{{ view.current.enabled ? 'Ativo' : 'Inativo' }}</span>
+      </header>
+      <div class="formula">{{ view.definition.formula }}</div>
+      <p>Calcula apenas o valor a pagar ao beneficiário. Nos contratos próprios o segundo fator é 50%.</p>
+      <h3>Comercializadoras abrangidas</h3>
+      <ul>@for (provider of view.definition.providers; track provider.key) { <li>{{ provider.name }}</li> }</ul>
+    </section>
+    <section>
+      <h2>Testar cálculo</h2>
+      <p>Os valores de teste não ficam guardados nem geram movimentos.</p>
+      <form (ngSubmit)="calculate()">
+        <div class="fields">
+          <label>Consumo (kWh)<input inputmode="decimal" name="consumption" required [(ngModel)]="consumption" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
+          <label>GO (€/MWh)<input inputmode="decimal" name="go" required [(ngModel)]="go" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
+        </div>
+        <label class="check"><input type="checkbox" name="own" [(ngModel)]="own" (ngModelChange)="clear()" [disabled]="calculating()" /> Contrato atribuído ao administrador que gera o Auto</label>
+        <label>Fator de referência (%)<input name="reference" inputmode="decimal" required [(ngModel)]="reference" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
+        @if (!own) {
+          <label>Fator de pagamento (%)<input name="percentage" inputmode="decimal" required [(ngModel)]="percentage" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
+        }
+        <button type="submit" [disabled]="calculating() || !consumption.trim() || !go.trim() || !reference.trim() || (!own && !percentage.trim())">Calcular</button>
+      </form>
+      @if (exampleError()) { <p class="error" role="alert">{{ exampleError() }}</p> }
+      @if (result(); as split) {
+        <dl aria-live="polite">
+          <div><dt>Valor a pagar</dt><dd>{{ format(split.payableCents) }}</dd></div>
+        </dl>
+      }
+    </section>
+  </div>
+  @if (view.history.length) {
+    <section class="versions">
+      <h2>Versões recentes</h2>
+      @for (item of view.history; track item.revision) {
+        <div class="version">
+          <strong>v{{ item.revision }} · {{ item.name }}</strong>
+          <span>{{ item.enabled ? 'Ativo' : 'Inativo' }}</span>
+          <span>{{ item.changedAt | date:'dd/MM/yyyy HH:mm' }}</span>
+          <span>{{ item.changedBy }}</span>
+        </div>
+      }
+    </section>
+  }
+} @else if (busy()) {
+  <app-loading-skeleton layout="form" [rows]="4" [formColumns]="2" />
+}

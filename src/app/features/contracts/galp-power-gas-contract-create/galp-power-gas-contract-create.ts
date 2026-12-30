@@ -1,3 +1,4 @@
+import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getEnergyActivationDateValidation, getDataAtivacaoBackendMessage, isDataAtivacaoRequiredError } from '../../../core/config/contract-data-ativacao';
 import { getTerminationDateValidation } from '../../../core/config/contract-data-baixa';
@@ -82,6 +83,7 @@ interface ProfileUserWithTeamPositions extends ProfileUser {
 }
 
 import { EditableSelectCombobox } from '../../../shared/components/editable-select-combobox/editable-select-combobox';
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { ContractFieldMaskDirective } from '../../../shared/directives/contract-field-mask.directive';
 import { FileDropzone } from '../../../shared/components/file-dropzone/file-dropzone';
 import { ContractPreflightModal } from '../../../shared/components/contract-preflight-modal/contract-preflight-modal';
@@ -95,6 +97,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
     CommonModule,
     FormsModule,
     ContractFieldMaskDirective,
+    EnterActionDirective,
     RouterLink,
     FileDropzone,
     ContractPreflightModal,
@@ -212,6 +215,33 @@ export class GalpPowerGasContractCreate implements OnInit {
 
   estadoOptions: readonly GalpPowerGasContractStatus[] = GALP_POWER_GAS_STATUSES;
 
+  readonly creationCancellationReasons = cancellationReasonsFor('galp-power-gas');
+  creationCancellationReason = '';
+  creationCancellationDetail = '';
+
+  get canChooseCreationState(): boolean {
+    return canChooseContractCreationState(this.currentUser);
+  }
+
+  get creationState() {
+    return resolveContractCreationState(this.estadoOptions, this.contractForm.estado, this.currentUser);
+  }
+
+  get hasCustomCreationState(): boolean {
+    return this.creationState !== this.estadoOptions[0];
+  }
+
+  get isCreationCancellation(): boolean {
+    return this.hasCustomCreationState && isContractCancellationState(this.creationState);
+  }
+
+  get creationStateValidationError(): string | null {
+    return this.hasCustomCreationState
+      ? contractCreationStateError('galp-power-gas', this.creationState, this.contractForm, this.creationCancellationReason, this.creationCancellationDetail)
+      : null;
+  }
+
+
   cicloHorarioOptions = [
     'Simples',
     'Bi-Horário Diário',
@@ -245,7 +275,7 @@ export class GalpPowerGasContractCreate implements OnInit {
     codigoRegistoCE: '',
     nomeRegistoCE: '',
 
-    estado: 'Pedido de chamada' as GalpPowerGasContractStatus,
+    estado: 'Pedido de Chamada' as GalpPowerGasContractStatus,
 
     agendamento: '',
     dataAssinatura: '',
@@ -275,10 +305,10 @@ export class GalpPowerGasContractCreate implements OnInit {
     moradaFaturacaoCodigoPostal: '',
     moradaFaturacaoPais: 'Portugal',
 
-    faturaEletronica: false,
+    faturaEletronica: null as boolean | null,
     emailFaturaEletronica: '',
-    sva: false,
-    debitoDireto: false,
+    sva: null as boolean | null,
+    debitoDireto: null as boolean | null,
     iban: '',
 
     campanha: '',
@@ -686,6 +716,8 @@ export class GalpPowerGasContractCreate implements OnInit {
   }
 
   checkClientByNif(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client) return;
+
     if (!this.nif) {
       this.errorMessage = 'O NIF é obrigatório.';
 
@@ -742,6 +774,8 @@ export class GalpPowerGasContractCreate implements OnInit {
   }
 
   createClient(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client || !this.clientNotFound) return;
+
     if (!this.nif || !this.clientName.trim()) {
       this.errorMessage = 'O NIF e o nome do cliente são obrigatórios.';
 
@@ -839,6 +873,13 @@ export class GalpPowerGasContractCreate implements OnInit {
       return;
     }
 
+    this.contractForm.estado = this.creationState;
+    if (this.creationStateValidationError) {
+      this.errorMessage = this.creationStateValidationError;
+      return;
+    }
+
+
     if (!this.assignedUserId) {
       this.errorMessage = 'É obrigatório selecionar o utilizador atribuído.';
 
@@ -890,6 +931,7 @@ export class GalpPowerGasContractCreate implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.contractForm as unknown as Record<string, unknown>,
       {
+        requireCommercialChoices: true,
         validateCpe: this.isProLayout() && this.shouldShowLuzFields(),
         validateCui: this.isProLayout() && this.shouldShowGasFields(),
         ibanMode: 'international',
@@ -1135,7 +1177,7 @@ export class GalpPowerGasContractCreate implements OnInit {
       throw new Error('Cliente não identificado.');
     }
 
-    const estado: GalpPowerGasContractStatus = this.contractForm.estado;
+    const estado: GalpPowerGasContractStatus = this.creationState;
 
     const payload: CreateGalpPowerGasContractRequest = {
       indexed: this.contractForm.indexed === true,
@@ -1154,11 +1196,18 @@ export class GalpPowerGasContractCreate implements OnInit {
     };
 
     this.addSharedFields(payload);
+    this.addIfFilled(payload, 'antigaComercializadora', this.contractForm.antigaComercializadora.trim());
 
     if (this.isLightLayout()) {
       this.addLightRegistrationFields(payload);
     } else {
       this.addProFields(payload);
+    }
+
+    payload.estado = this.creationState;
+    if (this.hasCustomCreationState) {
+      Object.assign(payload, contractCreationStateFields('galp-power-gas', this.creationState, this.contractForm,
+        this.creationCancellationReason, this.creationCancellationDetail));
     }
 
     return payload;
@@ -1303,7 +1352,6 @@ export class GalpPowerGasContractCreate implements OnInit {
 
     this.addIfFilled(payload, 'moradaFaturacao', this.getMoradaFaturacao());
 
-    this.addIfFilled(payload, 'antigaComercializadora', this.contractForm.antigaComercializadora);
 
     this.addIfFilled(payload, 'cpe', this.contractForm.cpe);
 
@@ -1377,7 +1425,8 @@ export class GalpPowerGasContractCreate implements OnInit {
     (payload as Record<string, unknown>)[key as string] = value;
   }
 
-  private addBoolean<T extends object>(payload: T, key: keyof T, value: boolean): void {
+  private addBoolean<T extends object>(payload: T, key: keyof T, value: boolean | null): void {
+    if (typeof value !== 'boolean') return;
     (payload as Record<string, unknown>)[key as string] = value;
   }
 

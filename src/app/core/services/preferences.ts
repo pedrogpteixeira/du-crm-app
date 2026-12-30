@@ -1,6 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { BehaviorSubject, map, Observable } from 'rxjs';
+import { BehaviorSubject, map, Observable, shareReplay, tap } from 'rxjs';
+import type { ClientContractProvider } from './client';
+import type { ContractTableSort } from '../utils/contract-table';
+import { DEFAULT_CONTRACT_SORT, normalizeContractSortPreferences, sameContractSort, type ContractSortPreferences } from '../utils/contract-sort-preferences';
 
 import { environment } from '../../../environments/environment';
 import { Auth } from './auth';
@@ -17,6 +20,7 @@ export interface UserPreferences {
   contractDetailsCollapsedByDefault: boolean;
   contractLayout: ContractLayout;
   theme: AppTheme;
+  contractSortPreferences?: ContractSortPreferences;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -29,6 +33,7 @@ export type UserPreferencesPatch = Partial<
     | 'contractDetailsCollapsedByDefault'
     | 'contractLayout'
     | 'theme'
+    | 'contractSortPreferences'
   >
 >;
 
@@ -38,6 +43,7 @@ interface LegacyPreferencesShape {
   contractDetailsCollapsedByDefault?: boolean;
   contractLayout?: ContractLayout;
   theme?: AppTheme;
+  contractSortPreferences?: ContractSortPreferences;
   repsolContractsDefaultView?: ContractsDefaultView;
   repsolContractDetailsCollapsedByDefault?: boolean;
   id?: string;
@@ -52,6 +58,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   contractDetailsCollapsedByDefault: false,
   contractLayout: 'light',
   theme: 'light',
+  contractSortPreferences: {},
 };
 
 @Injectable({
@@ -157,6 +164,41 @@ export class PreferencesService {
     return this.getPreferences().contractLayout;
   }
 
+  getContractSort(provider: ClientContractProvider): ContractTableSort {
+    const preferences = this.getPreferences();
+    const user = this.auth.getCurrentUser();
+    if (!user?.id) return { ...DEFAULT_CONTRACT_SORT };
+    const cached = preferences.userId === user.id ? preferences.contractSortPreferences?.[provider] : undefined;
+    const authenticated = normalizeContractSortPreferences(user.preferences?.contractSortPreferences)[provider];
+    return { ...(cached ?? authenticated ?? DEFAULT_CONTRACT_SORT) };
+  }
+
+  /** The existing preferences PATCH merges only this provider; no extra GET.
+   * Keep the confirmed write alive if the page is left while saving. */
+  saveContractSort(provider: ClientContractProvider, sort: ContractTableSort): Observable<UserPreferences> {
+    const userId = this.auth.getCurrentUser()?.id;
+    if (!userId) throw new Error('Utilizador não autenticado.');
+    return this.updateUserPreferences(userId, { contractSortPreferences: { [provider]: sort } }).pipe(
+      map(response => {
+        const confirmed = response.contractSortPreferences?.[provider];
+        if (!confirmed || !sameContractSort(confirmed, sort)) throw new Error('A API não confirmou a ordenação.');
+        return response;
+      }),
+      tap(response => {
+        if (this.auth.getCurrentUser()?.id !== userId) return;
+        this.setLocalPreferences({
+          userId,
+          contractSortPreferences: {
+            ...normalizeContractSortPreferences(this.auth.getCurrentUser()?.preferences?.contractSortPreferences),
+            ...(this.getPreferences().userId === userId ? this.getPreferences().contractSortPreferences : {}),
+            [provider]: response.contractSortPreferences![provider]!,
+          },
+        });
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+  }
+
   getTheme(): AppTheme {
     return this.getPreferences().theme;
   }
@@ -195,6 +237,7 @@ export class PreferencesService {
       contractLayout:
         source.contractLayout === 'pro' ? 'pro' : 'light',
       theme: source.theme === 'dark' ? 'dark' : 'light',
+      contractSortPreferences: normalizeContractSortPreferences(source.contractSortPreferences),
     };
   }
 }

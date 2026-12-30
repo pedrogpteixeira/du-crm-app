@@ -6,6 +6,10 @@
     </div>
 
     <div class="header-actions">
+      <a *ngIf="isSuperAdmin" class="filters-toggle-button individual-autos-link" routerLink="/home/autos/individual">
+        <span class="material-symbols-rounded" aria-hidden="true">percent</span>
+        Comissões individuais
+      </a>
       <button
         *ngIf="isSuperAdmin"
         type="button"

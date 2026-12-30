@@ -1,3 +1,4 @@
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
 import {
@@ -78,6 +79,7 @@ interface DiscountFormValue {
 @Component({
   selector: 'app-tariff-edit',
   imports: [
+    EnterActionDirective,
     LoadingSkeleton,
     CommonModule,
     FormsModule,
@@ -279,6 +281,8 @@ export class TariffEdit implements OnInit {
   }
 
   searchTariffs(): void {
+    if (this.isSearching) return;
+
     const filters: SimulationTariffFilters = {
       name: this.filters.name.trim() || undefined,
       companyId: this.filters.companyId || undefined,

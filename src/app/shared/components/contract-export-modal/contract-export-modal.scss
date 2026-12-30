@@ -612,3 +612,6 @@ input:disabled {
     &:disabled { opacity: .35; cursor: default; }
   }
 }
+
+.scope-options.report-scope { grid-template-columns: minmax(0, 1fr); }
+.report-note { font-size: 12px; color: inherit; margin: 0 0 12px; opacity: .8; }

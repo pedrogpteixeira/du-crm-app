@@ -1,3 +1,4 @@
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { AutoFilterEditor, AutoFilterField, resetAutoFilterFields, normalizeFilterSearch } from '../auto-filter-editor/auto-filter-editor';
 import { CommonModule } from '@angular/common';
 import {
@@ -43,7 +44,7 @@ type MultiSelectFilterKey =
 
 @Component({
   selector: 'app-auto-items-filters',
-  imports: [AutoFilterEditor, AutoFilterField, CommonModule, FormsModule],
+  imports: [EnterActionDirective, AutoFilterEditor, AutoFilterField, CommonModule, FormsModule],
   templateUrl: './auto-items-filters.html',
   styleUrl: './auto-items-filters.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

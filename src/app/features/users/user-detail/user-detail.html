@@ -48,7 +48,7 @@
     </button>
   </div>
 
-  <app-loading-skeleton layout="detail" label="A carregar utilizador..." [rows]="3" *ngIf="isLoading" />
+  <app-loading-skeleton layout="detail" variant="user-detail" label="A carregar utilizador..." [rows]="2" *ngIf="isLoading && !user" />
 
   <p class="error-message" *ngIf="errorMessage">
     {{ errorMessage }}

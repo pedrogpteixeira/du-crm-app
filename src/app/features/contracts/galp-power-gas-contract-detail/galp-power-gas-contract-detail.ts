@@ -117,10 +117,10 @@ interface EditableContractForm {
   moradaInstalacao: string;
   moradaFaturacao: string;
 
-  faturaEletronica: boolean;
+  faturaEletronica: boolean | null;
   emailFaturaEletronica: string;
-  sva: boolean;
-  debitoDireto: boolean;
+  sva: boolean | null;
+  debitoDireto: boolean | null;
   iban: string;
 
   cartaoContinente: string;
@@ -1000,6 +1000,7 @@ export class GalpPowerGasContractDetail implements OnInit {
     const fieldValidationError = getContractFormValidationError(
       this.editForm as unknown as Record<string, unknown>,
       {
+        requireCommercialChoices: true,
         originalElectronicInvoice: this.originalEditForm,
         validateCpe: this.shouldShowLuzFields(),
         validateCui: this.shouldShowGasFields(),
@@ -1630,10 +1631,10 @@ export class GalpPowerGasContractDetail implements OnInit {
         moradaInstalacao: contract.moradaInstalacao ?? '',
         moradaFaturacao: contract.moradaFaturacao ?? '',
 
-        faturaEletronica: Boolean(contract.faturaEletronica),
+        faturaEletronica: typeof contract.faturaEletronica === 'boolean' ? contract.faturaEletronica : null,
         emailFaturaEletronica: contract.faturaEletronica ? (contract.emailFaturaEletronica ?? '') : '',
-        sva: Boolean(contract.sva),
-        debitoDireto: Boolean(contract.debitoDireto),
+        sva: typeof contract.sva === 'boolean' ? contract.sva : null,
+        debitoDireto: typeof contract.debitoDireto === 'boolean' ? contract.debitoDireto : null,
         iban: contract.iban ?? '',
 
         cartaoContinente: contract.cartaoContinente ?? '',
@@ -1863,8 +1864,8 @@ export class GalpPowerGasContractDetail implements OnInit {
     this.assignChangedValue(
       payload,
       'faturaEletronica',
-      this.editForm.faturaEletronica,
-      this.originalEditForm.faturaEletronica,
+      this.editForm.faturaEletronica ?? undefined,
+      this.originalEditForm.faturaEletronica ?? undefined,
     );
     const invoiceEmail = this.editForm.faturaEletronica
       ? this.editForm.emailFaturaEletronica.trim()
@@ -1872,12 +1873,12 @@ export class GalpPowerGasContractDetail implements OnInit {
     if (invoiceEmail !== this.originalEditForm.emailFaturaEletronica) {
       payload.emailFaturaEletronica = invoiceEmail;
     }
-    this.assignChangedValue(payload, 'sva', this.editForm.sva, this.originalEditForm.sva);
+    this.assignChangedValue(payload, 'sva', this.editForm.sva ?? undefined, this.originalEditForm.sva ?? undefined);
     this.assignChangedValue(
       payload,
       'debitoDireto',
-      this.editForm.debitoDireto,
-      this.originalEditForm.debitoDireto,
+      this.editForm.debitoDireto ?? undefined,
+      this.originalEditForm.debitoDireto ?? undefined,
     );
     this.assignChangedValue(payload, 'iban', this.editForm.iban, this.originalEditForm.iban);
     this.assignChangedValue(
@@ -2007,7 +2008,7 @@ export class GalpPowerGasContractDetail implements OnInit {
       controleQualidade: '',
       codigoRegistoCE: '',
       nomeRegistoCE: '',
-      estado: 'Pedido de chamada',
+      estado: 'Pedido de Chamada',
       motivoAnulacao: '',
       motivoAnulacaoOutras: '',
 
@@ -2023,10 +2024,10 @@ export class GalpPowerGasContractDetail implements OnInit {
       moradaInstalacao: '',
       moradaFaturacao: '',
 
-      faturaEletronica: false,
+      faturaEletronica: null as boolean | null,
       emailFaturaEletronica: '',
-      sva: false,
-      debitoDireto: false,
+      sva: null as boolean | null,
+      debitoDireto: null as boolean | null,
       iban: '',
 
       cartaoContinente: '',
@@ -2062,16 +2063,16 @@ export class GalpPowerGasContractDetail implements OnInit {
 
   getStatusClass(status: GalpPowerGasContractStatus): string {
     const classes: Record<GalpPowerGasContractStatus, string> = {
-      'Pedido de chamada': 'status-call-request',
+      'Pedido de Chamada': 'status-call-request',
       'Em validação': 'status-validation',
-      'Pendente de Assinatura Digital': 'status-signature',
+      'Pendente Assinatura Digital': 'status-signature',
       'Não Conformidade': 'status-non-compliance',
       'Não Conformidade Plataforma 3M': 'status-non-compliance',
       'Documentos Enviados': 'status-docs-sent',
       'Sem Registo': 'status-call-done',
       'Registo Plataforma Galp': 'status-signature',
       'Pendente Docs': 'status-docs',
-      'Em ativação': 'status-assigned',
+      'Em Ativação': 'status-assigned',
       Ativo: 'status-active',
       'Parcialmente Baixa': 'status-partial-low',
       Cancelado: 'status-cancelled',
@@ -2128,8 +2129,8 @@ export class GalpPowerGasContractDetail implements OnInit {
     });
   }
 
-  formatBoolean(value: boolean): string {
-    return value ? 'Sim' : 'Não';
+  formatBoolean(value: boolean | null | undefined): string {
+    return value === true ? 'Sim' : value === false ? 'Não' : '-';
   }
 
   formatDate(date: string): string {

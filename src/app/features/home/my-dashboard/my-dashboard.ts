@@ -1,6 +1,5 @@
-import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -14,7 +13,7 @@ import { Tickets } from '../../tickets/tickets/tickets';
 
 @Component({
   selector: 'app-my-dashboard',
-  imports: [LoadingSkeleton, CommonModule, Tickets],
+  imports: [CommonModule, Tickets],
   templateUrl: './my-dashboard.html',
   styleUrl: './my-dashboard.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,18 +42,27 @@ export class MyDashboard {
   get pendingDocsCount(): number { return this.stateCount('Pendente Docs'); }
   get totalPending(): number { return this.data()?.totals.contracts ?? 0; }
 
-  contracts(): DashboardPendingContract[] {
-    return [...(this.data()?.contracts ?? [])].sort((a, b) => this.timestamp(b.updatedAt) - this.timestamp(a.updatedAt));
-  }
+  readonly contracts = computed(() =>
+    [...(this.data()?.contracts ?? [])].sort((a, b) => this.timestamp(b.updatedAt) - this.timestamp(a.updatedAt))
+  );
+
+  private readonly ticketsByContract = computed(() => {
+    const counts = new Map<string, number>();
+    for (const ticket of this.data()?.tickets ?? []) {
+      counts.set(ticket.contractId, (counts.get(ticket.contractId) ?? 0) + 1);
+    }
+    return counts;
+  });
 
   companyName(contract: DashboardPendingContract): string {
     return getContractCompanyName(contract.companyId, contract.contractId);
   }
 
   statusColor(status: string | null): string { return getContractStatusColor(status ?? ''); }
+  isNonCompliance(status: string | null): boolean { return ['nao conformidade', 'nao conformidade broker', 'nao conformidade plataforma 3m'].includes(this.normalize(status ?? '')); }
 
   ticketCount(contractId: string): number {
-    return (this.data()?.tickets ?? []).filter((ticket) => ticket.contractId === contractId).length;
+    return this.ticketsByContract().get(contractId) ?? 0;
   }
 
   contractRoute(contract: DashboardPendingContract): string[] | null {

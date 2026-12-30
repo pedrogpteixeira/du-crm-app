@@ -1,0 +1,117 @@
+<section class="reentry-page contracts-page">
+  <header class="page-header">
+    <div>
+      <span class="breadcrumb">Gestão de contratos</span>
+      <h1>Reentrada CPE/CUI</h1>
+      <p>Pontos de fornecimento que já cumpriram o prazo de reentrada da respetiva comercializadora.</p>
+    </div>
+    <div class="header-actions">
+      <a routerLink="/home/companies" class="button secondary"><span class="material-symbols-rounded" aria-hidden="true">settings</span> Configurar prazos</a>
+      <button type="button" class="button secondary" (click)="refresh()" [disabled]="loading()"><span class="material-symbols-rounded" aria-hidden="true">refresh</span> Atualizar</button>
+      <app-contract-table-settings [filtersOpen]="filtersOpen()" [activeFilterCount]="activeFilterCount"
+        [showColumns]="false" [sortFields]="sortFields" [sortValue]="sortValue()" [savedSort]="sortValue()"
+        [defaultSort]="defaultSort" sortTitle="Ordenar pontos elegíveis"
+        (filtersRequested)="toggleFilters()" (sortRequested)="changeSort($event)" />
+      <button type="button" class="button primary export-button" (click)="openExport()" [disabled]="!canExport()">
+        <span class="material-symbols-rounded" aria-hidden="true">download</span> Exportar Excel
+      </button>
+    </div>
+  </header>
+
+  @if (filtersOpen()) {
+    <section class="card filters-card">
+      <app-contract-catalogue-filters [state]="filterState" [quickKeys]="quickKeys" [focusRequest]="focusRequest"
+      [entityOptions]="filterState.entityOptions" providerLabel="Reentrada CPE/CUI"
+      resultLabel="pontos encontrados" [loadedCount]="response()?.total ?? 0" [isLoading]="loading()"
+      (closed)="closeFilters()" (applied)="applyFilters($event)" />
+    </section>
+  }
+
+  <div class="metrics" aria-label="Resumo dos resultados">
+    @for (metric of [
+      { label: 'Pontos elegíveis', value: response()?.total, icon: 'event_available' },
+      { label: 'CPE elegíveis', value: response()?.cpe, icon: 'bolt' },
+      { label: 'CUI elegíveis', value: response()?.cui, icon: 'local_fire_department' },
+      { label: 'Contratos distintos', value: response()?.contractCount, icon: 'description' }
+    ]; track metric.label) {
+      <div class="metric">
+        <span class="metric-icon material-symbols-rounded" aria-hidden="true">{{ metric.icon }}</span>
+        <div><span class="metric-label">{{ metric.label }}</span>
+          @if (loading()) { <span class="metric-placeholder"></span> }
+          @else { <strong>{{ metric.value == null ? '—' : (metric.value | number) }}</strong> }
+        </div>
+      </div>
+    }
+  </div>
+
+  @if (activeFilterCount > 0) {
+    <div class="card applied-filters">
+      <span class="applied-label"><span class="material-symbols-rounded" aria-hidden="true">filter_alt</span> Filtros aplicados</span>
+      <app-contract-filter-summary [state]="filterState" [entityOptions]="filterState.entityOptions"
+        (editRequested)="editFilter($event)" />
+    </div>
+  }
+
+  <section class="card results" [attr.aria-busy]="loading()">
+    <div class="results-header">
+      <div><h2>Pontos elegíveis</h2><p>Último registo com data de referência por ponto e comercializadora. Cada fornecimento de um contrato dual é analisado separadamente.</p></div>
+      @if (response() && !loading()) { <span class="result-count">{{ response()?.total | number }} pontos</span> }
+    </div>
+    @if (loading()) {
+      <div class="table-scroll">
+        <app-loading-skeleton layout="table" [rows]="6" [columns]="8" [showHeader]="true" [minWidth]="1140"
+          gridColumns="minmax(190px, 1.4fr) minmax(140px, 1fr) minmax(190px, 1.2fr) minmax(135px, .9fr) minmax(120px, .8fr) minmax(88px, .55fr) minmax(125px, .8fr) minmax(100px, .7fr)"
+          label="A carregar pontos elegíveis..." />
+      </div>
+    } @else if (error()) {
+      <div class="empty-state" role="alert">
+        <span class="material-symbols-rounded" aria-hidden="true">error</span>
+        <strong>{{ error() }}</strong>
+        <button type="button" class="button secondary" (click)="refresh()">Tentar novamente</button>
+      </div>
+    } @else if (!response()?.rows?.length) {
+      <div class="empty-state">
+        <span class="material-symbols-rounded" aria-hidden="true">search_off</span>
+        <strong>Nenhum ponto elegível encontrado</strong>
+        <p>{{ companies().length ? 'Experimenta alterar os filtros.' : 'Não existem prazos de reentrada configurados para as comercializadoras suportadas.' }}</p>
+      </div>
+    } @else {
+      <div class="table-scroll">
+        <table>
+          <colgroup><col class="col-client"/><col class="col-company"/><col class="col-point"/><col class="col-status"/><col class="col-date"/><col class="col-days"/><col class="col-date"/><col class="col-action"/></colgroup>
+          <thead><tr><th>Cliente / Empresa</th><th>Comercializadora</th><th>Ponto de fornecimento</th><th>Estado</th><th>Referência</th><th>Prazo</th><th>Elegível desde</th><th>Ações</th></tr></thead>
+          <tbody>
+            @for (row of response()?.rows; track rowKey(row)) {
+              <tr>
+                <td><strong>{{ row.clientName || '—' }}</strong><small>NIF: {{ row.nif ?? '—' }}</small>@if (row.team) { <small>{{ row.team }}</small> }</td>
+                <td>{{ row.companyName }}@if (!row.companyActive) { <small>Inativa</small> }</td>
+                <td><span class="type-badge" [class.gas]="row.type === 'CUI'">{{ row.type }}</span><strong class="identifier">{{ row.identifier }}</strong></td>
+                <td><span class="status" [style.background-color]="row.status ? statusColor(row.status) : null" [class.has-status]="!!row.status">{{ row.status ? canonicalState(row.status) : '—' }}</span></td>
+                <td>{{ row.referenceDate | date:'dd/MM/yyyy' }}<small>{{ row.source === 'deactivation' ? 'Baixa' : 'Ativação' }}</small></td>
+                <td>{{ row.requiredDays }} dias</td>
+                <td><strong class="eligible">{{ row.eligibleAt | date:'dd/MM/yyyy' }}</strong><small>{{ row.daysSinceEligible === 0 ? 'Há menos de 1 dia' : 'Há ' + row.daysSinceEligible + (row.daysSinceEligible === 1 ? ' dia' : ' dias') }}</small></td>
+                <td><a class="button secondary compact" [routerLink]="['/home/contracts', row.provider, row.contractId]"><span class="material-symbols-rounded" aria-hidden="true">open_in_new</span> Abrir</a></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    <footer class="pagination">
+      <span aria-live="polite">{{ loading() ? 'A carregar...' : error() ? 'Consulta indisponível' : firstRow() + '–' + lastRow() + ' de ' + (response()?.total ?? 0) }}</span>
+      <div class="pagination-actions">
+        <label>Por página <select name="pageSize" [ngModel]="pageSize()" (ngModelChange)="changePageSize($event)" [disabled]="loading()">
+          @for (size of pageSizes; track size) { <option [ngValue]="size">{{ size }}</option> }
+        </select></label>
+        <button class="button secondary compact" type="button" aria-label="Página anterior" [disabled]="loading() || page() === 1" (click)="changePage(page() - 1)"><span class="material-symbols-rounded" aria-hidden="true">chevron_left</span></button>
+        <span>Página {{ page() }} de {{ totalPages() }}</span>
+        <button class="button secondary compact" type="button" aria-label="Página seguinte" [disabled]="loading() || page() >= totalPages()" (click)="changePage(page() + 1)"><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></button>
+      </div>
+    </footer>
+  </section>
+  <p class="footnote"><span class="material-symbols-rounded" aria-hidden="true">info</span> A elegibilidade é relativa apenas ao prazo configurado. Não garante que o fornecimento esteja livre de outros impedimentos.</p>
+  @if (exportReport(); as report) {
+    <app-contract-export-modal [report]="report" supplierLabel="Reentrada CPE/CUI"
+      [filteredTotal]="response()?.total ?? 0" (close)="closeExport()" (exported)="closeExport()" />
+  }
+</section>

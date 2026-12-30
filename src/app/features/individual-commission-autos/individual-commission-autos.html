@@ -1,0 +1,191 @@
+<section class="page">
+  <section class="panel controls-panel">
+    <header class="section-toolbar">
+      <div><h2>{{mode()==='create'?'Gerar Auto':'Consultar Autos'}}</h2><p>Comissões por membro, independentes da conta corrente da equipa.</p></div>
+      <div class="view-actions"><div class="mode-switch" role="group" aria-label="Modo dos Autos individuais">
+        <button type="button" class="tab" [class.active]="mode()==='create'" [attr.aria-pressed]="mode()==='create'" [disabled]="busy()" (click)="setMode('create')"><span class="material-symbols-rounded" aria-hidden="true">add</span> Novo Auto</button>
+        <button type="button" class="tab" [class.active]="mode()==='history'" [attr.aria-pressed]="mode()==='history'" [disabled]="busy()" (click)="setMode('history')"><span class="material-symbols-rounded" aria-hidden="true">history</span> Histórico</button>
+      </div>
+      @if(mode()==='create'){
+        <button type="button" class="primary view-action" [disabled]="!valid() || busy()" (click)="calculate()"><span class="material-symbols-rounded" aria-hidden="true">calculate</span>{{previewBusy()?'A calcular…':'Pré-visualizar'}}</button>
+      } @else {
+        <button type="button" class="secondary view-action" [disabled]="busy() || !teamId()" (click)="loadHistory()"><span class="material-symbols-rounded" aria-hidden="true">refresh</span> Atualizar</button>
+      }
+      </div>
+    </header>
+    <div class="control-grid">
+      <label>Equipa<select [ngModel]="teamId()" (ngModelChange)="selectTeam($event)" [disabled]="busy()">
+        @if(!teams().length){<option value="">Sem equipas disponíveis</option>}
+        @for(team of teams();track team.id){<option [value]="team.id">{{team.name}}</option>}
+      </select></label>
+      @if(mode()==='create'){
+        <label>Comercializadora<select [ngModel]="provider()" (ngModelChange)="provider.set($event);resetPreview()" [disabled]="busy()">
+          @for(p of providers;track p.key){<option [value]="p.key">{{p.name}}</option>}
+        </select></label>
+        <div class="date-range">
+        <label>Ativação · início<input type="date" [ngModel]="start()" (ngModelChange)="start.set($event);resetPreview()" [disabled]="busy()"/></label>
+        <label>Ativação · fim<input type="date" [ngModel]="end()" (ngModelChange)="end.set($event);resetPreview()" [disabled]="busy()"/></label>
+        </div>
+      }
+    </div>
+    @if(error()){<p role="alert" class="error">{{error()}}</p>}
+    @else if(!teamsBusy() && !teams().length){<p class="empty">Não tens equipas autorizadas para comissões individuais.</p>}
+  </section>
+  @if(mode()==='create' && (teamsBusy() || previewBusy())){
+    <section class="panel" aria-busy="true">
+      <header class="panel-header results-heading"><div><h2>Pré-visualização</h2></div></header>
+      <app-loading-skeleton layout="table" [rows]="5" [columns]="9" [showHeader]="true" [minWidth]="1050"/>
+    </section>
+  } @else if(mode()==='create' && !displayed() && !partnerPreview() && !error() && teams().length){
+    <section class="panel"><header class="panel-header results-heading"><h2>Pré-visualização</h2></header>
+      <div class="empty"><span class="material-symbols-rounded" aria-hidden="true">receipt_long</span><strong>Seleciona o período e pré-visualiza o Auto</strong><p>Consulta os valores calculados para o período.</p></div>
+    </section>
+  }
+  @if(mode()==='history'){
+    <section class="panel">
+      <header class="panel-header results-heading"><h2>Histórico de Autos</h2></header>
+      @if(historyError()){<p class="error" role="alert">{{historyError()}}</p>}
+      @if(historyBusy() && !history().length){<app-loading-skeleton layout="table" [rows]="5" [columns]="8" [showHeader]="true" [minWidth]="880"/>}
+      @else {
+        <div class="table-scroll"><table class="history-table"><thead><tr><th>Comercializadora</th><th>Período</th><th>Emitido por</th><th>Contratos</th><th>Comissão total</th><th>Pago</th><th>Por pagar</th><th class="actions-cell">Ações</th></tr></thead><tbody>
+          @for(row of history();track row.id){
+            <tr><td><strong>{{providerName(row.provider)}}</strong></td><td>{{row.periodStart | date:'dd/MM/yyyy':'UTC'}} – {{inclusiveEnd(row.periodEnd) | date:'dd/MM/yyyy':'UTC'}}</td><td>{{row.createdByName}}<small>{{row.createdAt | date:'dd/MM/yyyy HH:mm'}}</small></td><td>{{row.itemCount}}</td><td class="amount">{{money(row.totalCents)}}</td><td>{{row.paidCents===undefined?'—':money(row.paidCents)}}</td><td>{{row.outstandingCents===undefined?'—':money(row.outstandingCents)}}</td><td class="actions-cell"><div class="buttons row-actions"><button class="secondary" [disabled]="busy()" (click)="open(row)">Abrir</button><button class="secondary" [disabled]="busy()" (click)="exportAuto(row)" aria-label="Exportar Auto para Excel"><span class="material-symbols-rounded">download</span>{{exportId()===row.id?'A exportar…':'Excel'}}</button>
+              @if(showDelete(row)){
+                <button type="button" class="danger-outline delete-auto" [disabled]="busy() || !canDelete(row)" (click)="beginDelete(row)" [attr.title]="deleteTitle(row)" [attr.aria-label]="deleteTitle(row)"><span class="material-symbols-rounded" aria-hidden="true">delete</span></button>
+              }
+            </div></td></tr>
+          }
+          @if(!history().length){<tr><td colspan="8" class="empty">Sem Autos individuais emitidos.</td></tr>}
+        </tbody></table></div>
+        @if(nextAfter()){<div class="more"><button class="secondary" [disabled]="busy()" (click)="loadHistory(true)">{{historyBusy()?'A carregar…':'Carregar mais'}}</button></div>}
+      }
+    </section>
+  }
+  @if(partnerPreview();as draft){
+    <section class="panel">
+      <header class="section-header"><div><h2>Pré-visualização dos parceiros</h2><p>{{draft.teamName}} · {{providerName(draft.provider)}}</p></div></header>
+      <div class="pending-settlement" role="status"><span class="material-symbols-rounded" aria-hidden="true">info</span><div><strong>Emissão temporariamente indisponível</strong><p>A comissão do administrador e o total recebido ainda não estão definidos. Os valores seguintes são apenas de consulta; não geram pagamentos nem Autos.</p></div></div>
+      <div class="metrics partner-metrics">
+        <div><small>Contratos calculados</small><strong>{{draft.pendingPartnerItems.length}}</strong></div>
+        <div><small>Comissões dos parceiros</small><strong>{{money(draft.partnerCents)}}</strong></div>
+        <div><small>Por validar / excluídos</small><strong>{{draft.issues.length}}</strong></div>
+      </div>
+      @if(draft.pendingPartnerItems.length){
+        <div class="table-scroll"><table class="items"><thead><tr><th>Cliente / Empresa</th><th>Ativação</th><th>Parceiro</th><th>Método de cálculo</th><th>Dados de cálculo</th><th>Comissão do parceiro</th></tr></thead><tbody>
+          @for(item of draft.pendingPartnerItems;track item.contractId){
+            <tr><td>@if(contractRoute(draft.provider,item.contractId);as route){<a class="contract-link" [routerLink]="route" target="_blank" rel="noopener noreferrer" title="Abrir contrato num novo separador"><span>{{item.clientName || item.contractId}}</span><span class="material-symbols-rounded" aria-hidden="true">open_in_new</span></a>} @else {<strong>{{item.clientName || item.contractId || '—'}}</strong>}<small>{{item.segment}} · {{item.productType}}</small></td><td>{{item.activationDate | date:'dd/MM/yyyy':'UTC'}}</td><td>{{item.memberName}}</td>
+            <td>{{item.method==='consumption-go'?'Consumo × GO':item.method==='portulogos-condominium'?'Tabela Condomínios':'Tabela Vantagem'}}</td>
+            <td>@if(item.method==='consumption-go'){<strong>{{item.consumption}} kWh · GO {{item.go}}</strong><small>{{(item.referenceRateBps ?? 0)/100}}% × {{(item.partnerRateBps ?? 0)/100}}%</small>} @else {<strong>{{item.power}} kVA</strong><small>Valor fixo</small>}</td>
+            <td class="amount">{{money(item.partnerCents)}}</td></tr>
+          }
+        </tbody></table></div>
+        <h3>Totais por parceiro</h3>
+        <div class="table-scroll"><table><thead><tr><th>Parceiro</th><th>Contratos</th><th>Comissão</th></tr></thead><tbody>@for(row of partnerTotals();track row.id){<tr><td>{{row.name}}</td><td>{{row.count}}</td><td class="amount">{{money(row.cents)}}</td></tr>}</tbody></table></div>
+      } @else {<p class="empty">Sem comissões de parceiros calculadas neste período.</p>}
+      @if(draft.issues.length){
+        <h3>Contratos por validar ou excluídos ({{draft.issues.length}})</h3>
+        <div class="table-scroll"><table><thead><tr><th>Cliente / Empresa</th><th>Motivo</th></tr></thead><tbody>@for(issue of draft.issues;track issue.contractId){<tr><td>@if(contractRoute(draft.provider,issue.contractId);as route){<a class="contract-link" [routerLink]="route" target="_blank" rel="noopener noreferrer" title="Abrir contrato num novo separador"><span>{{issue.clientName || issue.contractId}}</span><span class="material-symbols-rounded" aria-hidden="true">open_in_new</span></a>} @else {<strong>{{issue.clientName || issue.contractId || '—'}}</strong>}</td><td>{{issue.message}}</td></tr>}</tbody></table></div>
+      }
+    </section>
+  }
+  @if(detailBusy()){<section class="panel"><app-loading-skeleton layout="table" [rows]="5" [columns]="9" [showHeader]="true" [minWidth]="1050"/></section>}
+  @if(displayed();as data){
+    <section class="panel">
+      <header class="section-header">
+        <div><h2>{{detail()?'Detalhe do Auto':'Pré-visualização'}}</h2><p>{{data.teamName}} · {{providerName(data.provider)}}</p>
+          @if(detail();as issued){<p>{{issued.createdAt | date:'dd/MM/yyyy HH:mm'}} · {{issued.createdByName}}</p>}
+        </div>
+        @if(detail();as issued){<div class="buttons detail-actions">
+          <button class="secondary" (click)="validateAudit()" [disabled]="busy()"><span class="material-symbols-rounded">fact_check</span>{{auditBusy()?'A validar…':'Validar auditoria'}}</button>
+          <button class="primary" (click)="exportAuto(issued)" [disabled]="busy()"><span class="material-symbols-rounded">download</span>{{exportId()===issued.id?'A exportar…':'Exportar Excel'}}</button>
+          @if(showDelete(issued)){
+            <button type="button" class="danger-outline" (click)="beginDelete(issued)" [disabled]="busy() || !canDelete(issued)" [attr.title]="deleteTitle(issued)"><span class="material-symbols-rounded" aria-hidden="true">delete</span> Eliminar</button>
+          }
+          <button class="secondary" (click)="closeDetail()" [disabled]="busy()">Fechar</button>
+        </div>}
+        @else {<button class="primary" [disabled]="!data.itemCount || busy() || confirming()" (click)="confirming.set(true)">Emitir Auto</button>}
+      </header>
+      <div class="metrics" [class.payable-metrics]="data.formulaVersion>=3">
+        <div><small>Contratos elegíveis</small><strong>{{data.itemCount}}</strong></div>
+        <div><small>{{data.formulaVersion>=3?'Total a pagar':'Comissão total'}}</small><strong>{{money(data.totalCents)}}</strong></div>
+        @if(data.formulaVersion<3){
+          <div><small>Membros</small><strong>{{money(data.memberCents)}}</strong></div>
+          <div><small>Administrador</small><strong>{{money(data.adminCents)}}</strong></div>
+        }
+      </div>
+      @if(auditError()){<p role="alert" class="error">{{auditError()}}</p>}
+      @if(audit();as result){
+        <section class="audit-panel" aria-live="polite">
+          <header class="section-header"><div><h3>Auditoria do Auto</h3><p>{{result.checkedAt | date:'dd/MM/yyyy HH:mm'}}</p></div>
+            <span class="audit-status" [class.failed]="result.status==='failed'"><span class="material-symbols-rounded">{{result.status==='ok'?'check_circle':'error'}}</span>{{result.status==='ok'?'Registos reconciliados':'Inconsistências detetadas'}}</span>
+          </header>
+          <div class="audit-checks">
+            @for(check of result.checks;track check.code){
+              <div class="audit-check"><span class="material-symbols-rounded" [class.failed]="check.status==='failed'">{{check.status==='ok'?'check_circle':'error'}}</span><div><strong>{{check.label}}</strong><p>{{check.detail}}</p></div></div>
+            }
+          </div>
+          @if(result.issues.length){
+            <div class="table-scroll"><table><thead><tr><th>Tipo</th><th>Referência</th><th>Inconsistência</th></tr></thead><tbody>
+              @for(issue of result.issues;track $index){<tr><td>{{issue.scope}}</td><td>{{issue.reference}}</td><td>{{issue.message}}</td></tr>}
+            </tbody></table></div>
+          }
+          <p class="audit-note">{{result.note}}</p>
+        </section>
+      }
+      @if(confirming() && preview();as p){
+        <div class="confirm" role="group" aria-label="Confirmar emissão">
+          <div><strong>Confirmar emissão de {{p.itemCount}} contratos?</strong><p>Os montantes ficam registados definitivamente. {{p.issues.length}} contratos excluídos não serão emitidos.</p></div>
+          <div class="buttons"><button class="secondary" [disabled]="busy()" (click)="confirming.set(false)">Cancelar</button><button class="primary" [disabled]="busy()" (click)="generate()">{{generating()?'A emitir…':'Confirmar emissão'}}</button></div>
+        </div>
+      }
+      @if(data.items.length && data.formulaVersion>=3){
+        <div class="table-scroll"><table class="items"><thead><tr><th>Cliente / Empresa</th><th>Ativação</th><th>Beneficiário</th><th>Método de cálculo</th><th>Dados de cálculo</th><th>Valor a pagar</th></tr></thead><tbody>
+          @for(item of data.items;track item.contractId){
+            <tr><td>@if(contractRoute(data.provider,item.contractId);as route){<a class="contract-link" [routerLink]="route" target="_blank" rel="noopener noreferrer" title="Abrir contrato num novo separador"><span>{{item.clientName || item.contractId}}</span><span class="material-symbols-rounded" aria-hidden="true">open_in_new</span></a>} @else {<strong>{{item.clientName || item.contractId || '—'}}</strong>}<small>{{item.segment}} · {{item.productType}}</small></td><td>{{item.activationDate | date:'dd/MM/yyyy':'UTC'}}</td><td>{{item.memberName}} @if(item.ownContract){<small>Contrato próprio</small>}</td>
+              <td>{{item.method==='consumption-go'?'Consumo × GO':item.method==='portulogos-condominium'?'Tabela Condomínios':'Tabela Vantagem'}}</td>
+              <td>@if(item.method==='consumption-go'){<strong>{{item.consumption}} kWh · GO {{item.go}}</strong><small>{{(item.referenceRateBps ?? 0)/100}}% × {{(item.partnerRateBps ?? 0)/100}}%</small>} @else {<strong>{{item.power}} kVA</strong><small>Valor fixo</small>}</td>
+              <td class="amount">{{money(item.totalCents)}}</td></tr>
+          }
+        </tbody></table></div>
+      } @else if(data.items.length){
+        <div class="table-scroll"><table class="items"><thead><tr><th>Cliente / Empresa</th><th>Ativação</th><th>Beneficiário</th><th>Consumo (kWh)</th><th>GO (€/MWh)</th><th>Percentagem</th><th>Comissão total</th><th>Membro</th><th>Administrador</th></tr></thead><tbody>
+          @for(item of data.items;track item.contractId){
+            <tr><td>@if(contractRoute(data.provider,item.contractId);as route){<a class="contract-link" [routerLink]="route" target="_blank" rel="noopener noreferrer" title="Abrir contrato num novo separador"><span>{{item.clientName || item.contractId}}</span><span class="material-symbols-rounded" aria-hidden="true">open_in_new</span></a>} @else {<strong>{{item.clientName || item.contractId || '—'}}</strong>}<small>{{item.productType}}</small></td><td>{{item.activationDate | date:'dd/MM/yyyy':'UTC'}}</td><td>{{item.memberName}} @if(item.ownContract){<small>Contrato próprio</small>}</td><td>{{item.consumption}}</td><td>{{item.go}}</td><td>{{(item.ownContract?10000:item.memberRateBps)/100}}%</td><td class="amount">{{money(item.totalCents)}}</td><td>{{money(item.memberCents)}}</td><td>{{money(item.adminCents)}}</td></tr>
+          }
+        </tbody></table></div>
+      } @else {<p class="empty">Não existem contratos elegíveis neste período.</p>}
+      @if(detail();as issued){
+        <app-individual-auto-payments [auto]="issued" [parentBusy]="auditBusy() || !!exportId() || !!deleteTarget() || deleting()" (operationBusy)="paymentsBusy.set($event)" (summary)="updatePaymentSummary($event)"/>
+      } @else if(beneficiaries().length){
+        <h3>{{data.formulaVersion>=3?'Comissões a pagar por utilizador':'Repartição por utilizador'}}</h3>
+        <div class="table-scroll"><table><thead><tr><th>Utilizador</th><th>Comissão</th></tr></thead><tbody>
+          @for(row of beneficiaries();track row.id){<tr><td>{{row.name}}</td><td class="amount">{{money(row.cents)}}</td></tr>}
+        </tbody></table></div>
+      }
+      @if(preview();as p){
+        @if(p.issues.length){
+          <h3>Contratos excluídos ({{p.issues.length}})</h3>
+          <div class="table-scroll"><table><thead><tr><th>Cliente / Empresa</th><th>Motivo</th></tr></thead><tbody>
+            @for(issue of p.issues;track issue.contractId){<tr><td>@if(contractRoute(p.provider,issue.contractId);as route){<a class="contract-link" [routerLink]="route" target="_blank" rel="noopener noreferrer" title="Abrir contrato num novo separador"><span>{{issue.clientName || issue.contractId}}</span><span class="material-symbols-rounded" aria-hidden="true">open_in_new</span></a>} @else {<strong>{{issue.clientName || issue.contractId || '—'}}</strong>}</td><td>{{issue.message}}</td></tr>}
+          </tbody></table></div>
+        }
+      }
+    </section>
+  }
+  <dialog #deleteDialog class="delete-auto-dialog" aria-labelledby="individual-auto-delete-title" aria-describedby="individual-auto-delete-description" (cancel)="cancelDelete($event)">
+    <div class="delete-dialog-heading"><span class="material-symbols-rounded" aria-hidden="true">delete_forever</span><h2 id="individual-auto-delete-title">Eliminar Auto individual?</h2></div>
+    <p id="individual-auto-delete-description">Esta ação é irreversível. Os contratos não serão eliminados e poderão voltar a ser incluídos num Auto, se forem elegíveis.</p>
+    @if(deleteTarget();as target){
+      <div class="delete-auto-summary">
+        <strong>{{providerName(target.provider)}} · {{target.teamName}}</strong>
+        <small>{{target.periodStart | date:'dd/MM/yyyy':'UTC'}} – {{inclusiveEnd(target.periodEnd) | date:'dd/MM/yyyy':'UTC'}}</small>
+        <span>{{target.itemCount}} contratos · {{money(target.totalCents)}}</span>
+      </div>
+    }
+    <p>O Auto só pode ser eliminado se não tiver pagamentos registados.</p>
+    <div class="buttons delete-dialog-actions">
+      <button type="button" autofocus class="secondary" [disabled]="deleting()" (click)="cancelDelete()">Cancelar</button>
+      <button type="button" class="danger-filled" [disabled]="busy() || !deleteTarget()" (click)="confirmDelete()">{{deleting()?'A eliminar…':'Eliminar Auto'}}</button>
+    </div>
+  </dialog>
+</section>

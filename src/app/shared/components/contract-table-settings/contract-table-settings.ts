@@ -1,10 +1,17 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, ViewChild, ElementRef, OnDestroy } from '@angular/core';
 
+import { ContractSortControl } from '../contract-sort-control/contract-sort-control';
+import type { ContractTableField } from '../../../core/models/contract-table.model';
+import type { ContractTableSort } from '../../../core/utils/contract-table';
+import { DEFAULT_CONTRACT_SORT, sameContractSort } from '../../../core/utils/contract-sort-preferences';
+
 let nextSettingsId = 0;
 
-/** Shared table toolbar. Emits the existing actions without changing filters or preferences. */
+/** Shared table and Kanban toolbar. Keeps all actions in the existing settings popover. */
 @Component({
   selector: 'app-contract-table-settings',
+  standalone: true,
+  imports: [ContractSortControl],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './contract-table-settings.html',
   styleUrl: './contract-table-settings.scss',
@@ -12,18 +19,37 @@ let nextSettingsId = 0;
 export class ContractTableSettings implements OnDestroy {
   @Input() filtersOpen = false;
   @Input() activeFilterCount = 0;
+  @Input() showColumns = true;
   @Input() canCustomize = false;
+  @Input() defaultSort: Readonly<ContractTableSort> = DEFAULT_CONTRACT_SORT;
+  @Input() sortTitle = 'Ordenar contratos';
+  @Input() sortFields: readonly ContractTableField[] = [];
+  @Input() sortValue: ContractTableSort = { ...DEFAULT_CONTRACT_SORT };
+  @Input() savedSort: ContractTableSort = { ...DEFAULT_CONTRACT_SORT };
+  @Input() sortSaving = false;
+  @Input() sortError = '';
   @Output() readonly filtersRequested = new EventEmitter<void>();
   @Output() readonly columnsRequested = new EventEmitter<void>();
+  @Output() readonly sortRequested = new EventEmitter<ContractTableSort>();
 
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
+  @ViewChild(ContractSortControl, { static: true }) private sortControl!: ContractSortControl;
   readonly panelId = `contract-table-settings-${++nextSettingsId}`;
   expanded = false;
   private listeners?: AbortController;
 
   get active(): boolean {
-    return this.filtersOpen || this.activeFilterCount > 0;
+    return this.filtersOpen || this.activeFilterCount > 0 || this.sortActive;
+  }
+
+  get sortActive(): boolean {
+    return !sameContractSort(this.sortValue, this.defaultSort);
+  }
+
+  get sortSummary(): string {
+    const label = this.sortFields.find(field => field.key === this.sortValue.orderBy)?.label ?? 'Data de Atualização';
+    return label + ' · ' + (this.sortValue.order === 'asc' ? 'Mais antigos primeiro' : 'Mais recentes primeiro');
   }
 
   onToggle(): void {
@@ -53,11 +79,19 @@ export class ContractTableSettings implements OnDestroy {
   }
 
   requestColumns(): void {
-    if (!this.canCustomize) return;
+    if (!this.showColumns || !this.canCustomize) return;
     this.closeMenu();
     // The existing customization modal restores its previous focus when closed.
     this.trigger.nativeElement.focus({ preventScroll: true });
     this.columnsRequested.emit();
+  }
+
+  requestSort(): void {
+    if (!this.sortFields.length || this.sortSaving) return;
+    this.closeMenu();
+    // Restore focus to the visible trigger before the native dialog opens.
+    this.trigger.nativeElement.focus({ preventScroll: true });
+    this.sortControl.open();
   }
 
   ngOnDestroy(): void {

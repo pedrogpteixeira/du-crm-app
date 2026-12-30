@@ -43,7 +43,8 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 @Component({
   selector: 'app-galp-power-gas-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
+  imports: [
+    LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,
@@ -122,6 +123,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
       .getByFollowerId(userId, {
         offset: 5,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -137,6 +139,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           this.replaceWithResponse(response);
         },
         error: (error) => {
@@ -144,7 +147,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.resetLoadedContracts();
           this.errorMessage =
@@ -173,6 +176,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
         offset: column.nextOffset,
         estado: status,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -196,6 +200,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           const state = response.states.find((item) => item.estado === status);
 
           if (!state) {
@@ -229,7 +234,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },
@@ -238,11 +243,11 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
 
   getStatusClass(status: GalpPowerGasContractStatus): string {
     return {
-      'Pedido de chamada': 'status-call-request',
+      'Pedido de Chamada': 'status-call-request',
 
       'Em validação': 'status-validation',
 
-      'Pendente de Assinatura Digital': 'status-validation',
+      'Pendente Assinatura Digital': 'status-validation',
 
       'Não Conformidade': 'status-non-compliance',
       'Não Conformidade Plataforma 3M': 'status-non-compliance',
@@ -255,7 +260,7 @@ export class GalpPowerGasContracts extends ContractTableHost<GalpPowerGasContrac
 
       'Pendente Docs': 'status-docs',
 
-      'Em ativação': 'status-activation',
+      'Em Ativação': 'status-activation',
 
       Ativo: 'status-active',
 

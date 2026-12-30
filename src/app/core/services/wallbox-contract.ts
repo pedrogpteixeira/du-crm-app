@@ -12,7 +12,7 @@ import {
   ContractKanbanQuery,
   ContractListItemBase,
   ContractKanbanResponse,
-  buildContractFiltersParams,
+  buildContractKanbanParams,
 } from '../utils/contract-kanban';
 import {
   ContractTableQuery,
@@ -26,7 +26,7 @@ export type WallboxTipoProduto = 'Luz' | 'Luz + Gás' | 'Gás';
 export type WallboxContractStatus =
   | 'Pedido de Chamada'
   | 'Registo Plataforma Galp'
-  | 'Não conformidade'
+  | 'Não Conformidade'
   | 'Pendente Docs'
   | 'Documentos Enviados'
   | 'Em Ativação'
@@ -36,7 +36,7 @@ export type WallboxContractStatus =
 export const WALLBOX_CONTRACT_STATUSES: readonly WallboxContractStatus[] = [
   'Pedido de Chamada',
   'Registo Plataforma Galp',
-  'Não conformidade',
+  'Não Conformidade',
   'Pendente Docs',
   'Documentos Enviados',
   'Em Ativação',
@@ -332,7 +332,7 @@ export class WallboxContractService {
     userId: string,
     query: ContractKanbanQuery = {},
   ): Observable<ContractKanbanResponse<WallboxContractList>> {
-    const params = buildContractFiltersParams(query.filters, query.offset ?? 5, query.estado);
+    const params = buildContractKanbanParams(query);
 
     return this.http.get<ContractKanbanResponse<WallboxContractList>>(
       `${this.apiUrl}/api/contracts/wallbox/followers/${userId}`,

@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 
+import { autosLandingGuard, individualCommissionAdminGuard, individualCommissionScopeGuard } from './core/guards/individual-commission-scope.guard';
+import { supplyPointReentryGuard } from './core/guards/supply-point-reentry.guard';
 import { authGuard } from './core/guards/auth-guard';
 import { repsolBrokerAccessGuard } from './core/guards/repsol-broker-access-guard';
 import { guestGuard } from './core/guards/guest-guard';
@@ -55,11 +57,31 @@ export const routes: Routes = [
           import('./features/home/my-dashboard/my-dashboard').then((m) => m.MyDashboard),
       },
       {
+        path: 'autos/individual',
+        loadComponent: () => import('./features/individual-commission-autos/individual-commission-shell').then(m => m.IndividualCommissionShell),
+        children: [
+          {
+            path: '',
+            pathMatch: 'full',
+            canActivate: [individualCommissionScopeGuard],
+            loadComponent: () => import('./features/individual-commission-autos/individual-commission-autos').then(m => m.IndividualCommissionAutos),
+          },
+          {
+            path: 'agreements',
+            canActivate: [individualCommissionScopeGuard],
+            loadComponent: () => import('./features/individual-commission-agreements/individual-commission-agreements').then(m => m.IndividualCommissionAgreements),
+          },
+          {
+            path: 'access',
+            canActivate: [individualCommissionAdminGuard],
+            loadComponent: () => import('./features/admin/individual-commission-access/individual-commission-access').then(m => m.IndividualCommissionAccess),
+          },
+        ],
+      },
+      {
         path: 'autos',
-        canActivate: [roleIncludesGuard],
-        data: {
-          allowedRoles: ['Super Admin'],
-        },
+        pathMatch: 'full',
+        canActivate: [autosLandingGuard],
         loadComponent: () => import('./features/autos/autos').then((m) => m.Autos),
       },
       {
@@ -695,6 +717,11 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/supply-point-reentry',
+        canActivate: [supplyPointReentryGuard],
+        loadComponent: () => import('./features/admin/supply-point-reentry/supply-point-reentry').then(m => m.SupplyPointReentry),
+      },
+      {
         path: 'companies',
         canActivate: [roleIncludesGuard],
         canDeactivate: [(component: import('./features/admin/companies/companies').Companies) => component.canLeaveChargeback()],
@@ -777,6 +804,9 @@ export const routes: Routes = [
           },
         ],
       },
+      { path: 'individual-commissions/autos', redirectTo: 'autos/individual', pathMatch: 'full' },
+      { path: 'individual-commissions/agreements', redirectTo: 'autos/individual/agreements', pathMatch: 'full' },
+      { path: 'admin/individual-commissions', redirectTo: 'autos/individual/access', pathMatch: 'full' },
       {
         path: 'admin/backups',
         canActivate: [roleIncludesGuard],

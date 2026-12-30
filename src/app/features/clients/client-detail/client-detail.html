@@ -16,7 +16,7 @@
     </div>
   </header>
 
-  <app-loading-skeleton layout="detail" label="A carregar cliente..." [rows]="3" *ngIf="isLoading" />
+  <app-loading-skeleton layout="detail" [showDetailHeader]="false" label="A carregar cliente..." [rows]="3" *ngIf="isLoading" />
 
   <div class="state-card error" *ngIf="!isLoading && errorMessage">
     <span class="material-symbols-rounded">error</span>

@@ -1,56 +1,114 @@
-<section class="my-dashboard-page">
+<section class="my-dashboard-page" aria-labelledby="my-dashboard-title">
   <header class="dashboard-heading">
-    <div>
-      <span class="dashboard-kicker">Início</span>
-      <h1>As minhas pendências</h1>
-      <p>Contratos que precisam da tua atenção e Tickets associados ao teu utilizador.</p>
-    </div>
+    <span class="dashboard-kicker">Início</span>
+    <h1 id="my-dashboard-title">As minhas pendências</h1>
+    <p>Contratos que precisam da tua atenção e tickets associados ao teu utilizador.</p>
   </header>
 
-  <section class="summary-grid" aria-label="Resumo de pendências">
-    <article class="summary-card non-compliance">
-      <span class="material-symbols-rounded" aria-hidden="true">warning</span>
-      <div><span>Não Conformidade</span><strong>{{ loading() ? '—' : nonComplianceCount }}</strong></div>
-    </article>
-    <article class="summary-card non-compliance">
-      <span class="material-symbols-rounded" aria-hidden="true">sync_problem</span>
-      <div><span>Não Conformidade Broker</span><strong>{{ loading() ? '—' : brokerNonComplianceCount }}</strong></div>
-    </article>
-    <article class="summary-card pending-docs">
-      <span class="material-symbols-rounded" aria-hidden="true">description</span>
-      <div><span>Pendente Docs</span><strong>{{ loading() ? '—' : pendingDocsCount }}</strong></div>
-    </article>
-    <article class="summary-card total-pending">
-      <span class="material-symbols-rounded" aria-hidden="true">pending_actions</span>
-      <div><span>Total pendente</span><strong>{{ loading() ? '—' : totalPending }}</strong></div>
-    </article>
+  <section class="summary-grid" aria-label="Resumo de pendências" [attr.aria-busy]="loading()">
+    @for (metric of [
+      { label: 'Total pendente', value: totalPending, icon: 'pending_actions', tone: 'total' },
+      { label: 'Não Conformidade', value: nonComplianceCount, icon: 'warning', tone: 'danger' },
+      { label: 'Não Conformidade Broker', value: brokerNonComplianceCount, icon: 'sync_problem', tone: 'danger' },
+      { label: 'Pendente Docs', value: pendingDocsCount, icon: 'description', tone: 'warning' }
+    ]; track metric.label) {
+      <article class="metric-card" [attr.data-tone]="metric.tone">
+        <span class="metric-icon material-symbols-rounded" aria-hidden="true">{{ metric.icon }}</span>
+        <div class="metric-content">
+          <span class="metric-label">{{ metric.label }}</span>
+          @if (loading()) {
+            <span class="dashboard-bone metric-value-placeholder" aria-hidden="true"></span>
+          } @else {
+            <strong class="metric-value">{{ errorMessage() ? '—' : metric.value }}</strong>
+          }
+        </div>
+      </article>
+    }
   </section>
 
-  <section class="attention-section">
-    <div class="section-heading">
-      <div><span class="section-kicker">Pendências</span><h2>Contratos que necessitam de atenção</h2></div>
-      <span class="returned-count" *ngIf="!loading() && data()">{{ contracts().length }} apresentados · {{ data()?.totals?.ticketsForReturnedContracts ?? 0 }} tickets relacionados</span>
-    </div>
+  <section class="attention-section" aria-labelledby="pending-contracts-title" [attr.aria-busy]="loading()">
+    <header class="panel-heading">
+      <h2 id="pending-contracts-title">Contratos que necessitam de atenção</h2>
+      @if (loading()) {
+        <span class="dashboard-bone count-placeholder" aria-hidden="true"></span>
+      } @else if (data()) {
+        <div class="returned-count">
+          <span><strong>{{ contracts().length }}</strong> apresentados</span>
+          <span><strong>{{ data()?.totals?.ticketsForReturnedContracts ?? 0 }}</strong> tickets relacionados</span>
+        </div>
+      }
+    </header>
 
-    <app-loading-skeleton layout="list" label="A carregar contratos pendentes..." [rows]="4" *ngIf="loading()"/>
-    <div class="compact-state error" *ngIf="!loading() && errorMessage()"><span class="material-symbols-rounded">error</span><span>{{ errorMessage() }}</span><button type="button" (click)="retry()">Tentar novamente</button></div>
-    <div class="compact-state empty" *ngIf="!loading() && !errorMessage() && !contracts().length"><span class="material-symbols-rounded">task_alt</span><span>Não existem contratos que necessitem de atenção.</span></div>
-
-    <div class="contracts-list" *ngIf="!loading() && !errorMessage() && contracts().length">
-      <button class="contract-row" type="button" *ngFor="let contract of contracts()" [disabled]="!contractRoute(contract)" (click)="openContract(contract)">
-        <div class="contract-primary"><strong>{{ contract.nomeClienteEmpresa || '-' }}</strong><span>{{ companyName(contract) }}</span></div>
-        <span class="status-pill" [style.--status-color]="statusColor(contract.estado)">{{ contract.estado || '-' }}</span>
-        <div class="contract-meta"><span>NIF</span><strong>{{ contract.nif ?? '-' }}</strong></div>
-        <div class="contract-meta"><span>Atualizado</span><strong>{{ contract.updatedAt ? (contract.updatedAt | date:'dd/MM/yyyy HH:mm') : '-' }}</strong></div>
-        <div class="ticket-indicator" [class.has-tickets]="ticketCount(contract.contractId) > 0"><span class="material-symbols-rounded">confirmation_number</span><strong>{{ ticketCount(contract.contractId) }}</strong><span>{{ ticketCount(contract.contractId) === 1 ? 'Ticket' : 'Tickets' }}</span></div>
-        <span class="material-symbols-rounded row-arrow" aria-hidden="true">chevron_right</span>
-      </button>
-    </div>
-
-    <p class="more-note" *ngIf="!loading() && !errorMessage() && data()?.hasMoreContracts">Existem mais contratos pendentes do que os apresentados nesta página.</p>
+    @if (loading()) {
+      <div class="contracts-list" role="status" aria-label="A carregar contratos pendentes">
+        <ng-container *ngTemplateOutlet="contractColumns"></ng-container>
+        @for (row of [0, 1]; track row) {
+          <div class="pending-row placeholder-row" aria-hidden="true">
+            <div class="contract-primary"><span class="dashboard-bone"></span><span class="dashboard-bone short"></span></div>
+            <span class="dashboard-bone badge-placeholder"></span>
+            <span class="dashboard-bone short"></span>
+            <span class="dashboard-bone"></span>
+            <span class="dashboard-bone short"></span>
+            <span class="dashboard-bone arrow-placeholder"></span>
+          </div>
+        }
+      </div>
+    } @else if (errorMessage()) {
+      <div class="dashboard-state error" role="alert">
+        <span class="state-icon material-symbols-rounded" aria-hidden="true">error</span>
+        <strong>Pendências indisponíveis</strong>
+        <p>{{ errorMessage() }}</p>
+        <button class="dashboard-button" type="button" (click)="retry()">Tentar novamente</button>
+      </div>
+    } @else if (!contracts().length) {
+      <div class="dashboard-state empty">
+        <span class="state-icon material-symbols-rounded" aria-hidden="true">task_alt</span>
+        <strong>Não existem contratos que necessitem de atenção.</strong>
+      </div>
+    } @else {
+      <div class="contracts-list">
+        <ng-container *ngTemplateOutlet="contractColumns"></ng-container>
+        @for (contract of contracts(); track contract.id) {
+          <button class="pending-row" type="button" [disabled]="!contractRoute(contract)" (click)="openContract(contract)">
+            <div class="contract-primary">
+              <strong>{{ contract.nomeClienteEmpresa || '-' }}</strong>
+              <span>{{ companyName(contract) }}</span>
+            </div>
+            <div class="contract-cell">
+              <span class="mobile-label">Estado</span>
+              <span class="status-pill" [class.non-compliance]="isNonCompliance(contract.estado)" [class.pending-docs]="contract.estado === 'Pendente Docs'" [style.--status-color]="statusColor(contract.estado)">{{ contract.estado || '-' }}</span>
+            </div>
+            <div class="contract-cell">
+              <span class="mobile-label">NIF</span>
+              <span>{{ contract.nif ?? '-' }}</span>
+            </div>
+            <div class="contract-cell">
+              <span class="mobile-label">Atualizado</span>
+              <span>{{ contract.updatedAt ? (contract.updatedAt | date:'dd/MM/yyyy HH:mm') : '-' }}</span>
+            </div>
+            <div class="contract-cell">
+              <span class="mobile-label">Tickets</span>
+              <span class="ticket-indicator" [class.has-tickets]="ticketCount(contract.contractId) > 0">
+                <span class="material-symbols-rounded" aria-hidden="true">confirmation_number</span>
+                <strong>{{ ticketCount(contract.contractId) }}</strong>
+                <span class="visually-hidden">{{ ticketCount(contract.contractId) === 1 ? 'Ticket' : 'Tickets' }}</span>
+              </span>
+            </div>
+            <span class="material-symbols-rounded row-arrow" aria-hidden="true">chevron_right</span>
+          </button>
+        }
+      </div>
+      @if (data()?.hasMoreContracts) {
+        <p class="more-note"><span class="material-symbols-rounded" aria-hidden="true">info</span>Existem mais contratos pendentes do que os apresentados nesta página.</p>
+      }
+    }
   </section>
 
-  <section class="tickets-dashboard-section">
-    <app-tickets [embedded]="true"></app-tickets>
-  </section>
+  <app-tickets [embedded]="true"></app-tickets>
 </section>
+
+<ng-template #contractColumns>
+  <div class="contract-columns" aria-hidden="true">
+    <span>Cliente / Empresa</span><span>Estado</span><span>NIF</span><span>Atualizado</span><span>Tickets</span><span></span>
+  </div>
+</ng-template>

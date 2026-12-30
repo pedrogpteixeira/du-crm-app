@@ -4,12 +4,12 @@
   [open]="showPanel" [disabled]="disabled"
   (openRequested)="togglePanel()" (cancelRequested)="closePanel()"
   (applyRequested)="apply()" (clearRequested)="clearDraft()" (removeRequested)="removeDraft($event)">
-  <ng-template autoFilterField="search" fieldLabel="Pesquisa" fieldGroup="Identificação" [quick]="true">
+  <ng-template autoFilterField="search" let-applyButton fieldLabel="Pesquisa" fieldGroup="Identificação" [quick]="true">
       <label class="filter-field">
 
         <input aria-label="Pesquisa"
           type="search"
-          [(ngModel)]="draftFilters.search"
+          [(ngModel)]="draftFilters.search" [appEnterAction]="applyButton" enterkeyhint="search"
           [placeholder]="provider === 'meo-energias' ? 'Cliente, contrato, CPE, campanha, estado...' : 'Cliente, contrato, CPE, CUI, campanha, estado...'"
         />
       </label>

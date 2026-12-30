@@ -1,3 +1,4 @@
+import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
@@ -119,9 +120,9 @@ interface IberdrolaContractCreateForm {
   moradaFaturacaoCodigoPostal: string;
   moradaFaturacaoPais: string;
 
-  faturaEletronica: boolean;
+  faturaEletronica: boolean | null;
   emailFaturaEletronica: string;
-  debitoDireto: boolean;
+  debitoDireto: boolean | null;
   PEL: boolean;
   PELPlus: boolean;
   MGI: boolean;
@@ -149,6 +150,7 @@ interface ProfileUserWithTeamPositions extends ProfileUser {
 }
 
 import { EditableSelectCombobox } from '../../../shared/components/editable-select-combobox/editable-select-combobox';
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { ContractFieldMaskDirective } from '../../../shared/directives/contract-field-mask.directive';
 import { FileDropzone } from '../../../shared/components/file-dropzone/file-dropzone';
 import { ContractPreflightModal } from '../../../shared/components/contract-preflight-modal/contract-preflight-modal';
@@ -162,6 +164,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
     CommonModule,
     FormsModule,
     ContractFieldMaskDirective,
+    EnterActionDirective,
     FileDropzone,
     ContractPreflightModal,
   ],
@@ -287,6 +290,33 @@ export class IberdrolaContractCreate implements OnInit {
 
   readonly estadoOptions: readonly IberdrolaContractStatus[] = IBERDROLA_CONTRACT_STATUSES;
 
+  readonly creationCancellationReasons = cancellationReasonsFor('iberdrola');
+  creationCancellationReason = '';
+  creationCancellationDetail = '';
+
+  get canChooseCreationState(): boolean {
+    return canChooseContractCreationState(this.currentUser);
+  }
+
+  get creationState() {
+    return resolveContractCreationState(this.estadoOptions, this.contractForm.estado, this.currentUser);
+  }
+
+  get hasCustomCreationState(): boolean {
+    return this.creationState !== this.estadoOptions[0];
+  }
+
+  get isCreationCancellation(): boolean {
+    return this.hasCustomCreationState && isContractCancellationState(this.creationState);
+  }
+
+  get creationStateValidationError(): string | null {
+    return this.hasCustomCreationState
+      ? contractCreationStateError('iberdrola', this.creationState, this.contractForm, this.creationCancellationReason, this.creationCancellationDetail)
+      : null;
+  }
+
+
   readonly cicloHorarioOptions: IberdrolaCicloHorario[] = [
     'Simples',
     'Bi-Horário Diário',
@@ -354,9 +384,9 @@ export class IberdrolaContractCreate implements OnInit {
     moradaFaturacaoCodigoPostal: '',
     moradaFaturacaoPais: 'Portugal',
 
-    faturaEletronica: false,
+    faturaEletronica: null as boolean | null,
     emailFaturaEletronica: '',
-    debitoDireto: false,
+    debitoDireto: null as boolean | null,
     PEL: false,
     PELPlus: false,
     MGI: false,
@@ -498,6 +528,8 @@ export class IberdrolaContractCreate implements OnInit {
   }
 
   checkClientByNif(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client) return;
+
     if (!this.nif) {
       this.errorMessage = 'O NIF é obrigatório.';
       return;
@@ -554,6 +586,8 @@ export class IberdrolaContractCreate implements OnInit {
   }
 
   createClient(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client || !this.clientNotFound) return;
+
     if (!this.nif || !this.clientName.trim()) {
       this.errorMessage = 'O NIF e o nome do cliente são obrigatórios.';
       return;
@@ -679,7 +713,7 @@ export class IberdrolaContractCreate implements OnInit {
       return;
     }
 
-    this.contractForm.estado = this.estadoOptions[0];
+    if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
 
     if (!this.client) {
       this.errorMessage = 'É necessário identificar ou criar o cliente.';
@@ -690,6 +724,13 @@ export class IberdrolaContractCreate implements OnInit {
       this.errorMessage = 'Não foi possível identificar o utilizador autenticado.';
       return;
     }
+
+    this.contractForm.estado = this.creationState;
+    if (this.creationStateValidationError) {
+      this.errorMessage = this.creationStateValidationError;
+      return;
+    }
+
 
     if (!this.assignedUserId) {
       this.errorMessage = 'É obrigatório selecionar o utilizador atribuído.';
@@ -771,12 +812,13 @@ export class IberdrolaContractCreate implements OnInit {
     }
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Pedido de Contratação';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
 
     const fieldValidationError = getContractFormValidationError(
       this.contractForm as unknown as Record<string, unknown>,
       {
+        requireCommercialChoices: true,
         validateCpe: this.isProLayout() && this.shouldShowLuzFields(),
         validateCui: this.isProLayout() && this.shouldShowGasFields(),
         ibanMode: 'international',
@@ -972,7 +1014,7 @@ export class IberdrolaContractCreate implements OnInit {
     this.contractLayout = this.preferencesService.getContractLayout();
 
     if (this.isLightLayout()) {
-      this.contractForm.estado = 'Pedido de Contratação';
+      if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
     }
   }
 
@@ -1263,7 +1305,7 @@ export class IberdrolaContractCreate implements OnInit {
         ? this.customCampaign.trim()
         : this.contractForm.campanha;
 
-    const estado: IberdrolaContractStatus = this.estadoOptions[0];
+    const estado: IberdrolaContractStatus = this.creationState;
 
     const payload: CreateIberdrolaContractRequest = {
       indexed: this.contractForm.indexed === true,
@@ -1291,12 +1333,12 @@ export class IberdrolaContractCreate implements OnInit {
 
       teams: this.resolveContractTeams(),
 
-      faturaEletronica: this.contractForm.faturaEletronica,
+      faturaEletronica: this.contractForm.faturaEletronica ?? undefined,
       emailFaturaEletronica: this.contractForm.faturaEletronica
         ? this.contractForm.emailFaturaEletronica.trim()
         : '',
 
-      debitoDireto: this.contractForm.debitoDireto,
+      debitoDireto: this.contractForm.debitoDireto ?? undefined,
 
       PEL: this.contractForm.PEL,
 
@@ -1379,6 +1421,12 @@ export class IberdrolaContractCreate implements OnInit {
 
     if (this.canAccessInternalObservations) {
       this.addIfFilled(payload, 'observacoesInternas', this.buildInitialInternalObservation());
+    }
+
+    payload.estado = this.creationState;
+    if (this.hasCustomCreationState) {
+      Object.assign(payload, contractCreationStateFields('iberdrola', this.creationState, this.contractForm,
+        this.creationCancellationReason, this.creationCancellationDetail));
     }
 
     return payload;

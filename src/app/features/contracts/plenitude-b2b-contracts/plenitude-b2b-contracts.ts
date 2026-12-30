@@ -40,7 +40,8 @@ import { ContractListFiltersComponent } from '../../../shared/components/contrac
 @Component({
   selector: 'app-plenitude-b2b-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [ContractExportModalComponent, LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
+  imports: [
+    ContractExportModalComponent, LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings, CommonModule, RouterLink, FormsModule, ContractListFiltersComponent, ContractFilterSummaryComponent],
   templateUrl: './plenitude-b2b-contracts.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './plenitude-b2b-contracts.scss',
@@ -112,6 +113,7 @@ export class PlenitudeB2BContracts extends ContractTableHost<PlenitudeB2BContrac
       .getPlenitudeB2BContracts(userId, {
         offset: 5,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -127,6 +129,7 @@ export class PlenitudeB2BContracts extends ContractTableHost<PlenitudeB2BContrac
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           this.replaceWithResponse(response);
         },
         error: (error) => {
@@ -134,7 +137,7 @@ export class PlenitudeB2BContracts extends ContractTableHost<PlenitudeB2BContrac
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.resetLoadedContracts();
           this.errorMessage =
@@ -163,6 +166,7 @@ export class PlenitudeB2BContracts extends ContractTableHost<PlenitudeB2BContrac
         offset: column.nextOffset,
         estado: status,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -186,6 +190,7 @@ export class PlenitudeB2BContracts extends ContractTableHost<PlenitudeB2BContrac
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           const state = response.states.find((item) => item.estado === status);
 
           if (!state) {
@@ -219,7 +224,7 @@ export class PlenitudeB2BContracts extends ContractTableHost<PlenitudeB2BContrac
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },

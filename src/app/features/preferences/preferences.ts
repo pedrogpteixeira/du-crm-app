@@ -229,7 +229,8 @@ export class Preferences implements OnInit, OnDestroy {
   }
 
   private savePreferencesLocally(): void {
-    this.preferencesService.updateLocalPreferences(this.preferences);
+    const { contractSortPreferences: _sortPreferences, ...generalPreferences } = this.preferences;
+    this.preferencesService.updateLocalPreferences(generalPreferences);
 
     this.updateUnsavedChangesState();
     this.successMessage = '';

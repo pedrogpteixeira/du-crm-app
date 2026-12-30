@@ -2,10 +2,11 @@ export type ContractFieldMask =
   'crc' | 'iban' | 'ibanInternational' | 'cpe' | 'cui' | 'postalCode' | 'phone' | 'nif' | 'email';
 
 export interface ContractFormValidationOptions {
+  requireCommercialChoices?: boolean;
   validateCpe?: boolean;
   validateCui?: boolean;
   ibanMode?: 'portuguese' | 'international';
-  originalElectronicInvoice?: { faturaEletronica?: boolean; emailFaturaEletronica?: string };
+  originalElectronicInvoice?: { faturaEletronica?: boolean | null; emailFaturaEletronica?: string };
 }
 
 const CPE_PREFIX = 'PT';
@@ -197,6 +198,23 @@ export function getContractFormValidationError(
   form: Record<string, unknown>,
   options: ContractFormValidationOptions = {},
 ): string | null {
+  if (options.requireCommercialChoices) {
+    const requiredChoices = [
+      ['faturaEletronica', 'Fatura Eletrónica'],
+      ['sva', 'SVA'],
+      ['debitoDireto', 'Débito Direto'],
+    ] as const;
+    for (const [field, label] of requiredChoices) {
+      if (Object.hasOwn(form, field) && typeof form[field] !== 'boolean') {
+        return `Selecione Sim ou Não em ${label}.`;
+      }
+    }
+    if (Object.hasOwn(form, 'antigaComercializadora') &&
+        (typeof form['antigaComercializadora'] !== 'string' || !form['antigaComercializadora'].trim())) {
+      return 'Indique a Antiga Comercializadora.';
+    }
+  }
+
   if (hasValue(form['telefone']) && !isValidPhone(form['telefone'])) {
     return 'O telefone deve ter exatamente 9 dígitos.';
   }

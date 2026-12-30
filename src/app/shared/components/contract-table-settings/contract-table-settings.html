@@ -7,7 +7,7 @@
   }
   <span class="material-symbols-rounded settings-chevron" aria-hidden="true">expand_more</span>
 </button>
-<div #panel [id]="panelId" popover="auto" class="settings-panel" role="group" aria-label="Definições da tabela" (toggle)="onToggle()">
+<div #panel [id]="panelId" popover="auto" class="settings-panel" role="group" aria-label="Definições dos contratos" (toggle)="onToggle()">
   <button type="button" class="settings-option" [class.is-active]="filtersOpen || activeFilterCount > 0" (click)="requestFilters()">
     <span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>
     <span class="settings-option-label">Filtros</span>
@@ -15,8 +15,26 @@
       <span class="settings-count" [attr.aria-label]="activeFilterCount + ' filtros ativos'">{{ activeFilterCount }}</span>
     }
   </button>
-  <button type="button" class="settings-option" [disabled]="!canCustomize" (click)="requestColumns()">
-    <span class="material-symbols-rounded" aria-hidden="true">view_column</span>
-    <span class="settings-option-label">Colunas</span>
+  @if (showColumns) {
+    <button type="button" class="settings-option" [disabled]="!canCustomize" (click)="requestColumns()">
+      <span class="material-symbols-rounded" aria-hidden="true">view_column</span>
+      <span class="settings-option-label">Colunas</span>
+    </button>
+  }
+  <button type="button" class="settings-option" [class.is-active]="sortActive"
+    [disabled]="!sortFields.length || sortSaving" [title]="sortSummary"
+    [attr.aria-label]="'Ordenar: ' + sortSummary" aria-haspopup="dialog" (click)="requestSort()">
+    <span class="material-symbols-rounded" aria-hidden="true">sort</span>
+    <span class="settings-option-label">{{ sortSaving ? 'A guardar...' : 'Ordenar' }}</span>
   </button>
 </div>
+<app-contract-sort-control
+  [fields]="sortFields"
+  [defaultSort]="defaultSort"
+  [title]="sortTitle"
+  [value]="sortValue"
+  [saved]="savedSort"
+  [saving]="sortSaving"
+  [error]="sortError"
+  (savedChange)="sortRequested.emit($event)"
+/>

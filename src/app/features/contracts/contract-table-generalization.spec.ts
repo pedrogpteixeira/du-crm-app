@@ -1,6 +1,7 @@
+import { DEFAULT_CONTRACT_SORT } from '../../core/utils/contract-sort-preferences';
 import { buildContractFiltersParams } from '../../core/utils/contract-kanban';
 import { buildContractTableParams } from '../../core/utils/contract-table';
-import type { ContractTableQuery } from '../../core/utils/contract-table';
+import type { ContractTableQuery, ContractTableSort } from '../../core/utils/contract-table';
 import { Injector, type Type } from '@angular/core';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import type { ContractTableCatalogue, ContractTableInvalidatedEvent, ContractTableRow } from '../../core/models/contract-table.model';
@@ -61,19 +62,19 @@ interface ProviderCase {
   selection: boolean;
 }
 const cases: ProviderCase[] = [
-  { provider: 'audax-b2b', component: AudaxB2BContracts, service: AudaxB2BContractService, created: 'listenAudaxB2BContractCreated', updated: 'listenAudaxB2BContractUpdated', kanban: 'getAudaxB2BContracts', selection: false },
-  { provider: 'edp', component: EdpPowerGasContracts, service: EdpPowerGasContractService, created: 'listenEdpPowerGasContractCreated', updated: 'listenEdpPowerGasContractUpdated', kanban: 'getEdpPowerGasContracts', selection: false },
+  { provider: 'audax-b2b', component: AudaxB2BContracts, service: AudaxB2BContractService, created: 'listenAudaxB2BContractCreated', updated: 'listenAudaxB2BContractUpdated', kanban: 'getAudaxB2BContracts', selection: true },
+  { provider: 'edp', component: EdpPowerGasContracts, service: EdpPowerGasContractService, created: 'listenEdpPowerGasContractCreated', updated: 'listenEdpPowerGasContractUpdated', kanban: 'getEdpPowerGasContracts', selection: true },
   { provider: 'edp-solar', component: EdpSolarContracts, service: EdpSolarContractService, created: 'listenEdpSolarContractCreated', updated: 'listenEdpSolarContractUpdated', kanban: 'getByFollowerId', selection: true },
-  { provider: 'endesa-b2b', component: EndesaB2BContracts, service: EndesaB2BContractService, created: 'listenEndesaB2BContractCreated', updated: 'listenEndesaB2BContractUpdated', kanban: 'getEndesaB2BContracts', selection: false },
-  { provider: 'ezu-b2b', component: EzuB2BContracts, service: EzuB2BContractService, created: 'listenEzuB2BContractCreated', updated: 'listenEzuB2BContractUpdated', kanban: 'getEzuB2BContracts', selection: false },
+  { provider: 'endesa-b2b', component: EndesaB2BContracts, service: EndesaB2BContractService, created: 'listenEndesaB2BContractCreated', updated: 'listenEndesaB2BContractUpdated', kanban: 'getEndesaB2BContracts', selection: true },
+  { provider: 'ezu-b2b', component: EzuB2BContracts, service: EzuB2BContractService, created: 'listenEzuB2BContractCreated', updated: 'listenEzuB2BContractUpdated', kanban: 'getEzuB2BContracts', selection: true },
   { provider: 'galp-power-gas', component: GalpPowerGasContracts, service: GalpPowerGasContractService, created: 'listenGalpPowerGasContractCreated', updated: 'listenGalpPowerGasContractUpdated', kanban: 'getByFollowerId', selection: true },
   { provider: 'galp-solar', component: GalpSolarContracts, service: GalpSolarContractService, created: 'listenGalpSolarContractCreated', updated: 'listenGalpSolarContractUpdated', kanban: 'getByFollowerId', selection: true },
   { provider: 'iberdrola', component: IberdrolaContracts, service: IberdrolaContractService, created: 'listenIberdrolaContractCreated', updated: 'listenIberdrolaContractUpdated', kanban: 'getIberdrolaContracts', selection: true },
   { provider: 'iberdrola-solar', component: IberdrolaSolarContracts, service: IberdrolaSolarContractService, created: 'listenIberdrolaSolarContractCreated', updated: 'listenIberdrolaSolarContractUpdated', kanban: 'getByFollowerId', selection: true },
   { provider: 'meo-energias', component: MeoEnergiasContracts, service: MeoEnergiasContractService, created: 'listenMeoEnergiasContractCreated', updated: 'listenMeoEnergiasContractUpdated', kanban: 'getMeoEnergiasContracts', selection: true },
-  { provider: 'nossa-energia-b2b', component: NossaEnergiaB2BContracts, service: NossaEnergiaB2BContractService, created: 'listenNossaEnergiaB2BContractCreated', updated: 'listenNossaEnergiaB2BContractUpdated', kanban: 'getNossaEnergiaB2BContracts', selection: false },
-  { provider: 'plenitude-b2b', component: PlenitudeB2BContracts, service: PlenitudeB2BContractService, created: 'listenPlenitudeB2BContractCreated', updated: 'listenPlenitudeB2BContractUpdated', kanban: 'getPlenitudeB2BContracts', selection: false },
-  { provider: 'portulogos-b2b', component: PortulogosB2BContracts, service: PortulogosB2BContractService, created: 'listenPortulogosB2BContractCreated', updated: 'listenPortulogosB2BContractUpdated', kanban: 'getPortulogosB2BContracts', selection: false },
+  { provider: 'nossa-energia-b2b', component: NossaEnergiaB2BContracts, service: NossaEnergiaB2BContractService, created: 'listenNossaEnergiaB2BContractCreated', updated: 'listenNossaEnergiaB2BContractUpdated', kanban: 'getNossaEnergiaB2BContracts', selection: true },
+  { provider: 'plenitude-b2b', component: PlenitudeB2BContracts, service: PlenitudeB2BContractService, created: 'listenPlenitudeB2BContractCreated', updated: 'listenPlenitudeB2BContractUpdated', kanban: 'getPlenitudeB2BContracts', selection: true },
+  { provider: 'portulogos-b2b', component: PortulogosB2BContracts, service: PortulogosB2BContractService, created: 'listenPortulogosB2BContractCreated', updated: 'listenPortulogosB2BContractUpdated', kanban: 'getPortulogosB2BContracts', selection: true },
   { provider: 'portulogos', component: PortulogosContracts, service: PortulogosContractService, created: 'listenPortulogosContractCreated', updated: 'listenPortulogosContractUpdated', kanban: 'getPortulogosContracts', selection: true },
   { provider: 'repsol', component: RepsolContracts, service: RepsolContractService, created: 'listenRepsolContractCreated', updated: 'listenRepsolContractUpdated', kanban: 'getRepsolContracts', selection: true },
   { provider: 'vodafone', component: VodafoneContracts, service: VodafoneContractService, created: 'listenVodafoneContractCreated', updated: 'listenVodafoneContractUpdated', kanban: 'getVodafoneContracts', selection: true },
@@ -81,7 +82,7 @@ const cases: ProviderCase[] = [
   { provider: 'yes-energy', component: YesEnergyContracts, service: YesEnergyContractService, created: 'listenYesEnergyContractCreated', updated: 'listenYesEnergyContractUpdated', kanban: 'getYesEnergyContracts', selection: true },
 ];
 
-function setup(entry: ProviderCase, customized = false) {
+function setup(entry: ProviderCase, customized = false, savedSort: ContractTableSort = DEFAULT_CONTRACT_SORT) {
   const date = entry.provider === 'vodafone' ? 'dataAssinatura' : 'dataContrato';
   const defaults = ['id','nomeClienteEmpresa','nif','nomeRegistoCE',date,'dataRegisto','dataAgendamento','estado'];
   const fields = [...defaults,'numeroDocumentos','temObservacoes'];
@@ -95,7 +96,7 @@ function setup(entry: ProviderCase, customized = false) {
       {key:'team',label:'Equipa',group:'Contrato',filterKey:'teamId',type:'identifier',operators:['eq'],defaultOperator:'eq'},
       {key:'user',label:'Utilizador',group:'Contrato',filterKey:'userId',type:'identifier',operators:['eq'],defaultOperator:'eq'},
     ], defaultColumns: defaults,
-    fields: fields.map(key => ({ key, label: key, group: 'Dados', type: key === 'numeroDocumentos' ? 'number' : key === 'temObservacoes' ? 'boolean' : 'string', defaultVisible: defaults.includes(key), filterable: true, sortable: key.startsWith('data'), source: 'stored' })) };
+    fields: fields.map(key => ({ key, label: key, group: 'Dados', type: key === 'numeroDocumentos' ? 'number' : key === 'temObservacoes' ? 'boolean' : key.startsWith('data') ? 'date' : 'string', defaultVisible: defaults.includes(key), filterable: true, sortable: key.startsWith('data'), source: 'stored' })) };
   const ready = (columns = defaults, isCustomized = customized): ContractTableState => ({ status: 'ready', provider: entry.provider,
     catalogue, preference: { provider: entry.provider, catalogueVersion: 1, customized: isCustomized, columns }, columns, persistence: 'saved' });
   const state$ = new BehaviorSubject<ContractTableState>({status: 'idle'});
@@ -114,9 +115,9 @@ function setup(entry: ProviderCase, customized = false) {
   const store = { state$, get snapshot(){return state$.value;}, load:jasmine.createSpy().and.callFake(() => { state$.next({status:'loading',provider:entry.provider}); state$.next(ready(customized ? ['numeroDocumentos','temObservacoes'] : defaults)); }),
     clear:jasmine.createSpy().and.callFake(()=>state$.next({status:'idle'})), invalidatePermissions:jasmine.createSpy().and.callFake(()=>state$.next({status:'idle'})),discardPendingWrites:jasmine.createSpy() };
   const api = { session$, getCatalogue: jasmine.createSpy().and.returnValue(of(catalogue)), getProjectedTable:jasmine.createSpy().and.callFake((_p, _c, _f, query: ContractTableQuery) => of(page(projectedRows, query))), getRows:jasmine.createSpy().and.returnValue(of({provider:entry.provider,contracts:projectedRows,missingIds:[]})) };
-  const legacy = { getTableContracts:jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(page(legacyRows, query))), [entry.kanban]:jasmine.createSpy().and.returnValue(of({total:0,states:[]})) };
+  const legacy = { getTableContracts:jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(page(legacyRows, query))), [entry.kanban]:jasmine.createSpy().and.callFake((_id, query) => of({total:0,states:[],orderBy:query.orderBy ?? 'updatedAt',order:query.order ?? 'desc'})) };
   const socket = { [entry.created]:()=>created$, [entry.updated]:()=>updated$,listenContractTableInvalidated:()=>invalidated$,listenContractVisibilityInvalidated:()=>visibility$,listenContractObservationMessage:()=>observations$,listenConnected:()=>connected$,isConnected:()=>true };
-  const injector = Injector.create({providers:[entry.component,ContractFilterStateService,{provide:entry.service,useValue:legacy},{provide:Auth,useValue:{getCurrentUser:()=>({id:'usr_test'}),roleIncludes:()=>true}},{provide:PreferencesService,useValue:{getContractsDefaultView:()=> 'table'}},{provide:SocketService,useValue:socket},{provide:ContractTableStateService,useValue:store},{provide:ContractTableService,useValue:api}]});
+  const injector = Injector.create({providers:[entry.component,ContractFilterStateService,{provide:entry.service,useValue:legacy},{provide:Auth,useValue:{getCurrentUser:()=>({id:'usr_test'}),roleIncludes:()=>true}},{provide:PreferencesService,useValue:{getContractsDefaultView:()=> 'table',getContractSort:()=>savedSort,preferences$:new BehaviorSubject({})}},{provide:SocketService,useValue:socket},{provide:ContractTableStateService,useValue:store},{provide:ContractTableService,useValue:api}]});
   const component = injector.get(entry.component);
   return {component, store, api, legacy, catalogue, defaults, date, created$, updated$, invalidated$, visibility$, connected$, observations$,
     setLayout:(columns:string[], custom=true)=>state$.next(ready(columns,custom)), start:()=>component.ngOnInit(), destroy:()=>injector.destroy()};
@@ -308,6 +309,22 @@ describe('Applied-filter chip integration', () => {
         expect(filters.appliedQuery?.filters).toEqual({nif__contains:'001'});
         expect(s.legacy.getTableContracts).not.toHaveBeenCalled(); expect(s.api.getProjectedTable).not.toHaveBeenCalled();
         const last=s.component.filterFocusRequest; s.component.editAppliedFilter('not-authorized'); expect(s.component.filterFocusRequest).toBe(last);
+      } finally {s.destroy();}
+    });
+  }
+});
+
+
+describe('Personal order across providers', () => {
+  for (const entry of cases) {
+    it(entry.provider + ': uses the same saved date in both views without requiring that column', () => {
+      const sort: ContractTableSort = {orderBy: 'dataRegisto', order: 'asc'};
+      const s=setup(entry,true,sort);
+      try {
+        s.start();
+        expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining(sort));
+        s.component.setViewMode('kanban');
+        expect(s.legacy[entry.kanban].calls.mostRecent().args[1]).toEqual(jasmine.objectContaining(sort));
       } finally {s.destroy();}
     });
   }

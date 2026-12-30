@@ -1,3 +1,4 @@
+import { EnterActionDirective } from '../../directives/enter-action.directive';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -30,7 +31,7 @@ interface ContractFilterGroup {
 @Component({
   selector: 'app-contract-list-filters',
   standalone: true,
-  imports: [CommonModule, FormsModule, ContractCatalogueFiltersComponent],
+  imports: [EnterActionDirective, CommonModule, FormsModule, ContractCatalogueFiltersComponent],
   templateUrl: './contract-list-filters.html',
   styleUrl: './contract-list-filters.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

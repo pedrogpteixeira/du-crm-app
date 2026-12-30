@@ -1,3 +1,7 @@
+import { canViewSupplyPointReentry } from '../../../core/guards/supply-point-reentry.guard';
+import { isCommissionSuperAdmin } from '../../../core/guards/individual-commission-scope.guard';
+import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { IndividualCommissionAccessService } from '../../../core/services/individual-commission-access';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -7,6 +11,7 @@ import {
   Input,
   Output,
   inject,
+  signal,
 } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,6 +34,8 @@ import { canAccessWallbox as hasWallboxAccess } from '../../../core/config/wallb
 })
 export class Sidebar {
   private readonly auth = inject(Auth);
+  private readonly commissionAccess = inject(IndividualCommissionAccessService);
+  readonly hasCommissionAccess = signal(false);
   private readonly destroyRef = inject(DestroyRef);
 
   @Input() collapsed = false;
@@ -44,6 +51,17 @@ export class Sidebar {
     this.auth.currentUser$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((user) => {
       this.user = user;
     });
+    this.auth.currentUser$.pipe(
+      map(user => user ? {id:user.id,role:user.role} : null),
+      distinctUntilChanged((a,b)=>a?.id===b?.id && a?.role===b?.role),
+      switchMap(user=>{
+        this.hasCommissionAccess.set(false);
+        if(!user)return of(false);
+        if(isCommissionSuperAdmin(user.role))return of(true);
+        return this.commissionAccess.scope().pipe(map(scope=>scope.canAccess),catchError(()=>of(false)));
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(allowed=>this.hasCommissionAccess.set(allowed));
   }
 
   get userInitial(): string {
@@ -100,6 +118,14 @@ export class Sidebar {
 
   toggleB2BContracts(): void {
     this.b2bContractsOpen = !this.b2bContractsOpen;
+  }
+
+  commissionAutosLink(): string {
+    return isCommissionSuperAdmin(this.user?.role) ? "/home/autos" : "/home/autos/individual";
+  }
+
+  canAccessSupplyPointReentry(): boolean {
+    return canViewSupplyPointReentry(this.user?.role);
   }
 
   canAccessIntegrations(): boolean {

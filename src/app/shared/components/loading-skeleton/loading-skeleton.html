@@ -1,18 +1,31 @@
 <span class="sr-only">{{ label }}</span>
-<div class="skeleton-content" aria-hidden="true" [attr.data-layout]="layout">
+<div class="skeleton-content" aria-hidden="true" [attr.data-layout]="layout" [attr.data-variant]="variant">
   @switch (layout) {
     @case ('table') {
-      <div class="skeleton-table" [class.contract-table]="contractTable" [style.min-width.px]="minWidth || null">
+      <div class="skeleton-table" [class.contract-table]="contractTable" [class.with-selection]="selectionColumn" [style.min-width.px]="minWidth || null">
+        @if (variant === 'tickets') {
+          <div class="ticket-group-heading"><span class="bone heading"></span><span class="bone count"></span></div>
+        }
         @if (showHeader) {
           <div class="skeleton-row skeleton-table-header" [style.grid-template-columns]="tableGrid">
-            @if (selectionColumn) { <span class="bone checkbox-placeholder"></span> }
-            @for (column of columnIndexes; track column) { <span class="bone" [style.width]="width(0, column)"></span> }
+            @if (selectionColumn) { <span class="selection-cell"><span class="bone checkbox-placeholder"></span></span> }
+            <div class="table-data" [style.grid-template-columns]="dataGrid">
+              @for (column of columnIndexes; track column) { <span class="bone" [style.width]="width(0, column)"></span> }
+            </div>
           </div>
         }
         @for (row of rowIndexes; track row) {
           <div class="skeleton-row" [style.grid-template-columns]="tableGrid">
-            @if (selectionColumn) { <span class="bone checkbox-placeholder"></span> }
-            @for (column of columnIndexes; track column) { <span class="bone" [style.width]="width(row, column)"></span> }
+            @if (selectionColumn) { <span class="selection-cell"><span class="bone checkbox-placeholder"></span></span> }
+            <div class="table-data" [style.grid-template-columns]="dataGrid">
+              @for (column of columnIndexes; track column) {
+                @if (variant === 'users' && column === 0) {
+                  <div class="user-placeholder"><span class="bone avatar"></span><span class="bone" [style.width]="width(row, column)"></span></div>
+                } @else {
+                  <div class="table-cell"><span class="bone" [style.width]="width(row, column)"></span></div>
+                }
+              }
+            </div>
           </div>
         }
       </div>
@@ -21,40 +34,68 @@
       <div class="skeleton-board">
         @for (column of columnIndexes; track column) {
           <div class="skeleton-lane">
-            <span class="bone lane-title"></span>
-            @for (row of rowIndexes; track row) {
-              <div class="skeleton-panel kanban-placeholder"><span class="bone short"></span><span class="bone heading"></span><span class="bone"></span><span class="bone medium"></span></div>
-            }
+            <div class="lane-header"><span class="bone lane-title"></span><span class="bone count"></span></div>
+            <div class="lane-list">
+              <ng-container *ngTemplateOutlet="kanbanCards"></ng-container>
+            </div>
           </div>
         }
       </div>
     }
     @case ('kanban-cards') {
-      <div class="skeleton-stack">
-        @for (row of rowIndexes; track row) {
-          <div class="skeleton-panel kanban-placeholder"><span class="bone short"></span><span class="bone heading"></span><span class="bone"></span><span class="bone medium"></span></div>
-        }
-      </div>
+      <ng-container *ngTemplateOutlet="kanbanCards"></ng-container>
     }
     @case ('detail') {
-      <div class="skeleton-panel detail-heading"><span class="bone heading"></span><span class="bone short"></span></div>
+      @if (variant === 'contract-detail' || variant === 'ticket-detail') { <div class="detail-breadcrumb"><span class="bone"></span></div> }
+      @if (showDetailHeader && variant !== 'user-detail') {
+      <div class="skeleton-panel detail-heading">
+        <div class="detail-title"><span class="bone heading"></span><span class="bone short"></span></div>
+        @if (variant === 'contract-detail' || variant === 'ticket-detail') { <div class="detail-actions"><span class="bone"></span><span class="bone"></span></div> }
+      </div>
+      }
       <div class="detail-grid">
-        @for (row of rowIndexes; track row) {
-          <div class="skeleton-panel detail-panel"><span class="bone heading"></span><div class="field-grid">
-            @for (column of columnIndexes; track column) { <div class="field"><span class="bone short"></span><span class="bone value"></span></div> }
-          </div></div>
+        <div class="detail-main">
+          @for (row of rowIndexes; track row) {
+            <div class="skeleton-panel detail-panel"><span class="bone section-heading"></span><div class="field-grid">
+              @for (column of columnIndexes; track column) { <div class="field"><span class="bone short"></span><span class="bone value"></span></div> }
+            </div></div>
+          }
+        </div>
+        @if (hasDetailSidebar) {
+          <aside class="detail-sidebar">
+            @if (variant === 'user-detail') {
+              <div class="skeleton-panel detail-panel photo-placeholder">
+                <span class="bone section-heading"></span><span class="bone avatar"></span>
+                @for (item of [0,1,2]; track item) { <div class="field"><span class="bone short"></span><span class="bone value"></span></div> }
+              </div>
+            } @else {
+            @for (size of [4, 2, 3]; track size) {
+              <div class="skeleton-panel detail-panel"><span class="bone section-heading"></span>
+                @for (item of [0, 1, 2, 3].slice(0, size); track item) { <div class="field"><span class="bone short"></span><span class="bone value"></span></div> }
+              </div>
+            }
+            }
+          </aside>
         }
       </div>
     }
     @case ('cards') {
-      <div class="card-grid">
+      <div class="card-grid" [style.grid-template-columns]="gridColumns || null">
         @for (row of rowIndexes; track row) {
-          <div class="skeleton-panel card-placeholder"><span class="bone tile"></span><span class="bone heading"></span><span class="bone medium"></span></div>
+          <div class="skeleton-panel card-placeholder">
+            @if (variant === 'knowledge') {
+              <span class="bone logo-placeholder"></span><span class="bone branch-placeholder"></span>
+            } @else if (variant === 'metrics') {
+              <span class="bone short"></span><span class="bone value"></span>
+            } @else {
+              <span class="bone tile"></span><span class="bone heading"></span><span class="bone medium"></span>
+            }
+          </div>
         }
       </div>
     }
     @case ('form') {
-      <div class="field-grid form-placeholder">
+      <div class="field-grid form-placeholder" [style.--form-grid]="formGrid">
         @for (row of rowIndexes; track row) { <div class="field"><span class="bone short"></span><span class="bone input-placeholder"></span></div> }
       </div>
     }
@@ -62,9 +103,21 @@
       @for (row of rowIndexes; track row) {
         <div class="list-row">
           @if (layout === 'list') { <span class="bone avatar"></span> }
-          <div class="list-copy"><span class="bone" [style.width]="width(row, 0)"></span><span class="bone short"></span></div>
+          <div class="list-copy"><span class="bone" [style.width]="width(row, 0)"></span>@if (layout === 'list') { <span class="bone short"></span> }</div>
         </div>
       }
     }
   }
 </div>
+<ng-template #kanbanCards>
+  <div class="skeleton-stack">
+    @for (row of rowIndexes; track row) {
+      <div class="skeleton-panel kanban-placeholder">
+        <span class="bone kanban-id"></span><span class="bone kanban-client"></span>
+        @for (meta of metadataIndexes; track meta) {
+          <div class="kanban-meta"><span class="bone short"></span><span class="bone" [style.width]="width(row, meta)"></span></div>
+        }
+      </div>
+    }
+  </div>
+</ng-template>

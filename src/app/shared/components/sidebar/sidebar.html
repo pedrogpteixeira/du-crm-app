@@ -271,6 +271,11 @@
         <span class="icon material-symbols-rounded">history</span>
         <span class="label">Atualizações em massa</span>
       </a>
+      <a *ngIf="canAccessSupplyPointReentry()" routerLink="/home/admin/supply-point-reentry"
+        routerLinkActive="active" title="Reentrada CPE/CUI">
+        <span class="icon material-symbols-rounded">event_available</span>
+        <span class="label">Reentrada CPE/CUI</span>
+      </a>
     </div>
 
     <!-- SIMULAÇÕES -->
@@ -413,8 +418,8 @@
       </a>
 
       <a
-        *ngIf="canAccessRoles('Super Admin')"
-        routerLink="/home/autos"
+        *ngIf="hasCommissionAccess()"
+        [routerLink]="commissionAutosLink()"
         routerLinkActive="active"
         title="Autos"
       >

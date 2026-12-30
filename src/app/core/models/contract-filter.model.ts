@@ -19,8 +19,15 @@ export interface ContractFilterDateRange {
   to?: string;
 }
 
+/** Inclusive numeric limits; distinct from calendar dates. Either may be omitted. */
+export interface ContractFilterNumberRange {
+  kind: 'number-range';
+  min?: string;
+  max?: string;
+}
+
 export type ContractFilterScalar = string | number | boolean;
-export type ContractFilterValue = ContractFilterScalar | readonly ContractFilterScalar[] | ContractFilterDateRange | null;
+export type ContractFilterValue = ContractFilterScalar | readonly ContractFilterScalar[] | ContractFilterDateRange | ContractFilterNumberRange | null;
 
 /** Uses the catalogue key, never a UI-generated API parameter. */
 export interface ContractFilterSelection {

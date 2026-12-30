@@ -1,5 +1,5 @@
 @if (state.state$ | async; as s) {
-  <section #editorRoot class="advanced-filters" aria-label="Filtros de contratos" (keydown.escape)="closePopup($event)">
+  <section #editorRoot class="advanced-filters" aria-label="Filtros" (keydown.escape)="closePopup($event)">
     <header class="filters-toolbar">
       <div class="filters-toolbar-copy">
         <div class="filters-title-row">
@@ -36,6 +36,20 @@
           </section>
         }
       }
+      @if (recentFields(s); as recent) {
+        @if (recent.length) {
+          <section class="catalogue-quick catalogue-recent" aria-label="Filtros utilizados recentemente">
+            <strong>Utilizados recentemente</strong>
+            <div class="catalogue-quick-actions">
+              @for (field of recent; track field.key) {
+                <button type="button" class="catalogue-quick-button" [class.is-selected]="isSelected(field.key)" [disabled]="isSelected(field.key)" (click)="addField(field.key, true)">
+                  <span class="material-symbols-rounded" aria-hidden="true">{{ isSelected(field.key) ? 'check' : 'history' }}</span>{{ field.label }}
+                </button>
+              }
+            </div>
+          </section>
+        }
+      }
       <section class="catalogue-selected" aria-label="Filtros selecionados">
         <header class="catalogue-section-heading">
           <div><strong>Filtros selecionados</strong><span class="draft-count">{{ selectedCount(s) }}</span></div>
@@ -46,7 +60,7 @@
         }
         <div class="catalogue-selected-grid">
           @for (field of selectedFields(s); track field.key) {
-            <div #filterCard tabindex="-1" [attr.data-filter-key]="field.key" class="filter-field catalogue-field-card" [class.status-field]="optionField(field)" [class.catalogue-wide-field]="field.type === 'date' || listMode(s, field)">
+            <div #filterCard tabindex="-1" [attr.data-filter-key]="field.key" class="filter-field catalogue-field-card" [class.status-field]="optionField(field)" [class.catalogue-wide-field]="field.type === 'date' || operator(s, field) === 'range' || (!optionField(field) && listMode(s, field))">
               <div class="catalogue-field-heading">
                 <label [for]="'catalogue-filter-' + field.key">{{ field.label }}</label>
                 <button type="button" class="catalogue-icon-action" (click)="remove(field.key, true)" [attr.aria-label]="'Remover filtro ' + field.label" [title]="'Remover ' + field.label"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
@@ -106,25 +120,31 @@
                   <select class="catalogue-operator" [attr.aria-label]="'Operador: ' + field.label" [ngModel]="operator(s, field)" (ngModelChange)="setOperator(s, field, $event)">
                     @if (isNif(field)) { <option value="" [disabled]="choiceValues(s, field).length > 1">Pesquisa exata / parcial</option> }
                     @for (op of operators(field); track op) { <option [value]="op" [disabled]="op !== 'in' && choiceValues(s, field).length > 1">{{ operatorLabels[op] }}</option> }
+                    @if (supportsNumberRange(field)) { <option value="range" [disabled]="choiceValues(s, field).length > 1">Entre</option> }
                   </select>
                 }
-                @if (listMode(s, field)) {
+                @if (operator(s, field) === 'range') {
+                  <div class="catalogue-date-range">
+                    <div><label [for]="'catalogue-filter-' + field.key">Mínimo (inclusive)</label><input class="catalogue-value-control" type="text" inputmode="decimal" placeholder="Sem mínimo" [id]="'catalogue-filter-' + field.key" [value]="numberRangeValue(s, field, 'min')" (input)="onNumberRangeInput(s, field, 'min', $event)" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [appEnterAction]="applyCatalogueFiltersButton" enterkeyhint="search" /></div>
+                    <div><label [for]="'catalogue-filter-max-' + field.key">Máximo (inclusive)</label><input class="catalogue-value-control" type="text" inputmode="decimal" placeholder="Sem máximo" [id]="'catalogue-filter-max-' + field.key" [value]="numberRangeValue(s, field, 'max')" (input)="onNumberRangeInput(s, field, 'max', $event)" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [appEnterAction]="applyCatalogueFiltersButton" enterkeyhint="search" /></div>
+                  </div>
+                } @else if (listMode(s, field)) {
                   <div class="catalogue-list-entry">
                     @if (field.type === 'number') {
-                      <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="number" step="any" [id]="'catalogue-filter-' + field.key" [value]="entries[field.key] ?? ''" (input)="onEntryInput(field, $event)" (keydown.enter)="addEntry(s, field); $event.preventDefault()" />
+                      <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="text" inputmode="decimal" placeholder="Ex.: 1 250,5" [id]="'catalogue-filter-' + field.key" [value]="entries[field.key] ?? ''" (input)="onEntryInput(field, $event)" [appEnterAction]="addFilterValueButton" enterkeyhint="done" />
                     } @else {
-                      <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="text" [id]="'catalogue-filter-' + field.key" [attr.inputmode]="field.digitsOnly || isNif(field) ? 'numeric' : 'text'" [attr.maxlength]="isNif(field) ? 9 : null" [value]="entries[field.key] ?? ''" (input)="onEntryInput(field, $event)" (keydown.enter)="addEntry(s, field); $event.preventDefault()" />
+                      <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="text" [id]="'catalogue-filter-' + field.key" [attr.inputmode]="field.digitsOnly || isNif(field) ? 'numeric' : 'text'" [attr.maxlength]="isNif(field) ? 9 : null" [value]="entries[field.key] ?? ''" (input)="onEntryInput(field, $event)" [appEnterAction]="addFilterValueButton" enterkeyhint="done" />
                     }
-                    <button type="button" class="reset-filters-button" (click)="addEntry(s, field)" [disabled]="!entries[field.key]?.trim()" aria-label="Adicionar valor"><span class="material-symbols-rounded" aria-hidden="true">add</span></button>
+                    <button type="button" class="reset-filters-button" #addFilterValueButton (click)="addEntry(s, field)" [disabled]="!entries[field.key]?.trim()" aria-label="Adicionar valor"><span class="material-symbols-rounded" aria-hidden="true">add</span></button>
                   </div>
                   <div class="active-filter-chips">
                     @for (v of choiceValues(s, field); track v) { <button type="button" class="active-filter-chip" (click)="removeEntry(s, field, v)" [attr.aria-label]="'Remover valor ' + v">{{ v }} <span class="material-symbols-rounded" aria-hidden="true">close</span></button> }
                   </div>
                   @if (entries[field.key]?.trim()) { <small class="catalogue-filter-notice">Adiciona o valor antes de aplicar.</small> }
                 } @else if (field.type === 'number') {
-                  <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="number" step="any" [id]="'catalogue-filter-' + field.key" [value]="textValue(s, field)" (input)="onScalarInput(s, field, $event)" />
+                  <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" type="text" inputmode="decimal" placeholder="Ex.: 1 250,5" [id]="'catalogue-filter-' + field.key" [value]="textValue(s, field)" (input)="onScalarInput(s, field, $event)" [appEnterAction]="applyCatalogueFiltersButton" enterkeyhint="search" />
                 } @else {
-                  <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [type]="field.type === 'identifier' ? 'text' : 'search'" [id]="'catalogue-filter-' + field.key" [attr.inputmode]="field.digitsOnly || isNif(field) ? 'numeric' : 'text'" [attr.maxlength]="isNif(field) ? 9 : null" [value]="textValue(s, field)" (input)="onScalarInput(s, field, $event)" />
+                  <input class="catalogue-value-control" [attr.aria-invalid]="issues(s, field.key).length ? true : null" [attr.aria-describedby]="issues(s, field.key).length ? 'catalogue-issues-' + field.key : null" [type]="field.type === 'identifier' ? 'text' : 'search'" [id]="'catalogue-filter-' + field.key" [attr.inputmode]="field.digitsOnly || isNif(field) ? 'numeric' : 'text'" [attr.maxlength]="isNif(field) ? 9 : null" [value]="textValue(s, field)" (input)="onScalarInput(s, field, $event)" [appEnterAction]="applyCatalogueFiltersButton" enterkeyhint="search" />
                   @if (isNif(field) && !operator(s, field) && textValue(s, field)) { <small class="catalogue-filter-hint">{{ textValue(s, field).length === 9 ? 'Pesquisa exata' : 'Pesquisa parcial' }}</small> }
                 }
               }
@@ -178,10 +198,10 @@
     }
     </div>
     <footer class="filters-footer">
-      <div class="filters-feedback"><strong>{{ s.applied.length }}</strong> {{ s.applied.length === 1 ? 'filtro aplicado' : 'filtros aplicados' }} <span>· {{ loadedCount }} contratos carregados</span>@if (hasMore) { <span> · existem mais resultados</span> } @if (hasIncompleteFields(s)) { <small class="catalogue-filter-hint catalogue-incomplete">Preenche ou remove os filtros sem valor.</small> }</div>
+      <div class="filters-feedback"><strong>{{ s.applied.length }}</strong> {{ s.applied.length === 1 ? 'filtro aplicado' : 'filtros aplicados' }} <span>· {{ loadedCount }} {{ resultLabel }}</span>@if (hasMore) { <span> · existem mais resultados</span> } @if (hasIncompleteFields(s)) { <small class="catalogue-filter-hint catalogue-incomplete">Preenche ou remove os filtros sem valor.</small> }</div>
       <div class="filters-actions">
         <button type="button" class="reset-filters-button" [disabled]="isLoading || s.status !== 'ready' || !hasDraftChanges(s)" (click)="cancel(true)">Cancelar</button>
-        <button type="button" class="apply-filters-button" [disabled]="isLoading || s.status !== 'ready' || !s.validation.valid || hasUncommittedEntries(s) || hasIncompleteFields(s) || !pending(s)" (click)="apply()"><span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>{{ isLoading ? 'A aplicar...' : 'Aplicar filtros' }}</button>
+        <button type="button" class="apply-filters-button" #applyCatalogueFiltersButton [disabled]="isLoading || s.status !== 'ready' || !s.validation.valid || hasUncommittedEntries(s) || hasIncompleteFields(s) || !pending(s)" (click)="apply()"><span class="material-symbols-rounded" aria-hidden="true">filter_alt</span>{{ isLoading ? 'A aplicar...' : 'Aplicar filtros' }}</button>
       </div>
     </footer>
   </section>

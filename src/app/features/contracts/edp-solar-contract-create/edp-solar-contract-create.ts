@@ -1,3 +1,4 @@
+import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
 import { ToastService } from '../../../core/services/toast';
@@ -56,6 +57,7 @@ interface ProfileUserWithTeamPositions extends ProfileUser {
 }
 
 import { EditableSelectCombobox } from '../../../shared/components/editable-select-combobox/editable-select-combobox';
+import { EnterActionDirective } from '../../../shared/directives/enter-action.directive';
 import { ContractFieldMaskDirective } from '../../../shared/directives/contract-field-mask.directive';
 import { FileDropzone } from '../../../shared/components/file-dropzone/file-dropzone';
 import { canAccessInternalObservations as hasInternalObservationsAccess } from '../../../core/utils/internal-observations-access';
@@ -68,6 +70,7 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
     CommonModule,
     FormsModule,
     ContractFieldMaskDirective,
+    EnterActionDirective,
     RouterLink,
     FileDropzone,
   ],
@@ -159,6 +162,33 @@ export class EdpSolarContractCreate implements OnInit {
 
   readonly estadoOptions = EDP_SOLAR_STATUSES;
 
+  readonly creationCancellationReasons = cancellationReasonsFor('edp-solar');
+  creationCancellationReason = '';
+  creationCancellationDetail = '';
+
+  get canChooseCreationState(): boolean {
+    return canChooseContractCreationState(this.currentUser);
+  }
+
+  get creationState() {
+    return resolveContractCreationState(this.estadoOptions, this.contractForm.estado, this.currentUser);
+  }
+
+  get hasCustomCreationState(): boolean {
+    return this.creationState !== this.estadoOptions[0];
+  }
+
+  get isCreationCancellation(): boolean {
+    return this.hasCustomCreationState && isContractCancellationState(this.creationState);
+  }
+
+  get creationStateValidationError(): string | null {
+    return this.hasCustomCreationState
+      ? contractCreationStateError('edp-solar', this.creationState, this.contractForm, this.creationCancellationReason, this.creationCancellationDetail)
+      : null;
+  }
+
+
   readonly tipoSegmentoOptions: TipoSegmento[] = ['Residencial', 'Empresarial', 'Condomínios'];
 
   readonly tipoProdutoOptions: TipoProduto[] = ['Painéis Solares'];
@@ -234,10 +264,10 @@ export class EdpSolarContractCreate implements OnInit {
 
     moradaFaturacaoPais: 'Portugal',
 
-    faturaEletronica: false,
+    faturaEletronica: null as boolean | null,
     emailFaturaEletronica: '',
 
-    debitoDireto: false,
+    debitoDireto: null as boolean | null,
 
     nib: '',
 
@@ -307,6 +337,8 @@ export class EdpSolarContractCreate implements OnInit {
   }
 
   checkClientByNif(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client) return;
+
     if (!this.nif) {
       this.errorMessage = 'O NIF é obrigatório.';
 
@@ -373,6 +405,8 @@ export class EdpSolarContractCreate implements OnInit {
   }
 
   createClient(): void {
+    if (this.isCheckingClient || this.isCreatingClient || this.client || !this.clientNotFound) return;
+
     if (!this.nif || !this.clientName.trim()) {
       this.errorMessage = 'O NIF e o nome do cliente são obrigatórios.';
 
@@ -497,7 +531,7 @@ export class EdpSolarContractCreate implements OnInit {
   }
 
   createContract(): void {
-    this.contractForm.estado = this.estadoOptions[0];
+    if (!this.canChooseCreationState) this.contractForm.estado = this.estadoOptions[0];
 
     if (!this.client) {
       this.errorMessage = 'É necessário identificar ou criar o cliente.';
@@ -510,6 +544,13 @@ export class EdpSolarContractCreate implements OnInit {
 
       return;
     }
+
+    this.contractForm.estado = this.creationState;
+    if (this.creationStateValidationError) {
+      this.errorMessage = this.creationStateValidationError;
+      return;
+    }
+
 
     if (!this.assignedUserId) {
       this.errorMessage = 'É obrigatório selecionar o utilizador atribuído.';
@@ -548,6 +589,7 @@ export class EdpSolarContractCreate implements OnInit {
 
     const fieldValidationError = getContractFormValidationError(
       this.contractForm as unknown as Record<string, unknown>,
+      { requireCommercialChoices: true },
     );
 
     if (fieldValidationError) {
@@ -897,7 +939,7 @@ export class EdpSolarContractCreate implements OnInit {
       throw new Error('Telefone não identificado.');
     }
 
-    const estado: EdpSolarContractStatus = this.estadoOptions[0];
+    const estado: EdpSolarContractStatus = this.creationState;
 
     const payload: CreateEdpSolarContractRequest = {
       clientId: this.client.id,
@@ -926,12 +968,12 @@ export class EdpSolarContractCreate implements OnInit {
 
       baterias: this.contractForm.baterias,
 
-      faturaEletronica: this.contractForm.faturaEletronica,
+      faturaEletronica: this.contractForm.faturaEletronica ?? undefined,
       emailFaturaEletronica: this.contractForm.faturaEletronica
         ? this.contractForm.emailFaturaEletronica.trim()
         : '',
 
-      debitoDireto: this.contractForm.debitoDireto,
+      debitoDireto: this.contractForm.debitoDireto ?? undefined,
     };
 
     this.addIfFilled(payload, 'contratacao', this.contractForm.contratacao);
@@ -991,6 +1033,12 @@ export class EdpSolarContractCreate implements OnInit {
 
     if (this.canAccessInternalObservations) {
       this.addIfFilled(payload, 'observacoesInternas', this.buildInitialInternalObservation());
+    }
+
+    payload.estado = this.creationState;
+    if (this.hasCustomCreationState) {
+      Object.assign(payload, contractCreationStateFields('edp-solar', this.creationState, this.contractForm,
+        this.creationCancellationReason, this.creationCancellationDetail));
     }
 
     return payload;

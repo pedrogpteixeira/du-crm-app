@@ -43,7 +43,8 @@ import { ContractBulkUpdateModalComponent } from '../../../shared/components/con
 @Component({
   selector: 'app-iberdrola-solar-contracts',
   providers: [ContractTableStateService, ContractFilterStateService],
-  imports: [LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
+  imports: [
+    LoadingSkeleton, ContractTableCell, ContractTableHeader, ContractTableCustomizationModal, ContractTableSettings,
     CommonModule,
     RouterLink,
     FormsModule,
@@ -130,6 +131,7 @@ export class IberdrolaSolarContracts extends ContractTableHost<IberdrolaSolarCon
       .getByFollowerId(userId, {
         offset: 5,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -145,6 +147,7 @@ export class IberdrolaSolarContracts extends ContractTableHost<IberdrolaSolarCon
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           this.replaceWithResponse(response);
         },
         error: (error) => {
@@ -152,7 +155,7 @@ export class IberdrolaSolarContracts extends ContractTableHost<IberdrolaSolarCon
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.resetLoadedContracts();
           this.errorMessage =
@@ -181,6 +184,7 @@ export class IberdrolaSolarContracts extends ContractTableHost<IberdrolaSolarCon
         offset: column.nextOffset,
         estado: status,
         filters: this.buildApiFilters(),
+        ...this.kanbanQuerySort,
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -204,6 +208,7 @@ export class IberdrolaSolarContracts extends ContractTableHost<IberdrolaSolarCon
             return;
           }
 
+          if (!this.acceptKanbanSort(response)) return;
           const state = response.states.find((item) => item.estado === status);
 
           if (!state) {
@@ -237,7 +242,7 @@ export class IberdrolaSolarContracts extends ContractTableHost<IberdrolaSolarCon
             return;
           }
 
-          if (this.handleCatalogueFilterError(error)) return;
+          if (this.handleKanbanSortError(error) || this.handleCatalogueFilterError(error)) return;
 
           this.errorMessage = error?.error?.message || 'Não foi possível carregar mais contratos.';
         },

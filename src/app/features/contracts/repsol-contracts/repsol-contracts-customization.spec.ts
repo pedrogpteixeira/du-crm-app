@@ -9,7 +9,8 @@ import { ContractTableStateService, type ContractTableState } from '../../../cor
 import { PreferencesService } from '../../../core/services/preferences';
 import { RepsolContractService } from '../../../core/services/repsol-contract';
 import { SocketService, type ContractObservationMessageEvent } from '../../../core/services/socket';
-import { buildContractTableParams, type ContractTableQuery } from '../../../core/utils/contract-table';
+import { DEFAULT_CONTRACT_SORT } from '../../../core/utils/contract-sort-preferences';
+import { buildContractTableParams, type ContractTableSort, type ContractTableQuery } from '../../../core/utils/contract-table';
 import { formatContractTableCell } from '../../../core/utils/contract-table-projection';
 import { REPSOL_SVA_TYPES } from '../../../core/utils/repsol-sva';
 import type { ContractListSocketPayload } from '../../../core/utils/contract-kanban';
@@ -22,7 +23,7 @@ const catalogue: ContractTableCatalogue = {
     { key:'nif', label:'NIF', group:'Dados', filterKey:'nif', type:'identifier', operators:['eq','contains','in'], defaultOperator:'eq', digitsOnly:true },
     { key:'indexed', label:'Tarifa', group:'Dados', filterKey:'indexed', type:'boolean', operators:['eq'], defaultOperator:'eq' },
   ], defaultColumns: defaults,
-  fields: [...defaults,'indexed','cpe','numeroDocumentos','updatedAt','temObservacoes'].map(key => ({ key, label: key, group: 'Dados', type: 'string',
+  fields: [...defaults,'indexed','cpe','numeroDocumentos','updatedAt','temObservacoes'].map(key => ({ key, label: key, group: 'Dados', type: key.startsWith('data') ? 'date' : 'string',
     defaultVisible: defaults.includes(key), filterable: true, sortable: key.startsWith('data'), source: 'stored' })),
 };
 function ready(columns = defaults, customized = false): ContractTableState {
@@ -36,7 +37,7 @@ const rows: ContractTableRow[] = [
   { id: 'rep_2', estado: 'Baixa', indexed: true, cpe: 'PT002', numeroDocumentos: 1 },
   { id: 'rep_3', estado: 'Ativo', indexed: false, cpe: 'PT003', numeroDocumentos: 2 },
 ];
-function setup(initial = ready(), initialMode: 'table' | 'kanban' = 'table') {
+function setup(initial = ready(), initialMode: 'table' | 'kanban' = 'table', initialSort: ContractTableSort = DEFAULT_CONTRACT_SORT) {
   const state$ = new BehaviorSubject<ContractTableState>({ status: 'idle' });
   const session$ = new BehaviorSubject<ContractTableSession | null>({ userId: 'usr_test', revision: 1 });
   const created$ = new Subject<ContractListSocketPayload>();
@@ -57,13 +58,16 @@ function setup(initial = ready(), initialMode: 'table' | 'kanban' = 'table') {
     of(query.offset === 0 ? page(0,rows.slice(0,2),2,query) : page(2,rows.slice(2),null,query));
   let selective = (ids: readonly string[]): Observable<ContractTableRowsResponse> => of({provider: 'repsol', contracts: rows.filter(row => ids.includes(row.id)), missingIds: []});
   const api = { session$, getCatalogue: jasmine.createSpy().and.callFake(() => of(preference.status === 'ready' ? preference.catalogue : catalogue)), getRows: jasmine.createSpy().and.callFake((_provider, _cat, _columns, ids: readonly string[], _query?: ContractTableQuery) => selective(ids)), getProjectedTable: jasmine.createSpy().and.callFake((_provider, _cat, columns: readonly string[], query: ContractTableQuery) => projected(columns,query)) };
+  let savedSort = initialSort;
+  const preferences$ = new BehaviorSubject({});
+  const prefs = { getContractsDefaultView: () => initialMode, getContractSort: () => savedSort, preferences$, saveContractSort: jasmine.createSpy().and.callFake((_provider, sort: ContractTableSort) => { savedSort = sort; preferences$.next({}); return of({}); }) };
   const legacy = {
     getTableContracts: jasmine.createSpy().and.callFake((_id, query: ContractTableQuery) => of(query.offset === 0 ? page(0, rows.slice(0,2), 2, query) : page(2, rows.slice(2), null, query))),
-    getRepsolContracts: jasmine.createSpy().and.returnValue(of({ total: 0, states: [] })),
+    getRepsolContracts: jasmine.createSpy().and.callFake((_id, query) => of({ total: 0, states: [], orderBy: query.orderBy ?? 'updatedAt', order: query.order ?? 'desc' })),
   };
   const injector = Injector.create({ providers: [RepsolContracts, ContractFilterStateService,
     { provide: Auth, useValue: { getCurrentUser: () => ({ id: 'usr_test' }), roleIncludes: () => true } },
-    { provide: PreferencesService, useValue: { getContractsDefaultView: () => initialMode } },
+    { provide: PreferencesService, useValue: prefs },
     { provide: SocketService, useValue: { listenRepsolContractCreated: () => created$, listenRepsolContractUpdated: () => updated$, listenContractTableInvalidated: () => invalidated$, listenContractVisibilityInvalidated: () => visibility$, listenContractObservationMessage: () => observations$, listenConnected: () => connected$, isConnected: () => true } },
     { provide: RepsolContractService, useValue: legacy },
     { provide: ContractTableStateService, useValue: store },
@@ -75,7 +79,7 @@ function setup(initial = ready(), initialMode: 'table' | 'kanban' = 'table') {
     if (!component.catalogueFilters!.apply()) throw new Error('Invalid test filter');
     component.applyCatalogueFilters();
   };
-  return { component, setFilter, state$, session$, store, api, legacy, updated$, created$, invalidated$, visibility$, observations$, connected$,
+  return { component, prefs, setFilter, state$, session$, store, api, legacy, updated$, created$, invalidated$, visibility$, observations$, connected$,
     setRowsResponse: (fn: typeof selective) => { selective = fn; },
     setLayout: (next: ContractTableState) => { preference = next; state$.next(next); },
     setNextPreference: (next: ContractTableState) => { preference = next; },
@@ -669,6 +673,51 @@ describe('Catalogue filter pagination', () => {
       const params=buildContractTableParams(query);
       expect(params.get('estado')).toBe('Ativo'); expect(params.has('estado__in')).toBeFalse(); expect(params.get('nif__contains')).toBe('123');
       expect(s.component.getExportFilters()).toEqual({estado__in:['Ativo','Baixa'],nif__contains:'123'});
+    } finally {s.destroy();}
+  });
+});
+
+
+describe('Persisted contract ordering', () => {
+  it('uses the saved date even if hidden, across table pages and both views', () => {
+    const sort: ContractTableSort = { orderBy: 'dataContrato', order: 'asc' };
+    const s = setup(ready(['cpe'], true), 'table', sort);
+    try {
+      s.start();
+      expect(s.component.currentContractSort).toEqual(sort);
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining(sort));
+      s.component.loadMoreTable();
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({...sort,offset:2}));
+      s.component.setViewMode('kanban');
+      expect(s.legacy.getRepsolContracts.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining(sort));
+      s.component.setViewMode('table');
+      expect(s.api.getProjectedTable.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining(sort));
+      expect(s.prefs.saveContractSort).not.toHaveBeenCalled();
+    } finally { s.destroy(); }
+  });
+  it('saves only changed preferences, retains prior order after failure', () => {
+    const sort: ContractTableSort = {orderBy:'dataContrato',order:'asc'};
+    const s=setup();
+    try {
+      s.start(); s.component.saveContractSort(sort);
+      expect(s.prefs.saveContractSort).toHaveBeenCalledOnceWith('repsol',sort);
+      expect(s.component.currentContractSort).toEqual(sort);
+      s.component.saveContractSort(sort);
+      expect(s.prefs.saveContractSort).toHaveBeenCalledTimes(1);
+      expect(s.legacy.getTableContracts).toHaveBeenCalledTimes(2);
+      s.prefs.saveContractSort.and.returnValue(throwError(()=>Error('failure')));
+      s.component.saveContractSort({orderBy:'dataRegisto',order:'desc'});
+      expect(s.component.currentContractSort).toEqual(sort);
+      expect(s.component.sortPreferenceError).toBeTruthy();
+      expect(s.legacy.getTableContracts).toHaveBeenCalledTimes(2);
+    } finally { s.destroy(); }
+  });
+  it('falls back safely when the stored field is no longer authorized', () => {
+    const s=setup(ready(), 'table', {orderBy:'removedDate',order:'asc'});
+    try {
+      s.start(); expect(s.component.currentContractSort).toEqual(DEFAULT_CONTRACT_SORT);
+      expect(s.legacy.getTableContracts.calls.mostRecent().args[1].orderBy).toBeUndefined();
+      expect(s.prefs.saveContractSort).not.toHaveBeenCalled();
     } finally {s.destroy();}
   });
 });

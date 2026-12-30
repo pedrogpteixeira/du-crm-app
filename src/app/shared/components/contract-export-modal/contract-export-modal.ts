@@ -1,9 +1,10 @@
+import { EnterActionDirective } from '../../directives/enter-action.directive';
 import { LoadingSkeleton } from '../loading-skeleton/loading-skeleton';
 import { contractFilterPayload } from '../../../core/utils/contract-filter-transport';
 import { isInvalidContractFilter } from '../../../core/services/contract-filter-state';
 import { isMeoRemovedGasField } from '../../../core/utils/meo-electricity';
 import { CommonModule } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnInit, Output, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable, finalize, skip } from 'rxjs';
@@ -19,6 +20,17 @@ import {
 } from '../../../core/utils/contract-export';
 import { ContractApiFilters } from '../../../core/utils/contract-kanban';
 
+/** Read-only reports reuse the same modal without contacting the contract catalogue
+ * or creating contract-provider templates. */
+export interface ReportExportAdapter {
+  fields: readonly ContractExportField[];
+  label: string;
+  filename: string;
+  export: (fields: string[]) => Observable<HttpResponse<Blob>>;
+  getPreference?: () => readonly string[] | undefined;
+  setPreference?: (fields: string[]) => void;
+}
+
 interface ContractExportFieldGroup {
   label: string;
   fields: ContractExportField[];
@@ -26,17 +38,18 @@ interface ContractExportFieldGroup {
 
 @Component({
   selector: 'app-contract-export-modal',
-  imports: [LoadingSkeleton, CommonModule, FormsModule],
+  imports: [EnterActionDirective, LoadingSkeleton, CommonModule, FormsModule],
   templateUrl: './contract-export-modal.html',
   styleUrl: './contract-export-modal.scss',
 })
 export class ContractExportModalComponent implements OnInit {
-  @Input({ required: true }) provider!: ContractExportProvider;
+  @Input() provider!: ContractExportProvider;
   @Input({ required: true }) supplierLabel = '';
   @Input() manualSelectedIds: readonly string[] = [];
   @Input() filteredTotal = 0;
   @Input() filters: ContractApiFilters = {};
   @Input() initialMode: ContractExportMode = 'filtered';
+  @Input() report?: ReportExportAdapter;
 
   @Output() readonly close = new EventEmitter<void>();
   @Output() readonly exported = new EventEmitter<void>();
@@ -209,7 +222,7 @@ export class ContractExportModalComponent implements OnInit {
         this.selectedFieldKeys = new Set<string>();
         this.close.emit();
       });
-    this.exportMode = this.resolveInitialMode();
+    this.exportMode = this.report ? 'filtered' : this.resolveInitialMode();
     this.loadFields();
   }
 
@@ -259,10 +272,19 @@ export class ContractExportModalComponent implements OnInit {
   loadFields(): void {
     this.isLoadingFields = true;
     this.fieldsError = '';
+    if (this.report) {
+      this.fields = this.report.fields.map(field => ({...field}));
+      const allowed = new Set(this.fields.map(field => field.key));
+      const saved = this.report.getPreference?.()?.filter(key => allowed.has(key));
+      this.selectedFieldKeys = new Set(saved?.length ? saved : allowed);
+      this.isLoadingFields = false;
+      if (!this.fields.length) this.fieldsError = 'Não existem campos disponíveis para exportação.';
+      return;
+    }
 
     this.exportService
       .getFields(this.provider)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => (this.isLoadingFields = false)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => { this.isLoadingFields = false; this.changeDetector.markForCheck(); }))
       .subscribe({
         next: (response) => {
           this.fields = (response.fields ?? []).filter(field => this.provider !== 'meo-energias' || !isMeoRemovedGasField(field.key));
@@ -354,21 +376,21 @@ export class ContractExportModalComponent implements OnInit {
     this.isExporting = true;
     this.exportError = '';
 
-    this.exportService
-      .exportContracts(this.provider, payload)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => (this.isExporting = false)))
+    const request = this.report ? this.report.export(fields) : this.exportService.exportContracts(this.provider, payload);
+    request.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => { this.isExporting = false; this.changeDetector.markForCheck(); }))
       .subscribe({
         next: (response) => {
-          const fallback = `contratos-${this.provider}-${this.todayForFilename()}.xlsx`;
+          const fallback = this.report?.filename ?? `contratos-${this.provider}-${this.todayForFilename()}.xlsx`;
           const filename = this.extractFilename(response.headers.get('Content-Disposition')) ?? fallback;
 
-          if (!response.body) {
+          if (!response.body?.size) {
             this.exportError = 'O ficheiro exportado não foi recebido.';
             return;
           }
 
           this.downloadBlob(response.body, filename);
-          this.exportService.setFieldPreference(this.provider, fields);
+          if (this.report) this.report.setPreference?.(fields);
+          else this.exportService.setFieldPreference(this.provider, fields);
           this.toast.success('Exportação concluída com sucesso.');
           this.exported.emit();
         },
@@ -506,14 +528,16 @@ export class ContractExportModalComponent implements OnInit {
     if (isInvalidContractFilter({ status: error.status, error: body })) {
       this.exportError = 'A API rejeitou os filtros. Reveja a configuração e volte a aplicar.';
       this.invalidFilters.emit({ status: error.status, error: body });
+      this.changeDetector.markForCheck();
       return;
     }
     this.exportError = await this.resolveExportError(error);
+    this.changeDetector.markForCheck();
   }
 
   private async resolveExportError(error: HttpErrorResponse): Promise<string> {
     if (error.status === 413) {
-      return 'A exportação excede o limite de 50 000 contratos. Aplique filtros mais restritos.';
+      return this.report ? 'A exportação excede o limite de 50 000 pontos. Aplique filtros mais restritos.' : 'A exportação excede o limite de 50 000 contratos. Aplique filtros mais restritos.';
     }
 
     const backendMessage = await this.extractBlobErrorMessage(error.error);
@@ -526,7 +550,7 @@ export class ContractExportModalComponent implements OnInit {
     }
 
     if (error.status === 401 || error.status === 403) {
-      return 'Não tem permissão para exportar estes contratos.';
+      return this.report ? 'Não tem permissão para exportar estes resultados.' : 'Não tem permissão para exportar estes contratos.';
     }
 
     if (error.status === 400) {

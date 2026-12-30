@@ -82,3 +82,35 @@ describe('contract field formatting', () => {
     );
   });
 });
+
+describe('required commercial choices', () => {
+  const options = { requireCommercialChoices: true };
+  const complete = {
+    faturaEletronica: false, sva: false, debitoDireto: false, antigaComercializadora: 'EDP',
+  };
+
+  it('accepts explicit No on all applicable fields', () => {
+    expect(getContractFormValidationError(complete, options)).toBeNull();
+  });
+
+  it('rejects unset and incorrectly typed boolean values', () => {
+    for (const field of ['faturaEletronica', 'sva', 'debitoDireto']) {
+      for (const value of [null, undefined, '', 'false']) {
+        expect(getContractFormValidationError({ ...complete, [field]: value }, options)).not.toBeNull();
+      }
+    }
+  });
+
+  it('requires a nonblank previous supplier and preserves invoice email validation', () => {
+    for (const value of [null, undefined, '', '  ']) {
+      expect(getContractFormValidationError({ ...complete, antigaComercializadora: value }, options)).not.toBeNull();
+    }
+    expect(getContractFormValidationError({ ...complete, faturaEletronica: true }, options))
+      .toBe('Indique o email para envio da fatura eletrónica.');
+  });
+
+  it('does not require fields that are not supported by the provider', () => {
+    expect(getContractFormValidationError({ faturaEletronica: false, debitoDireto: false }, options)).toBeNull();
+    expect(getContractFormValidationError({}, options)).toBeNull();
+  });
+});

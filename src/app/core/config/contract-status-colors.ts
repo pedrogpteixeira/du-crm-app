@@ -37,10 +37,10 @@ const CONTRACT_STATUS_COLORS: Readonly<Record<string, string>> = {
   'Pendente SMS "Cond Contratuais"': '#0f766e',
   'Em fornecimento': '#0f766e',
 
-  'Não Conformidade': '#b45309',
-  'Não Conformidade Broker': '#b45309',
-  'Não Conformidade Plataforma 3M': '#b45309',
-  'Não conformidade': '#b45309',
+  'Não Conformidade': '#c52222',
+  'Não Conformidade Broker': '#c52222',
+  'Não Conformidade Plataforma 3M': '#c52222',
+  'Não conformidade': '#c52222',
   'Pendente Docs': '#b45309',
   'Pendente': '#b45309',
 

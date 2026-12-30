@@ -19,7 +19,24 @@ describe('LoadingSkeleton', () => {
     skeleton.gridColumns = 'minmax(210px, 1fr) minmax(100px, 1fr)';
     expect(skeleton.tableGrid).toBe(skeleton.gridColumns);
     skeleton.selectionColumn = true;
-    expect(skeleton.tableGrid).toBe('30px ' + skeleton.gridColumns);
+    expect(skeleton.tableGrid).toBe('38px minmax(0, 1fr)');
+    expect(skeleton.dataGrid).toBe(skeleton.gridColumns);
+  });
+
+  it('uses the real table projections and bounded metadata count', () => {
+    const skeleton = new LoadingSkeleton();
+    skeleton.contractTable = true;
+    skeleton.columns = 8;
+    expect(skeleton.dataGrid).toContain('minmax(210px, 1.45fr)');
+    skeleton.variant = 'users';
+    expect(skeleton.dataGrid).toContain('110px');
+    skeleton.variant = 'teams';
+    skeleton.columns = 5;
+    expect(skeleton.dataGrid).toContain('minmax(134px, auto)');
+    skeleton.metadataRows = 6;
+    expect(skeleton.metadataIndexes.length).toBe(6);
+    skeleton.formColumns = 2;
+    expect(skeleton.formGrid).toBe('repeat(2, minmax(0, 1fr))');
   });
 
   it('provides a default grid and deterministic placeholder widths', () => {

@@ -1,5 +1,5 @@
 <section class="contract-detail-page">
-  <app-loading-skeleton layout="detail" label="A carregar contrato..." [rows]="3" *ngIf="isLoading && !contract"/>
+  <app-loading-skeleton layout="detail" variant="contract-detail" label="A carregar contrato..." [rows]="3" *ngIf="isLoading && !contract"/>
   <p class="loading" role="status" *ngIf="isLoading && contract">A atualizar contrato...</p>
 
   <p class="socket-message" *ngIf="socketMessage">
@@ -294,7 +294,67 @@
                     </span>
                   </ng-template>
                 </label>
+                <label>
+                  Agendamento
 
+                  <input
+                    *ngIf="isEditing; else agendamentoView"
+                    type="datetime-local"
+                    [(ngModel)]="editForm.agendamento"
+                  />
+
+                  <ng-template #agendamentoView>
+                    <strong>
+                      {{ formatDateTime(contract.agendamento) }}
+                    </strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <div class="status-sale-row status-sale-row--three">
+                <label>
+                  Data de assinatura
+
+                  <input *ngIf="isEditing; else dataAssinaturaView" type="date" [(ngModel)]="editForm.dataAssinatura" />
+                  <ng-template #dataAssinaturaView>
+                    <strong>{{ formatDateOnly(contract.dataAssinatura) }}</strong>
+                  </ng-template>
+                </label>
+                <label>
+                  <span class="data-registo-label">
+                    Data de Registo
+                    <span
+                      *ngIf="isDataRegistoRequired"
+                      class="data-registo-required-marker"
+                      aria-hidden="true"
+                      >*</span
+                    >
+                  </span>
+
+                  <input
+                    *ngIf="isEditing; else dataRegistoView"
+                    class="data-registo-input"
+                    type="date"
+                    [(ngModel)]="editForm.dataRegisto"
+                    [required]="isDataRegistoRequired"
+                    [attr.aria-invalid]="isDataRegistoMissing ? 'true' : null"
+                    [attr.aria-describedby]="isDataRegistoMissing ? 'data-registo-error' : null"
+                  />
+
+                  <ng-template #dataRegistoView>
+                    <strong [class.data-registo-missing-value]="isDataRegistoMissing">
+                      {{ isDataRegistoMissing ? 'Em falta' : formatDateOnly(contract.dataRegisto) }}
+                    </strong>
+                  </ng-template>
+
+                  <small
+                    *ngIf="isDataRegistoMissing"
+                    id="data-registo-error"
+                    class="data-registo-validation-message"
+                  >
+                    A Data de Registo é obrigatória para este estado.
+                  </small>
+                </label>
                 <label>
                   ID Venda
 
@@ -311,6 +371,215 @@
                   </ng-template>
                 </label>
               </div>
+
+              <div class="status-sale-row status-sale-row--two" *ngIf="((isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás')">
+                <ng-container
+                  *ngIf="
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
+                  "
+                >
+                  <label>
+                    <span class="data-ativacao-label">
+                      Data de Ativação CPE
+                      <span
+                        *ngIf="isDataAtivacaoCpeRequired"
+                        class="data-ativacao-required-marker"
+                        aria-hidden="true"
+                        >*</span
+                      >
+                    </span>
+
+                    <input
+                      *ngIf="isEditing; else ativacaoCPEView"
+                      class="data-ativacao-input"
+                      type="date"
+                      [(ngModel)]="editForm.dataAtivacaoCPE"
+                      [required]="isDataAtivacaoCpeRequired"
+                      [attr.aria-invalid]="isDataAtivacaoCpeInvalid ? 'true' : null"
+                    />
+
+                    <ng-template #ativacaoCPEView>
+                      <strong [class.data-ativacao-missing-value]="isDataAtivacaoCpeInvalid">
+                        {{
+                          isDataAtivacaoCpeInvalid
+                            ? 'Em falta'
+                            : formatDateOnly(contract.dataAtivacaoCPE)
+                        }}
+                      </strong>
+                    </ng-template>
+
+                    <small
+                      *ngIf="isDataAtivacaoCpeMissing && !isDualDataAtivacaoRequirement"
+                      class="data-ativacao-validation-message"
+                    >
+                      A Data de Ativação do CPE é obrigatória para este estado.
+                    </small>
+                  </label>
+                </ng-container>
+                <ng-container
+                  *ngIf="
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
+                  "
+                >
+                  <label>
+                    <span class="data-baixa-label">
+                      Data Baixa CPE
+                      <span
+                        *ngIf="isDataBaixaCpeRequired"
+                        class="data-baixa-required-marker"
+                        aria-hidden="true"
+                        >*</span
+                      >
+                    </span>
+
+                    <input
+                      *ngIf="isEditing; else baixaCPEView"
+                      class="data-baixa-input"
+                      type="date"
+                      [(ngModel)]="editForm.dataBaixaCPE"
+                      [required]="isDataBaixaCpeRequired"
+                      [attr.aria-invalid]="isDataBaixaCpeInvalid ? 'true' : null"
+                      (ngModelChange)="clearDataBaixaBackendError()"
+                    />
+
+                    <ng-template #baixaCPEView>
+                      <strong>
+                        {{ formatDateOnly(contract.dataBaixaCPE) }}
+                      </strong>
+                    </ng-template>
+
+                    <small *ngIf="isDataBaixaCpeMissing" class="data-baixa-validation-message">
+                      A Data de Baixa do CPE é obrigatória para este estado.
+                    </small>
+                  </label>
+                </ng-container>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two" *ngIf="((isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás')">
+                <ng-container
+                  *ngIf="
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
+                  "
+                >
+                  <label>
+                    <span class="data-ativacao-label">
+                      Data de Ativação CUI
+                      <span
+                        *ngIf="isDataAtivacaoCuiRequired"
+                        class="data-ativacao-required-marker"
+                        aria-hidden="true"
+                        >*</span
+                      >
+                    </span>
+
+                    <input
+                      *ngIf="isEditing; else ativacaoCUIView"
+                      class="data-ativacao-input"
+                      type="date"
+                      [(ngModel)]="editForm.dataAtivacaoCUI"
+                      [required]="isDataAtivacaoCuiRequired"
+                      [attr.aria-invalid]="isDataAtivacaoCuiInvalid ? 'true' : null"
+                    />
+
+                    <ng-template #ativacaoCUIView>
+                      <strong [class.data-ativacao-missing-value]="isDataAtivacaoCuiInvalid">
+                        {{
+                          isDataAtivacaoCuiInvalid
+                            ? 'Em falta'
+                            : formatDateOnly(contract.dataAtivacaoCUI)
+                        }}
+                      </strong>
+                    </ng-template>
+
+                    <small
+                      *ngIf="isDataAtivacaoCuiMissing && !isDualDataAtivacaoRequirement"
+                      class="data-ativacao-validation-message"
+                    >
+                      A Data de Ativação do CUI é obrigatória para este estado.
+                    </small>
+                  </label>
+                </ng-container>
+                <ng-container
+                  *ngIf="
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
+                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
+                  "
+                >
+                  <label>
+                    <span class="data-baixa-label">
+                      Data Baixa CUI
+                      <span
+                        *ngIf="isDataBaixaCuiRequired"
+                        class="data-baixa-required-marker"
+                        aria-hidden="true"
+                        >*</span
+                      >
+                    </span>
+
+                    <input
+                      *ngIf="isEditing; else baixaCUIView"
+                      class="data-baixa-input"
+                      type="date"
+                      [(ngModel)]="editForm.dataBaixaCUI"
+                      [required]="isDataBaixaCuiRequired"
+                      [attr.aria-invalid]="isDataBaixaCuiInvalid ? 'true' : null"
+                      (ngModelChange)="clearDataBaixaBackendError()"
+                    />
+
+                    <ng-template #baixaCUIView>
+                      <strong>
+                        {{ formatDateOnly(contract.dataBaixaCUI) }}
+                      </strong>
+                    </ng-template>
+
+                    <small *ngIf="isDataBaixaCuiMissing" class="data-baixa-validation-message">
+                      A Data de Baixa do CUI é obrigatória para este estado.
+                    </small>
+                  </label>
+                </ng-container>
+              </div>
+
+              <div class="status-sale-row status-sale-row--two">
+                <label>
+                  Data Contrato
+
+                  <input
+                    *ngIf="isEditing; else dataContratoView"
+                    type="date"
+                    [(ngModel)]="editForm.dataContrato"
+                  />
+
+                  <ng-template #dataContratoView>
+                    <strong>
+                      {{ formatDateOnly(contract.dataContrato) }}
+                    </strong>
+                  </ng-template>
+                </label>
+              </div>
+
+              <small
+                  *ngIf="isDualDataAtivacaoRequirement && !activationDateValidation.valid"
+                  class="data-ativacao-validation-message data-ativacao-dual-error"
+                >
+                  {{ activationDateValidation.message }}
+                </small>
+
+              <small
+                  *ngIf="isPartialDataBaixaRequirement"
+                  class="data-baixa-partial-helper"
+                  [class.data-baixa-validation-message]="isPartialDataBaixaMissing"
+                >
+                  {{
+                    isPartialDataBaixaMissing
+                      ? 'Para uma baixa parcial de Luz + Gás, é obrigatório preencher pelo menos a Data de Baixa do CPE ou a Data de Baixa do CUI.'
+                      : 'Preencha pelo menos uma das datas de baixa.'
+                  }}
+                </small>
 
               <div
                 class="status-sale-row status-sale-row--two cancellation-reason-row"
@@ -361,266 +630,6 @@
                     Descreva o motivo da anulação.
                   </span>
                 </label>
-              </div>
-
-
-              <div class="status-sale-row status-sale-row--three">
-                <label>
-                  Data Contrato
-
-                  <input
-                    *ngIf="isEditing; else dataContratoView"
-                    type="date"
-                    [(ngModel)]="editForm.dataContrato"
-                  />
-
-                  <ng-template #dataContratoView>
-                    <strong>
-                      {{ formatDateOnly(contract.dataContrato) }}
-                    </strong>
-                  </ng-template>
-                </label>
-
-                <label>
-                  Agendamento
-
-                  <input
-                    *ngIf="isEditing; else agendamentoView"
-                    type="datetime-local"
-                    [(ngModel)]="editForm.agendamento"
-                  />
-
-                  <ng-template #agendamentoView>
-                    <strong>
-                      {{ formatDateTime(contract.agendamento) }}
-                    </strong>
-                  </ng-template>
-                </label>
-
-                <label>
-                  <span class="data-registo-label">
-                    Data de Registo
-                    <span
-                      *ngIf="isDataRegistoRequired"
-                      class="data-registo-required-marker"
-                      aria-hidden="true"
-                      >*</span
-                    >
-                  </span>
-
-                  <input
-                    *ngIf="isEditing; else dataRegistoView"
-                    class="data-registo-input"
-                    type="date"
-                    [(ngModel)]="editForm.dataRegisto"
-                    [required]="isDataRegistoRequired"
-                    [attr.aria-invalid]="isDataRegistoMissing ? 'true' : null"
-                    [attr.aria-describedby]="isDataRegistoMissing ? 'data-registo-error' : null"
-                  />
-
-                  <ng-template #dataRegistoView>
-                    <strong [class.data-registo-missing-value]="isDataRegistoMissing">
-                      {{ isDataRegistoMissing ? 'Em falta' : formatDateOnly(contract.dataRegisto) }}
-                    </strong>
-                  </ng-template>
-
-                  <small
-                    *ngIf="isDataRegistoMissing"
-                    id="data-registo-error"
-                    class="data-registo-validation-message"
-                  >
-                    A Data de Registo é obrigatória para este estado.
-                  </small>
-                </label>
-              </div>
-
-              <div class="status-sale-row status-sale-row--two">
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
-                  <label>
-                    <span class="data-ativacao-label">
-                      Data de Ativação CPE
-                      <span
-                        *ngIf="isDataAtivacaoCpeRequired"
-                        class="data-ativacao-required-marker"
-                        aria-hidden="true"
-                        >*</span
-                      >
-                    </span>
-
-                    <input
-                      *ngIf="isEditing; else ativacaoCPEView"
-                      class="data-ativacao-input"
-                      type="date"
-                      [(ngModel)]="editForm.dataAtivacaoCPE"
-                      [required]="isDataAtivacaoCpeRequired"
-                      [attr.aria-invalid]="isDataAtivacaoCpeInvalid ? 'true' : null"
-                    />
-
-                    <ng-template #ativacaoCPEView>
-                      <strong [class.data-ativacao-missing-value]="isDataAtivacaoCpeInvalid">
-                        {{
-                          isDataAtivacaoCpeInvalid
-                            ? 'Em falta'
-                            : formatDateOnly(contract.dataAtivacaoCPE)
-                        }}
-                      </strong>
-                    </ng-template>
-
-                    <small
-                      *ngIf="isDataAtivacaoCpeMissing && !isDualDataAtivacaoRequirement"
-                      class="data-ativacao-validation-message"
-                    >
-                      A Data de Ativação do CPE é obrigatória para este estado.
-                    </small>
-                  </label>
-                </ng-container>
-
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
-                  <label>
-                    <span class="data-ativacao-label">
-                      Data de Ativação CUI
-                      <span
-                        *ngIf="isDataAtivacaoCuiRequired"
-                        class="data-ativacao-required-marker"
-                        aria-hidden="true"
-                        >*</span
-                      >
-                    </span>
-
-                    <input
-                      *ngIf="isEditing; else ativacaoCUIView"
-                      class="data-ativacao-input"
-                      type="date"
-                      [(ngModel)]="editForm.dataAtivacaoCUI"
-                      [required]="isDataAtivacaoCuiRequired"
-                      [attr.aria-invalid]="isDataAtivacaoCuiInvalid ? 'true' : null"
-                    />
-
-                    <ng-template #ativacaoCUIView>
-                      <strong [class.data-ativacao-missing-value]="isDataAtivacaoCuiInvalid">
-                        {{
-                          isDataAtivacaoCuiInvalid
-                            ? 'Em falta'
-                            : formatDateOnly(contract.dataAtivacaoCUI)
-                        }}
-                      </strong>
-                    </ng-template>
-
-                    <small
-                      *ngIf="isDataAtivacaoCuiMissing && !isDualDataAtivacaoRequirement"
-                      class="data-ativacao-validation-message"
-                    >
-                      A Data de Ativação do CUI é obrigatória para este estado.
-                    </small>
-                  </label>
-                </ng-container>
-                <small
-                  *ngIf="isDualDataAtivacaoRequirement && !activationDateValidation.valid"
-                  class="data-ativacao-validation-message data-ativacao-dual-error"
-                >
-                  {{ activationDateValidation.message }}
-                </small>
-              </div>
-
-              <div class="status-sale-row status-sale-row--two">
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
-                  <label>
-                    <span class="data-baixa-label">
-                      Data Baixa CPE
-                      <span
-                        *ngIf="isDataBaixaCpeRequired"
-                        class="data-baixa-required-marker"
-                        aria-hidden="true"
-                        >*</span
-                      >
-                    </span>
-
-                    <input
-                      *ngIf="isEditing; else baixaCPEView"
-                      class="data-baixa-input"
-                      type="date"
-                      [(ngModel)]="editForm.dataBaixaCPE"
-                      [required]="isDataBaixaCpeRequired"
-                      [attr.aria-invalid]="isDataBaixaCpeInvalid ? 'true' : null"
-                      (ngModelChange)="clearDataBaixaBackendError()"
-                    />
-
-                    <ng-template #baixaCPEView>
-                      <strong>
-                        {{ formatDateOnly(contract.dataBaixaCPE) }}
-                      </strong>
-                    </ng-template>
-
-                    <small *ngIf="isDataBaixaCpeMissing" class="data-baixa-validation-message">
-                      A Data de Baixa do CPE é obrigatória para este estado.
-                    </small>
-                  </label>
-                </ng-container>
-
-                <ng-container
-                  *ngIf="
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Gás' ||
-                    (isEditing ? editForm.tipoProduto : contract.tipoProduto) === 'Luz + Gás'
-                  "
-                >
-                  <label>
-                    <span class="data-baixa-label">
-                      Data Baixa CUI
-                      <span
-                        *ngIf="isDataBaixaCuiRequired"
-                        class="data-baixa-required-marker"
-                        aria-hidden="true"
-                        >*</span
-                      >
-                    </span>
-
-                    <input
-                      *ngIf="isEditing; else baixaCUIView"
-                      class="data-baixa-input"
-                      type="date"
-                      [(ngModel)]="editForm.dataBaixaCUI"
-                      [required]="isDataBaixaCuiRequired"
-                      [attr.aria-invalid]="isDataBaixaCuiInvalid ? 'true' : null"
-                      (ngModelChange)="clearDataBaixaBackendError()"
-                    />
-
-                    <ng-template #baixaCUIView>
-                      <strong>
-                        {{ formatDateOnly(contract.dataBaixaCUI) }}
-                      </strong>
-                    </ng-template>
-
-                    <small *ngIf="isDataBaixaCuiMissing" class="data-baixa-validation-message">
-                      A Data de Baixa do CUI é obrigatória para este estado.
-                    </small>
-                  </label>
-                </ng-container>
-                <small
-                  *ngIf="isPartialDataBaixaRequirement"
-                  class="data-baixa-partial-helper"
-                  [class.data-baixa-validation-message]="isPartialDataBaixaMissing"
-                >
-                  {{
-                    isPartialDataBaixaMissing
-                      ? 'Para uma baixa parcial de Luz + Gás, é obrigatório preencher pelo menos a Data de Baixa do CPE ou a Data de Baixa do CUI.'
-                      : 'Preencha pelo menos uma das datas de baixa.'
-                  }}
-                </small>
               </div>
             </div>
           </div>
@@ -812,12 +821,12 @@
               </label>
 
               <label>
-                Fatura Eletrónica
+                Fatura Eletrónica {{ isEditing ? ' *' : '' }}
 
                 <select
                   *ngIf="isEditing; else faturaEletronicaView"
-                  [(ngModel)]="editForm.faturaEletronica"
-                >
+                  [(ngModel)]="editForm.faturaEletronica" required>
+                  <option [ngValue]="null" disabled>Selecionar...</option>
                   <option [ngValue]="false">Não</option>
 
                   <option [ngValue]="true">Sim</option>
@@ -899,12 +908,12 @@
               </label>
 
               <label>
-                Débito Direto
+                Débito Direto {{ isEditing ? ' *' : '' }}
 
                 <select
                   *ngIf="isEditing; else debitoDiretoView"
-                  [(ngModel)]="editForm.debitoDireto"
-                >
+                  [(ngModel)]="editForm.debitoDireto" required>
+                  <option [ngValue]="null" disabled>Selecionar...</option>
                   <option [ngValue]="false">Não</option>
 
                   <option [ngValue]="true">Sim</option>
@@ -1009,9 +1018,9 @@
               </label>
 
               <label>
-                Antiga Comercializadora
+                Antiga Comercializadora {{ isEditing ? ' *' : '' }}
 
-                <app-editable-select-combobox
+                <app-editable-select-combobox [required]="true"
                   *ngIf="isEditing; else comercializadoraView"
                   [(ngModel)]="editForm.antigaComercializadora"
                   [options]="antigaComercializadoraSuggestions"

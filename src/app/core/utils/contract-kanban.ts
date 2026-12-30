@@ -1,4 +1,5 @@
 import type { HttpParams } from '@angular/common/http';
+import type { ContractTableSort, ContractTableOrder } from './contract-table';
 import { buildContractFilterHttpParams } from './contract-filter-transport';
 
 export type ContractFilterPrimitive = string | number | boolean;
@@ -108,12 +109,12 @@ export interface ContractKanbanResponse<TContract> {
   total: number;
   offset: number;
   step: number;
-  orderBy: 'updatedAt';
-  order: 'desc';
+  orderBy: string;
+  order: ContractTableOrder;
   states: ContractKanbanState<TContract>[];
 }
 
-export interface ContractKanbanQuery {
+export interface ContractKanbanQuery extends Partial<ContractTableSort> {
   offset?: number;
   estado?: string | readonly string[];
   filters?: ContractApiFilters;
@@ -133,6 +134,13 @@ export function buildContractFiltersParams(
   estado?: string | readonly string[],
 ): HttpParams {
   return buildContractFilterHttpParams(filters, estado).set('offset', String(offset));
+}
+
+export function buildContractKanbanParams(query: ContractKanbanQuery = {}): HttpParams {
+  let params = buildContractFiltersParams(query.filters, query.offset ?? 5, query.estado).delete('orderBy').delete('order');
+  if (query.orderBy) params = params.set('orderBy', query.orderBy);
+  if (query.order) params = params.set('order', query.order);
+  return params;
 }
 
 export function mergeContractsById<TContract extends { id: string }>(

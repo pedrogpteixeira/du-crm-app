@@ -1,5 +1,5 @@
 import { MAX_ACCENT_SEARCH_LENGTH } from './search-text';
-import type { ContractFilterDateRange, ContractFilterDefinition, ContractFilterOperator, ContractFilterScalar, ContractFilterSelection, ContractFilterValue } from '../models/contract-filter.model';
+import type { ContractFilterDateRange, ContractFilterNumberRange, ContractFilterDefinition, ContractFilterOperator, ContractFilterScalar, ContractFilterSelection, ContractFilterValue } from '../models/contract-filter.model';
 import type { ContractTableCatalogue } from '../models/contract-table.model';
 import type { ContractApiFilters } from './contract-kanban';
 import { isContractFilterKey } from './contract-filter-transport';
@@ -19,14 +19,19 @@ export type ContractFilterCompilation =
   | { valid: true; filters: ContractApiFilters; activeCount: number }
   | { valid: false; issues: ContractFilterIssue[]; activeCount: number };
 
+export function isContractFilterNumberRange(value: ContractFilterValue): value is ContractFilterNumberRange {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) && 'kind' in value && value.kind === 'number-range';
+}
+
 function isDateRange(value: ContractFilterValue): value is ContractFilterDateRange {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
+  return value !== null && typeof value === 'object' && !Array.isArray(value) && !isContractFilterNumberRange(value);
 }
 
 export function hasContractFilterValue(value: ContractFilterValue): boolean {
   if (value === null || value === undefined) return false;
   if (typeof value === 'string') return !!value.trim();
   if (Array.isArray(value)) return value.length > 0;
+  if (isContractFilterNumberRange(value)) return !!(value.min?.trim() || value.max?.trim());
   if (isDateRange(value)) return !!(value.from || value.to);
   return true; // false and zero are active values.
 }
@@ -77,13 +82,15 @@ function scalar(field: ContractFilterDefinition, value: ContractFilterScalar, op
   }
   if (field.type === 'number') {
     if (op === 'contains') throw new Error('Uma quantidade numérica não admite pesquisa parcial.');
-    if (typeof value !== 'number' && (typeof value !== 'string' || !/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(value.trim()))) {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !/^[+-]?(?:(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d+)?|[.,]\d+)$/.test(value.trim()))) {
       throw new Error('Introduza um número válido.');
     }
-    const n = typeof value === 'number' ? value : Number(value.trim().replace(',', '.'));
+    const n = typeof value === 'number' ? value : Number(value.trim().replace(/[ \u00a0\u202f]/g, '').replace(',', '.'));
     if (!Number.isFinite(n)) throw new Error('Introduza um número válido.');
     if (field.options?.length && !field.options.includes(String(value).trim()) && !field.options.includes(String(n))) throw new Error('Selecione um valor autorizado pelo catálogo.');
-    return n;
+    // JSON/URL serialization can turn a valid decimal into scientific notation,
+    // which the API deliberately does not accept as user-entered numeric text.
+    return /e/i.test(String(n)) ? n.toLocaleString('en-US', {useGrouping:false, maximumSignificantDigits:21}) : n;
   }
   if (typeof value !== 'string' || !value.trim()) throw new Error('Introduza um valor válido.');
   const text = value.trim();
@@ -156,8 +163,18 @@ function dateEntries(field: ContractFilterDefinition, selection: ContractFilterS
 }
 
 function selectionEntries(field: ContractFilterDefinition, selection: ContractFilterSelection): [string, ContractApiFilters[string]][] {
-  if (field.type === 'date') return dateEntries(field, selection);
   const value = selection.value;
+  if (isContractFilterNumberRange(value)) {
+    if (field.type !== 'number' || selection.operator !== undefined) throw new Error('Introduza um intervalo numérico válido.');
+    const entries: [string, ContractApiFilters[string]][] = [];
+    const min = value.min?.trim() ? scalar(field, value.min, 'gte') : undefined;
+    const max = value.max?.trim() ? scalar(field, value.max, 'lte') : undefined;
+    if (min !== undefined && max !== undefined && Number(min) > Number(max)) throw new Error('O mínimo não pode ser superior ao máximo.');
+    if (min !== undefined) { assertOperator(field, 'gte'); entries.push([`${field.filterKey}__gte`, min]); }
+    if (max !== undefined) { assertOperator(field, 'lte'); entries.push([`${field.filterKey}__lte`, max]); }
+    return entries;
+  }
+  if (field.type === 'date') return dateEntries(field, selection);
   if (value === null || isDateRange(value)) throw new Error('Introduza um valor válido.');
   if (selection.operator) assertOperator(field, selection.operator);
   const values = Array.isArray(value) ? [...new Set(value as readonly ContractFilterScalar[])] : [value as ContractFilterScalar];

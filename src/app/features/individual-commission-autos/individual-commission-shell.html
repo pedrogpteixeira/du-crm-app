@@ -1,0 +1,20 @@
+<div class="commission-workspace">
+  <header class="workspace-header">
+    <div>
+      <span class="breadcrumb">Autos · B2B</span>
+      <h1>Comissões individuais</h1>
+    </div>
+    @if (superAdmin) {
+      <a class="back-link" routerLink="/home/autos">
+        <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
+        Autos gerais
+      </a>
+    }
+  </header>
+
+  <app-individual-commission-nav />
+
+  <div class="workspace-content">
+    <router-outlet (activate)="onSectionActivated()" />
+  </div>
+</div>

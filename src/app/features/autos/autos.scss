@@ -598,3 +598,7 @@ app-auto-generation-filters { display: block; margin-top: 12px; }
 .list-filter-field { display: flex; flex-direction: column; min-width: 0; gap: 5px; color: var(--app-text-muted); font-size: 11px; }
 .list-filter-field input, .list-filter-field select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; border: 1px solid var(--app-border); border-radius: 8px; padding: 6px 9px; background: var(--app-surface); color: var(--app-text); font: inherit; }
 .list-filter-range { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 6px; }
+
+.header-actions > .individual-autos-link { text-decoration: none; flex: 0 0 auto; width: auto; padding-inline: 12px; }
+@media (max-width: 900px) { .page-header { flex-wrap: wrap; } .header-actions { flex-wrap: wrap; } }
+@media (max-width: 720px) { .header-actions > .individual-autos-link { width: 100%; } }
