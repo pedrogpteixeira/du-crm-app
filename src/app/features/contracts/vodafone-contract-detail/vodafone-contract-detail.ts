@@ -1,3 +1,6 @@
+import {viewChild} from "@angular/core";
+import {ContractRegistration} from "../../../shared/components/contract-registration";
+import {ContractAssignee} from "../../../shared/components/contract-assignee";
 import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { commissionSessionKey, parseVodafoneCommission, vodafoneCommissionPatchPayload, VODAFONE_COMMISSION_ERROR } from '../../../core/utils/vodafone-commercial-commission';
@@ -144,7 +147,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-vodafone-contract-detail',
-  imports: [AttachmentRenameButton, 
+  imports: [ContractRegistration, ContractAssignee,AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
@@ -214,6 +217,8 @@ export class VodafoneContractDetail implements OnInit {
 
   isLoading = false;
   isSaving = false;
+  readonly assignee = viewChild(ContractAssignee);
+  get editingAssignmentOnly(): boolean { return !!this.assignee()?.limited(); }
   isEditing = false;
   isSuperAdmin = false;
   isRequiredTeamMember = false;
@@ -700,6 +705,10 @@ export class VodafoneContractDetail implements OnInit {
   }
 
   startEditing(): void {
+    if (!this.canEditContract) {
+      this.assignee()?.beginLimited();
+      return;
+    }
     if (!this.canEditContract || !this.contract) {
       return;
     }
@@ -716,6 +725,9 @@ export class VodafoneContractDetail implements OnInit {
   }
 
   cancelEditing(): void {
+    const limited = this.editingAssignmentOnly;
+    this.assignee()?.reset();
+    if (limited) return;
     if (this.contract) {
       this.initializeEditForm(this.contract);
     }
@@ -759,63 +771,67 @@ export class VodafoneContractDetail implements OnInit {
   }
 
   saveChanges(): void {
-    if (!this.canEditContract || !this.contract || !this.contractId) {
+    const limited = this.editingAssignmentOnly;
+    if (!this.contract || !this.contractId || this.isSaving || (!limited && !this.canEditContract)) return;
+    const userId = this.assignee()?.change();
+    const payload: UpdateVodafoneContractRequest = limited ? {} : this.buildPatchPayload();
+    if (!limited && (!userId || Object.keys(payload).length)) {
+      if (!this.validateCancellationReasonRequirement()) {
+        return;
+      }
+
+      if (!this.editForm.nomeClienteEmpresa.trim()) {
+        this.showError('O nome do cliente é obrigatório.');
+
+        return;
+      }
+
+      if (!this.editForm.nif) {
+        this.showError('O NIF é obrigatório.');
+
+        return;
+      }
+
+      if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
+        this.showError('O telefone deve ter exatamente 9 dígitos.');
+        return;
+      }
+
+      const lifecycleDateValidationError = getVodafoneLifecycleDateValidationError(
+        this.editForm.estado,
+        this.editForm.dataAtivacao,
+        this.editForm.dataBaixa,
+      );
+
+      if (lifecycleDateValidationError) {
+        this.showError(lifecycleDateValidationError);
+        return;
+      }
+
+      const fieldValidationError = getContractFormValidationError(
+        this.editForm as unknown as Record<string, unknown>,
+        {
+          requireCommercialChoices: true, originalElectronicInvoice: this.originalEditForm, ibanMode: 'international' },
+      );
+
+      if (fieldValidationError) {
+        this.showError(fieldValidationError);
+        return;
+      }
+
+      if (this.commissionValidationError) {
+        this.showError(this.commissionValidationError);
+        return;
+      }
+    }
+    if (userId) Object.assign(payload, { userId });
+    if (limited && !userId) {
+      this.assignee()?.reset();
       return;
     }
-
-    if (!this.validateCancellationReasonRequirement()) {
-      return;
-    }
-
-    if (!this.editForm.nomeClienteEmpresa.trim()) {
-      this.showError('O nome do cliente é obrigatório.');
-
-      return;
-    }
-
-    if (!this.editForm.nif) {
-      this.showError('O NIF é obrigatório.');
-
-      return;
-    }
-
-    if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
-      this.showError('O telefone deve ter exatamente 9 dígitos.');
-      return;
-    }
-
-    const lifecycleDateValidationError = getVodafoneLifecycleDateValidationError(
-      this.editForm.estado,
-      this.editForm.dataAtivacao,
-      this.editForm.dataBaixa,
-    );
-
-    if (lifecycleDateValidationError) {
-      this.showError(lifecycleDateValidationError);
-      return;
-    }
-
-    const fieldValidationError = getContractFormValidationError(
-      this.editForm as unknown as Record<string, unknown>,
-      {
-        requireCommercialChoices: true, originalElectronicInvoice: this.originalEditForm, ibanMode: 'international' },
-    );
-
-    if (fieldValidationError) {
-      this.showError(fieldValidationError);
-      return;
-    }
-
-    if (this.commissionValidationError) {
-      this.showError(this.commissionValidationError);
-      return;
-    }
-
-    const payload = this.buildPatchPayload();
-
     const hasContractChanges = Object.keys(payload).length > 0;
 
-    const hasFiles = this.selectedFiles.length > 0;
+    const hasFiles = !limited && this.selectedFiles.length > 0;
 
     if (!hasContractChanges && !hasFiles) {
       this.showSuccess('Não existem alterações para guardar.');
@@ -879,6 +895,7 @@ export class VodafoneContractDetail implements OnInit {
       )
       .subscribe({
         next: ({ contract: updatedContract, uploadFailed, uploadError }: SaveContractResult) => {
+          this.assignee()?.reset();
           const normalizedContract = this.normalizeContractResponse(updatedContract);
 
           this.contract = normalizedContract;
@@ -1452,9 +1469,7 @@ export class VodafoneContractDetail implements OnInit {
       return true;
     }
 
-    return (contract.followers ?? []).some((follower) => {
-      return follower.id === this.currentUserId;
-    });
+    return contract.isFollower === true;
   }
 
   private normalizeContractResponse(

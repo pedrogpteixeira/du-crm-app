@@ -1,3 +1,6 @@
+import {viewChild} from "@angular/core";
+import {ContractRegistration} from "../../../shared/components/contract-registration";
+import {ContractAssignee} from "../../../shared/components/contract-assignee";
 import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
@@ -128,7 +131,6 @@ import { ContractActivityPanel } from '../../../shared/components/contract-activ
 import { ObservationsThread } from '../../../shared/components/observations-thread/observations-thread';
 
 import { getContractFormValidationError } from '../../../core/utils/contract-field-formatting';
-import { resolveContractRegistrationFromUser } from '../../../core/utils/contract-registration';
 import { VisibleAttachmentsPipe } from '../../../shared/pipes/visible-attachments.pipe';
 import { EditableSelectCombobox } from '../../../shared/components/editable-select-combobox/editable-select-combobox';
 import { ContractFieldMaskDirective } from '../../../shared/directives/contract-field-mask.directive';
@@ -141,7 +143,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-galp-solar-contract-detail',
-  imports: [AttachmentRenameButton, 
+  imports: [ContractRegistration, ContractAssignee,AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
@@ -195,6 +197,8 @@ export class GalpSolarContractDetail implements OnInit {
 
   isLoading = false;
   isSaving = false;
+  readonly assignee = viewChild(ContractAssignee);
+  get editingAssignmentOnly(): boolean { return !!this.assignee()?.limited(); }
   isEditing = false;
   isSuperAdmin = false;
   isRequiredTeamMember = false;
@@ -693,6 +697,10 @@ export class GalpSolarContractDetail implements OnInit {
   }
 
   startEditing(): void {
+    if (!this.canEditContract) {
+      this.assignee()?.beginLimited();
+      return;
+    }
     if (!this.canEditContract || !this.contract) {
       return;
     }
@@ -700,48 +708,15 @@ export class GalpSolarContractDetail implements OnInit {
     this.initializeEditForm(this.contract);
     this.selectedFiles = [];
     this.isEditing = true;
-    this.syncRegistrationFromAssignedUser();
     this.errorMessage = '';
     this.successMessage = '';
   }
 
-  private syncRegistrationFromAssignedUser(): void {
-    const assignedUserId = this.contract?.user?.id;
-
-    if (!assignedUserId) {
-      return;
-    }
-
-    const applyRegistration = (users: ReturnType<UserService['getAssignableUsersSnapshot']>): void => {
-      if (!this.isEditing || this.contract?.user?.id !== assignedUserId) {
-        return;
-      }
-
-      const assignedUser = users.find((user) => user.id === assignedUserId);
-
-      if (!assignedUser) {
-        return;
-      }
-
-      const registration = resolveContractRegistrationFromUser(assignedUser);
-      this.editForm.codigoRegistoCE = registration.codigoRegistoCE;
-      this.editForm.nomeRegistoCE = registration.nomeRegistoCE;
-    };
-
-    const cachedUsers = this.userService.getAssignableUsersSnapshot();
-
-    if (cachedUsers.some((user) => user.id === assignedUserId)) {
-      applyRegistration(cachedUsers);
-      return;
-    }
-
-    this.userService.getAssignableUsers().subscribe({
-      next: applyRegistration,
-      error: () => undefined,
-    });
-  }
 
   cancelEditing(): void {
+    const limited = this.editingAssignmentOnly;
+    this.assignee()?.reset();
+    if (limited) return;
     if (this.contract) {
       this.initializeEditForm(this.contract);
     }
@@ -763,53 +738,58 @@ export class GalpSolarContractDetail implements OnInit {
   }
 
   saveChanges(): void {
-    if (!this.canEditContract || !this.contract || !this.contractId) {
+    const limited = this.editingAssignmentOnly;
+    if (!this.contract || !this.contractId || this.isSaving || (!limited && !this.canEditContract)) return;
+    const userId = this.assignee()?.change();
+    const payload: UpdateGalpSolarContractRequest = limited ? {} : this.buildPatchPayload();
+    if (!limited && (!userId || Object.keys(payload).length)) {
+      if (!this.validateCancellationReasonRequirement()) {
+        return;
+      }
+
+      if (!this.validateDataRegistoRequirement()) {
+        return;
+      }
+
+      if (!this.validateActivationDateRequirement()) {
+        return;
+      }
+
+      if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
+        this.showError('O telefone deve ter exatamente 9 dígitos.');
+        return;
+      }
+
+      if (!this.editForm.tipoPainel.trim()) {
+        this.showError('O tipo de painel é obrigatório.');
+        return;
+      }
+
+      const numeroPaineis = Number(this.editForm.numeroPaineisSolares);
+
+      if (!Number.isFinite(numeroPaineis) || numeroPaineis < 1) {
+        this.showError('O número de painéis solares deve ser igual ou superior a 1.');
+        return;
+      }
+
+      const fieldValidationError = getContractFormValidationError(
+        this.editForm as unknown as Record<string, unknown>,
+      {
+          requireCommercialChoices: true, originalElectronicInvoice: this.originalEditForm },
+      );
+
+      if (fieldValidationError) {
+        this.showError(fieldValidationError);
+        return;
+      }
+    }
+    if (userId) Object.assign(payload, { userId });
+    if (limited && !userId) {
+      this.assignee()?.reset();
       return;
     }
-
-    if (!this.validateCancellationReasonRequirement()) {
-      return;
-    }
-
-    if (!this.validateDataRegistoRequirement()) {
-      return;
-    }
-
-    if (!this.validateActivationDateRequirement()) {
-      return;
-    }
-
-    if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
-      this.showError('O telefone deve ter exatamente 9 dígitos.');
-      return;
-    }
-
-    if (!this.editForm.tipoPainel.trim()) {
-      this.showError('O tipo de painel é obrigatório.');
-      return;
-    }
-
-    const numeroPaineis = Number(this.editForm.numeroPaineisSolares);
-
-    if (!Number.isFinite(numeroPaineis) || numeroPaineis < 1) {
-      this.showError('O número de painéis solares deve ser igual ou superior a 1.');
-      return;
-    }
-
-    const fieldValidationError = getContractFormValidationError(
-      this.editForm as unknown as Record<string, unknown>,
-    {
-        requireCommercialChoices: true, originalElectronicInvoice: this.originalEditForm },
-    );
-
-    if (fieldValidationError) {
-      this.showError(fieldValidationError);
-      return;
-    }
-
-    const payload = this.buildPatchPayload();
     const hasContractChanges = Object.keys(payload).length > 0;
-    const hasFiles = this.selectedFiles.length > 0;
+    const hasFiles = !limited && this.selectedFiles.length > 0;
 
     if (!hasContractChanges && !hasFiles) {
       this.showSuccess('Não existem alterações para guardar.');
@@ -860,6 +840,7 @@ export class GalpSolarContractDetail implements OnInit {
       )
       .subscribe({
         next: ({ contract: updatedContract, uploadFailed, uploadError }) => {
+          this.assignee()?.reset();
           const contractWithActivity = preserveContractActivity(updatedContract, this.contract);
 
           this.contract = contractWithActivity;
@@ -1205,11 +1186,7 @@ export class GalpSolarContractDetail implements OnInit {
       return true;
     }
 
-    return (contract.followers ?? []).some((follower) => {
-      const followerId = typeof follower === 'string' ? follower : (follower.id ?? '');
-
-      return followerId === this.currentUserId;
-    });
+    return contract.isFollower === true;
   }
 
   private refreshContractActivity(): void {

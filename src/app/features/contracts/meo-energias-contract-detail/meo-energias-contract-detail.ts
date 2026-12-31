@@ -1,3 +1,7 @@
+import { canViewSupplyDates } from '../../../core/utils/contract-supply-dates';
+import {viewChild} from "@angular/core";
+import {ContractRegistration} from "../../../shared/components/contract-registration";
+import {ContractAssignee} from "../../../shared/components/contract-assignee";
 import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
@@ -40,12 +44,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, catchError, finalize, map, of, switchMap } from 'rxjs';
 
-import { environment } from '../../../../environments/environment';
 
 import { getContractEnergyValidationError } from '../../../core/utils/contract-energy-validation';
 import { getContractFormValidationError } from '../../../core/utils/contract-field-formatting';
-import { buildMeoHistoricalAssignmentPatch } from '../../../core/utils/meo-historical-assignment';
-import { resolveContractRegistrationFromUser } from '../../../core/utils/contract-registration';
 import { appendObservationHistory } from '../../../core/utils/observation-history';
 import {
   canMutateContractByBusinessRule,
@@ -58,7 +59,6 @@ import {
   preserveContractActivity,
 } from '../../../core/models/contract-activity';
 import { Auth } from '../../../core/services/auth';
-import { ProfileUser, UserService, UserTeam } from '../../../core/services/user';
 import { FileAccessService } from '../../../core/services/file-access';
 import { DocumentPreviewService } from '../../../core/services/document-preview';
 import type { Campaign } from '../../../core/services/campaign';
@@ -180,7 +180,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-meo-energias-contract-detail',
-  imports: [AttachmentRenameButton, 
+  imports: [ContractRegistration, ContractAssignee,AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
@@ -198,6 +198,11 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
   styleUrl: './meo-energias-contract-detail.scss',
 })
 export class MeoEnergiasContractDetail implements OnInit {
+  get canViewSupplyDates(): boolean {
+    const user = this.auth.getCurrentUser();
+    return canViewSupplyDates(user?.role, user?.id);
+  }
+
   private readonly fileAccess = inject(FileAccessService);
   private readonly documentPreview = inject(DocumentPreviewService);
   readonly qualityControlBackofficeOptions = QUALITY_CONTROL_BACKOFFICE_OPTIONS;
@@ -208,7 +213,6 @@ export class MeoEnergiasContractDetail implements OnInit {
   private readonly router = inject(Router);
 
   private readonly auth = inject(Auth);
-  private readonly userService = inject(UserService);
 
   private readonly meoEnergiasContractService = inject(MeoEnergiasContractService);
 
@@ -239,12 +243,6 @@ export class MeoEnergiasContractDetail implements OnInit {
 
   deletingAttachmentFileNames = new Set<string>();
 
-  historicalUsers: ProfileUser[] = [];
-  historicalUserId = '';
-  historicalTeamId = '';
-  historicalUsersLoading = false;
-  historicalUsersError = '';
-  private historicalLoadSequence = 0;
 
   editForm = this.buildEmptyEditForm();
 
@@ -258,6 +256,8 @@ export class MeoEnergiasContractDetail implements OnInit {
 
   isLoading = false;
   isSaving = false;
+  readonly assignee = viewChild(ContractAssignee);
+  get editingAssignmentOnly(): boolean { return !!this.assignee()?.limited(); }
   isEditing = false;
   isSuperAdmin = false;
   isRequiredTeamMember = false;
@@ -841,70 +841,11 @@ export class MeoEnergiasContractDetail implements OnInit {
     }
   }
 
-  get isUnassignedHistorical(): boolean {
-    return this.contract?.unassignedHistoricalUser === true && !this.contract.user;
-  }
-
-  get historicalAvailableTeams(): UserTeam[] {
-    const user = this.historicalUsers.find(item => item.id === this.historicalUserId && item.active);
-    return user ? this.userService.getAssignableContractTeams(user) : [];
-  }
-
-  loadHistoricalUsers(): void {
-    if (!this.isEditing || !this.canEditContract || !this.isUnassignedHistorical) return;
-    const sequence = ++this.historicalLoadSequence;
-    this.historicalUsersLoading = true;
-    this.historicalUsersError = '';
-    this.userService.getAssignableUsers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: users => {
-        if (sequence !== this.historicalLoadSequence) return;
-        this.historicalUsers = users.filter(user => user.active && this.userService.getAssignableContractTeams(user).length > 0);
-        this.historicalUsersLoading = false;
-      },
-      error: () => {
-        if (sequence !== this.historicalLoadSequence) return;
-        this.historicalUsersLoading = false;
-        this.historicalUsersError = 'Não foi possível carregar os utilizadores disponíveis.';
-      },
-    });
-  }
-
-  onHistoricalUserChange(userId: string): void {
-    this.historicalUserId = userId;
-    const existingIds = new Set((this.contract?.teams ?? []).map(team => team.teamId || team.id));
-    const requiredIds = new Set([environment.EQUIPA_CRM_ID, environment.EQUIPA_DU_ID]);
-    const matching = this.historicalAvailableTeams.filter(team => existingIds.has(team.id) && !requiredIds.has(team.id));
-    // Do not silently switch to a different commercial team.
-    this.historicalTeamId = matching.length === 1 ? matching[0].id : '';
-  }
-
-  private resetHistoricalAssignment(): void {
-    ++this.historicalLoadSequence;
-    this.historicalUsers = [];
-    this.historicalUserId = '';
-    this.historicalTeamId = '';
-    this.historicalUsersLoading = false;
-    this.historicalUsersError = '';
-  }
-
-  private historicalAssignmentPatch(): Pick<UpdateMeoEnergiasContractRequest, 'userId' | 'teams'> | null {
-    const user = this.userService.getAssignableUsersSnapshot().find(item => item.id === this.historicalUserId && item.active);
-    const result = buildMeoHistoricalAssignmentPatch(
-      this.isUnassignedHistorical,
-      this.historicalUserId,
-      this.historicalTeamId,
-      user ? this.userService.getAssignableContractTeams(user) : [],
-      this.contract?.teams ?? [],
-      [environment.EQUIPA_CRM_ID, environment.EQUIPA_DU_ID],
-    );
-    if (!result.valid) {
-      this.showError(result.message);
-      return null;
-    }
-    return result.patch;
-  }
-
   startEditing(): void {
+    if (!this.canEditContract) {
+      this.assignee()?.beginLimited();
+      return;
+    }
     if (!this.canEditContract || !this.contract) {
       return;
     }
@@ -917,50 +858,16 @@ export class MeoEnergiasContractDetail implements OnInit {
     this.selectedFiles = [];
 
     this.isEditing = true;
-    this.syncRegistrationFromAssignedUser();
-    if (this.isUnassignedHistorical) this.loadHistoricalUsers();
 
     this.errorMessage = '';
     this.successMessage = '';
   }
 
-  private syncRegistrationFromAssignedUser(): void {
-    const assignedUserId = this.contract?.user?.id;
-
-    if (!assignedUserId) {
-      return;
-    }
-
-    const applyRegistration = (users: ReturnType<UserService['getAssignableUsersSnapshot']>): void => {
-      if (!this.isEditing || this.contract?.user?.id !== assignedUserId) {
-        return;
-      }
-
-      const assignedUser = users.find((user) => user.id === assignedUserId);
-
-      if (!assignedUser) {
-        return;
-      }
-
-      const registration = resolveContractRegistrationFromUser(assignedUser);
-      this.editForm.codigoRegistoCE = registration.codigoRegistoCE;
-      this.editForm.nomeRegistoCE = registration.nomeRegistoCE;
-    };
-
-    const cachedUsers = this.userService.getAssignableUsersSnapshot();
-
-    if (cachedUsers.some((user) => user.id === assignedUserId)) {
-      applyRegistration(cachedUsers);
-      return;
-    }
-
-    this.userService.getAssignableUsers().subscribe({
-      next: applyRegistration,
-      error: () => undefined,
-    });
-  }
 
   cancelEditing(): void {
+    const limited = this.editingAssignmentOnly;
+    this.assignee()?.reset();
+    if (limited) return;
     if (this.contract) {
       this.initializeEditForm(this.contract);
       this.dataBaixaBackendInvalid = false;
@@ -985,98 +892,99 @@ export class MeoEnergiasContractDetail implements OnInit {
   }
 
   saveChanges(): void {
-    if (!this.canEditContract || !this.contract || !this.contractId || this.isSaving) {
-      return;
-    }
+    const limited = this.editingAssignmentOnly;
+    if (!this.contract || !this.contractId || this.isSaving || (!limited && !this.canEditContract)) return;
+    const userId = this.assignee()?.change();
+    const payload: UpdateMeoEnergiasContractRequest = limited ? {} : this.buildPatchPayload();
+    if (!limited && (!userId || Object.keys(payload).length)) {
+      if (!this.validateCancellationReasonRequirement()) {
+        return;
+      }
 
-    const assignmentPatch = this.historicalAssignmentPatch();
-    if (!assignmentPatch) return;
+      if (!this.validateDataRegistoRequirement()) {
+        return;
+      }
 
-    if (!this.validateCancellationReasonRequirement()) {
-      return;
-    }
+      if (!this.validateActivationDateRequirement()) {
+        return;
+      }
 
-    if (!this.validateDataRegistoRequirement()) {
-      return;
-    }
+      if (!this.validateTerminationDateRequirement()) {
+        return;
+      }
 
-    if (!this.validateActivationDateRequirement()) {
-      return;
-    }
+      if (!this.editForm.nomeClienteEmpresa.trim()) {
+        this.showError('O nome do cliente é obrigatório.');
 
-    if (!this.validateTerminationDateRequirement()) {
-      return;
-    }
+        return;
+      }
 
-    if (!this.editForm.nomeClienteEmpresa.trim()) {
-      this.showError('O nome do cliente é obrigatório.');
+      if (!this.editForm.nif) {
+        this.showError('O NIF é obrigatório.');
 
-      return;
-    }
+        return;
+      }
 
-    if (!this.editForm.nif) {
-      this.showError('O NIF é obrigatório.');
+      if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
+        this.showError('O telefone deve ter exatamente 9 dígitos.');
+        return;
+      }
 
-      return;
-    }
+      const energyValidationError = getContractEnergyValidationError({
+        requiresElectricity: true,
+        requiresGas: false,
+        cpe: this.editForm.cpe,
+        potencia: this.editForm.potencia,
+        cicloHorario: this.editForm.cicloHorario,
+      });
 
-    if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
-      this.showError('O telefone deve ter exatamente 9 dígitos.');
-      return;
-    }
+      if (energyValidationError) {
+        this.showError(energyValidationError);
+        return;
+      }
 
-    const energyValidationError = getContractEnergyValidationError({
-      requiresElectricity: true,
-      requiresGas: false,
-      cpe: this.editForm.cpe,
-      potencia: this.editForm.potencia,
-      cicloHorario: this.editForm.cicloHorario,
-    });
+      if (this.editForm.email.trim() && !this.isValidEmail(this.editForm.email)) {
+        this.showError('Indica um email válido.');
 
-    if (energyValidationError) {
-      this.showError(energyValidationError);
-      return;
-    }
+        return;
+      }
 
-    if (this.editForm.email.trim() && !this.isValidEmail(this.editForm.email)) {
-      this.showError('Indica um email válido.');
+      const campaignValue = this.getCurrentCampaignValue();
 
-      return;
-    }
+      if (!campaignValue) {
+        this.showError(
+          this.campaignSelectionMode === 'other'
+            ? 'O nome da campanha é obrigatório.'
+            : 'É obrigatório selecionar uma campanha.',
+        );
 
-    const campaignValue = this.getCurrentCampaignValue();
+        return;
+      }
 
-    if (!campaignValue) {
-      this.showError(
-        this.campaignSelectionMode === 'other'
-          ? 'O nome da campanha é obrigatório.'
-          : 'É obrigatório selecionar uma campanha.',
+      const fieldValidationError = getContractFormValidationError(
+        this.editForm as unknown as Record<string, unknown>,
+        {
+          requireCommercialChoices: true,
+          originalElectronicInvoice: this.originalEditForm,
+          validateCpe: true,
+          validateCui: false,
+          ibanMode: 'international',
+        },
       );
 
+      if (fieldValidationError) {
+        this.showError(fieldValidationError);
+        return;
+      }
+    }
+    if (userId) Object.assign(payload, { userId });
+    if (limited && !userId) {
+      this.assignee()?.reset();
       return;
     }
-
-    const fieldValidationError = getContractFormValidationError(
-      this.editForm as unknown as Record<string, unknown>,
-      {
-        requireCommercialChoices: true,
-        originalElectronicInvoice: this.originalEditForm,
-        validateCpe: true,
-        validateCui: false,
-        ibanMode: 'international',
-      },
-    );
-
-    if (fieldValidationError) {
-      this.showError(fieldValidationError);
-      return;
-    }
-
-    const payload = { ...this.buildPatchPayload(), ...assignmentPatch };
-
     const hasContractChanges = Object.keys(payload).length > 0;
 
-    const hasFiles = this.selectedFiles.length > 0;
+    const hasFiles = !limited && this.selectedFiles.length > 0;
 
     if (!hasContractChanges && !hasFiles) {
       this.showSuccess('Não existem alterações para guardar.');
@@ -1139,6 +1047,7 @@ export class MeoEnergiasContractDetail implements OnInit {
       )
       .subscribe({
         next: ({ contract: updatedContract, uploadFailed, uploadError }: SaveContractResult) => {
+          this.assignee()?.reset();
           const normalizedContract = this.normalizeContractResponse(updatedContract);
 
           this.contract = normalizedContract;
@@ -1220,6 +1129,7 @@ export class MeoEnergiasContractDetail implements OnInit {
   }
 
   private validateActivationDateRequirement(): boolean {
+    if (!this.canViewSupplyDates) return true;
     const validation = getEnergyActivationDateValidation(
       this.editForm.estado,
       'Luz',
@@ -1243,6 +1153,7 @@ export class MeoEnergiasContractDetail implements OnInit {
   }
 
   private validateTerminationDateRequirement(): boolean {
+    if (!this.canViewSupplyDates) return true;
     const validation = getTerminationDateValidation(
       'meo-energias',
       this.editForm.estado,
@@ -1600,11 +1511,6 @@ export class MeoEnergiasContractDetail implements OnInit {
       next: (latestContract) => {
         const normalizedContract = this.normalizeContractResponse(latestContract);
 
-        // An external assignment must never be overwritten by a stale local selection.
-        if (this.isUnassignedHistorical && (normalizedContract.unassignedHistoricalUser !== true || normalizedContract.user)) {
-          this.resetHistoricalAssignment();
-          this.toast.error('O responsável deste contrato foi atualizado por outro utilizador. A seleção local foi descartada.');
-        }
         const result = this.mergeExternalContract(normalizedContract);
 
         this.contract = normalizedContract;
@@ -1782,9 +1688,7 @@ export class MeoEnergiasContractDetail implements OnInit {
       return true;
     }
 
-    return (contract.followers ?? []).some((follower) => {
-      return follower.id === this.currentUserId;
-    });
+    return contract.isFollower === true;
   }
 
   private normalizeContractResponse(
@@ -1828,7 +1732,6 @@ export class MeoEnergiasContractDetail implements OnInit {
   }
 
   private initializeEditForm(contract: MeoEnergiasContractDetailModel): void {
-    this.resetHistoricalAssignment();
     const state = this.buildEditableState(contract);
 
     this.editForm = structuredClone(state.form);
@@ -2103,14 +2006,14 @@ export class MeoEnergiasContractDetail implements OnInit {
       this.originalEditForm.dataRegisto,
     );
 
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataAtivacaoCPE',
       this.editForm.dataAtivacaoCPE,
       this.originalEditForm.dataAtivacaoCPE,
     );
 
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataBaixaCPE',
       this.editForm.dataBaixaCPE,

@@ -184,7 +184,7 @@ export interface PlenitudeB2BContractDetail {
 
   user: PlenitudeB2BContractUser | null;
   teams: PlenitudeB2BContractTeam[];
-  followers: PlenitudeB2BContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

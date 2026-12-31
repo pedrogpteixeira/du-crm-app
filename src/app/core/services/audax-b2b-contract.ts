@@ -184,7 +184,7 @@ export interface AudaxB2BContractDetail {
 
   user: AudaxB2BContractUser | null;
   teams: AudaxB2BContractTeam[];
-  followers: AudaxB2BContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

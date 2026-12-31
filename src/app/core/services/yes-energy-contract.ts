@@ -233,7 +233,7 @@ export interface YesEnergyContractDetail {
 
   user: YesEnergyContractUser | null;
   teams: YesEnergyContractTeam[];
-  followers: YesEnergyContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

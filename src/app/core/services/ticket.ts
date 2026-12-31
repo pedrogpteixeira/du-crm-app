@@ -126,7 +126,7 @@ export interface TicketDetail {
   anexos: TicketDocument[];
   userId: string;
   user: TicketUserSummary | null;
-  followers: TicketFollower[];
+  isFollower: boolean;
   fluxo: TicketFlowEntry[];
   createdAt: string;
   updatedAt: string;
@@ -186,7 +186,7 @@ export interface TicketApiModel {
   userId?: string;
   userName?: string | null;
   user?: TicketApiUser | null;
-  followers?: Array<TicketApiFollower | string>;
+  isFollower?: boolean;
   fluxo?: TicketApiFlowEntry[];
   anexos?: TicketApiDocument[];
   documentos?: TicketApiDocument[];
@@ -500,17 +500,7 @@ export class TicketService {
   }
 
   getSocketFollowerMembership(payload: TicketApiModel, userId: string): boolean | null {
-    if (!Array.isArray(payload.followers)) {
-      return null;
-    }
-
-    return payload.followers.some((follower) => {
-      if (typeof follower === 'string') {
-        return follower === userId;
-      }
-
-      return follower.id === userId || follower._id === userId || follower.userId === userId;
-    });
+    return payload.isFollower ?? null;
   }
 
   toTicketListItem(ticket: TicketDetail): TicketListItem {
@@ -677,31 +667,11 @@ export class TicketService {
             username,
           }
         : null,
-      followers: this.normalizeFollowers(ticket.followers ?? []),
+      isFollower: ticket.isFollower === true,
       fluxo: this.normalizeFlow(ticket.fluxo ?? []),
       createdAt: ticket.createdAt ?? '',
       updatedAt: ticket.updatedAt ?? '',
     };
-  }
-
-  private normalizeFollowers(followers: Array<TicketApiFollower | string>): TicketFollower[] {
-    return followers
-      .map((follower) => {
-        if (typeof follower === 'string') {
-          return {
-            id: follower,
-            name: null,
-            username: null,
-          };
-        }
-
-        return {
-          id: follower.id ?? follower._id ?? follower.userId ?? '',
-          name: follower.name ?? follower.userName ?? null,
-          username: follower.username ?? null,
-        };
-      })
-      .filter((follower) => Boolean(follower.id));
   }
 
   private normalizeFlow(entries: TicketApiFlowEntry[]): TicketFlowEntry[] {

@@ -415,24 +415,6 @@
             </label>
           </div>
         </article>
-
-        <article class="card">
-          <div class="section-title">Seguidores</div>
-
-          <div class="stack-list" *ngIf="ticket.followers.length; else noFollowers">
-            <a
-              class="linked-item"
-              *ngFor="let follower of ticket.followers"
-              [routerLink]="['/home/users', follower.id]"
-            >
-              {{ follower.name || follower.username || follower.id }}
-            </a>
-          </div>
-
-          <ng-template #noFollowers>
-            <p class="empty-state">Sem seguidores associados.</p>
-          </ng-template>
-        </article>
       </aside>
     </form>
   </ng-container>

@@ -11,7 +11,7 @@
         <span class="status" [class.active]="view.current.enabled">{{ view.current.enabled ? 'Ativo' : 'Inativo' }}</span>
       </header>
       <div class="formula">{{ view.definition.formula }}</div>
-      <p>Calcula apenas o valor a pagar ao beneficiário. Nos contratos próprios o segundo fator é 50%.</p>
+      <p>Usa os dois fatores definidos para o utilizador atribuído ao contrato.</p>
       <h3>Comercializadoras abrangidas</h3>
       <ul>@for (provider of view.definition.providers; track provider.key) { <li>{{ provider.name }}</li> }</ul>
     </section>
@@ -23,12 +23,9 @@
           <label>Consumo (kWh)<input inputmode="decimal" name="consumption" required [(ngModel)]="consumption" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
           <label>GO (€/MWh)<input inputmode="decimal" name="go" required [(ngModel)]="go" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
         </div>
-        <label class="check"><input type="checkbox" name="own" [(ngModel)]="own" (ngModelChange)="clear()" [disabled]="calculating()" /> Contrato atribuído ao administrador que gera o Auto</label>
         <label>Fator de referência (%)<input name="reference" inputmode="decimal" required [(ngModel)]="reference" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
-        @if (!own) {
           <label>Fator de pagamento (%)<input name="percentage" inputmode="decimal" required [(ngModel)]="percentage" (ngModelChange)="clear()" [disabled]="calculating()" /></label>
-        }
-        <button type="submit" [disabled]="calculating() || !consumption.trim() || !go.trim() || !reference.trim() || (!own && !percentage.trim())">Calcular</button>
+        <button type="submit" [disabled]="calculating() || !consumption.trim() || !go.trim() || !reference.trim() || !percentage.trim()">Calcular</button>
       </form>
       @if (exampleError()) { <p class="error" role="alert">{{ exampleError() }}</p> }
       @if (result(); as split) {

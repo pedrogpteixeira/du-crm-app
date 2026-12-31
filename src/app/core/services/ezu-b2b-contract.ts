@@ -184,7 +184,7 @@ export interface EzuB2BContractDetail {
 
   user: EzuB2BContractUser | null;
   teams: EzuB2BContractTeam[];
-  followers: EzuB2BContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

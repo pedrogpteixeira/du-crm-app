@@ -1,3 +1,4 @@
+import { canViewSupplyDates } from '../../../core/utils/contract-supply-dates';
 import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { applyContractDuplicateDraft } from '../../../core/utils/contract-duplicate';
@@ -107,6 +108,11 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
   styleUrl: './plenitude-b2b-contract-create.scss',
 })
 export class PlenitudeB2BContractCreate implements OnInit {
+  get canViewSupplyDates(): boolean {
+    const user = this.auth.getCurrentUser();
+    return canViewSupplyDates(user?.role, user?.id);
+  }
+
   readonly qualityControlBackofficeOptions = QUALITY_CONTROL_BACKOFFICE_OPTIONS;
   private readonly clientService = inject(ClientService);
 
@@ -1327,13 +1333,13 @@ export class PlenitudeB2BContractCreate implements OnInit {
 
     this.addIfFilled(payload, 'dataRegisto', this.contractForm.dataRegisto);
 
-    this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
 
-    this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
 
-    this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
 
-    this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
 
     this.addIfFilled(payload, 'email', this.contractForm.email);
 

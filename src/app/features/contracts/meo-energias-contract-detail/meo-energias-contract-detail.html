@@ -37,7 +37,7 @@
 
       <div class="header-actions">
         <button
-          *ngIf="canDeleteContract && !isEditing"
+          *ngIf="canDeleteContract && !isEditing && !editingAssignmentOnly"
           type="button"
           class="secondary-button delete-contract-action-button"
           [disabled]="isDeletingContract"
@@ -47,7 +47,7 @@
         </button>
 
         <button
-          *ngIf="canDuplicateContract && !isEditing"
+          *ngIf="canDuplicateContract && !isEditing && !editingAssignmentOnly"
           type="button"
           class="secondary-button duplicate-action-button"
           (click)="duplicateContract()"
@@ -56,7 +56,7 @@
         </button>
 
         <button
-          *ngIf="canEditContract && !isEditing"
+          *ngIf="(canEditContract || assignee()?.allowed()) && !isEditing && !editingAssignmentOnly"
           type="button"
           class="primary-button edit-action-button"
           (click)="startEditing()"
@@ -64,8 +64,8 @@
           Editar
         </button>
 
-        <ng-container *ngIf="canEditContract && isEditing">
-          <span class="editing-label">A editar contrato</span>
+        <ng-container *ngIf="(canEditContract && isEditing) || editingAssignmentOnly">
+          <span class="editing-label">{{ editingAssignmentOnly ? 'A editar o responsável' : 'A editar contrato' }}</span>
           <button
             type="button"
             class="secondary-button cancel-action-button"
@@ -78,7 +78,7 @@
           <button
             type="button"
             class="primary-button save-action-button"
-            [disabled]="isSaving"
+            [disabled]="isSaving || (editingAssignmentOnly && !assignee()?.change())"
             (click)="saveChanges()"
           >
             {{ isSaving ? 'A guardar...' : 'Guardar alterações' }}
@@ -163,35 +163,9 @@
                 </ng-template>
               </label>
 
-              <label>
-                Código Registo C.E.
-
-                <input *ngIf="isEditing; else codigoCEView"
-                  type="text"
-                  [value]="editForm.codigoRegistoCE"
-                readonly />
-
-                <ng-template #codigoCEView>
-                  <strong>
-                    {{ getValue(contract.codigoRegistoCE) }}
-                  </strong>
-                </ng-template>
-              </label>
-
-              <label>
-                Nome Registo C.E.
-
-                <input *ngIf="isEditing; else nomeCEView"
-                  type="text"
-                  [value]="editForm.nomeRegistoCE"
-                readonly />
-
-                <ng-template #nomeCEView>
-                  <strong>
-                    {{ getValue(contract.nomeRegistoCE) }}
-                  </strong>
-                </ng-template>
-              </label>
+              <app-contract-registration [contract]="contract" [draft]="editForm"
+                [editing]="isEditing" [canEdit]="canEditContract" provider="meo-energias"
+                (saved)="loadContract(contract.id)" />
             </div>
           </div>
         </article>
@@ -293,7 +267,7 @@
                 </label>
               </div>
 
-              <div class="status-sale-row status-sale-row--two">
+              <div *ngIf="canViewSupplyDates" class="status-sale-row status-sale-row--two">
                 <ng-container>
                   <label>
                     <span class="data-ativacao-label">
@@ -983,23 +957,38 @@
               </strong>
             </label>
 
-            <label>
-              {{ contract.unassignedHistoricalUser ? 'Utilizador atribuído' : 'Criado por' }}
-
-              <a
-                *ngIf="contract.user; else noCreator"
-                class="linked-item"
-                [routerLink]="['/home/users', contract.user.id]"
-              >
-                {{ contract.user.name }}
-              </a>
-
-              <ng-template #noCreator>
-                <strong>{{ contract.unassignedHistoricalUser ? 'Sem utilizador atribuído' : 'Sem utilizador associado' }}</strong>
-                <small *ngIf="contract.unassignedHistoricalUser && contract.historicalAssigneeName">
-                  Nome histórico: {{ contract.historicalAssigneeName }}
-                </small>
-              </ng-template>
+            <label [appContractAssignee]="contract" [editing]="isEditing" #owner="contractAssignee">
+              Utilizador atribuído
+              @if ((isEditing || editingAssignmentOnly) && owner.allowed()) {
+                <select [disabled]="isSaving || owner.loading() || !owner.options().length"
+                  (change)="owner.selected.set($any($event.target).value)">
+                  <option value="" [selected]="!owner.selected()">
+                    {{ contract.user?.name || 'Sem utilizador atribuído' }}
+                  </option>
+                  @for (user of owner.options(); track user.id) {
+                    @if (user.id !== contract.user?.id) {
+                      <option [value]="user.id" [selected]="owner.selected() === user.id">{{ user.name }}</option>
+                    }
+                  }
+                </select>
+                @if (owner.loading()) { <small>A carregar utilizadores…</small> }
+                @if (owner.error()) { <small role="status">{{ owner.error() }}</small> }
+              } @else {
+                <a
+                  *ngIf="contract.user; else noCreator"
+                  class="linked-item"
+                  [routerLink]="['/home/users', contract.user.id]"
+                >
+                  {{ contract.user.name }}
+                </a>
+  
+                <ng-template #noCreator>
+                  <strong>{{ contract.unassignedHistoricalUser ? 'Sem utilizador atribuído' : 'Sem utilizador associado' }}</strong>
+                  <small *ngIf="contract.unassignedHistoricalUser && contract.historicalAssigneeName">
+                    Nome histórico: {{ contract.historicalAssigneeName }}
+                  </small>
+                </ng-template>
+              }
             </label>
 
             <label>
@@ -1037,46 +1026,6 @@
             <p class="empty-state">Sem equipas associadas.</p>
           </ng-template>
 
-          <div class="historical-assignment" *ngIf="isEditing && canEditContract && isUnassignedHistorical">
-            <label>
-              Atribuir responsável (opcional)
-              <select [ngModel]="historicalUserId" (ngModelChange)="onHistoricalUserChange($event)"
-                [disabled]="historicalUsersLoading || isSaving">
-                <option value="">Sem utilizador atribuído</option>
-                <option *ngFor="let user of historicalUsers" [value]="user.id">{{ user.name }} ({{ user.username }})</option>
-              </select>
-            </label>
-            <small *ngIf="historicalUsersLoading">A carregar utilizadores...</small>
-            <small *ngIf="historicalUsersError">{{ historicalUsersError }}
-              <button type="button" class="secondary-button" (click)="loadHistoricalUsers()" [disabled]="isSaving">Tentar novamente</button>
-            </small>
-            <label>
-              Equipa do responsável
-              <select [(ngModel)]="historicalTeamId" [disabled]="!historicalUserId || historicalUsersLoading || isSaving">
-                <option value="">Selecionar equipa</option>
-                <option *ngFor="let team of historicalAvailableTeams" [value]="team.id">{{ team.name }}</option>
-              </select>
-            </label>
-            <small>Sem responsável, as equipas atuais são preservadas. Ao atribuir um utilizador, a equipa selecionada e as equipas obrigatórias definem a visibilidade do contrato.</small>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="section-title">Seguidores</div>
-
-          <div class="stack-list" *ngIf="contract.followers.length; else noFollowers">
-            <a
-              class="linked-item"
-              *ngFor="let follower of contract.followers"
-              [routerLink]="['/home/users', follower.id]"
-            >
-              {{ follower.name }}
-            </a>
-          </div>
-
-          <ng-template #noFollowers>
-            <p class="empty-state">Sem seguidores associados.</p>
-          </ng-template>
         </article>
       </aside>
     </div>

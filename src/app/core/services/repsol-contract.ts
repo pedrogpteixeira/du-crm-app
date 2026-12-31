@@ -198,7 +198,7 @@ export interface RepsolContractDetail {
 
   user: RepsolContractUser | null;
   teams: RepsolContractTeam[];
-  followers: RepsolContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

@@ -136,7 +136,7 @@ export interface GalpSolarContract {
   userId?: string;
   user?: GalpSolarContractListUser | null;
   teams?: GalpSolarContractTeam[];
-  followers?: GalpSolarContractFollower[];
+  isFollower?: boolean;
   createdAt?: string;
   updatedAt?: string;
 

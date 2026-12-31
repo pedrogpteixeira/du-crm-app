@@ -231,7 +231,7 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two" *ngIf="(isProLayout() || hasCustomCreationState)">
+        <div class="status-sale-row status-sale-row--two" *ngIf="canViewSupplyDates && (isProLayout() || hasCustomCreationState)">
           <label>
             Data de Ativação CPE
 

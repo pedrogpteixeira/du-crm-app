@@ -31,7 +31,7 @@ export class TemplateEditor {
   go = '10';
   reference = '40';
   percentage = '90';
-  own = false;
+
 
   ngOnInit() { this.request(false); }
 
@@ -69,11 +69,11 @@ export class TemplateEditor {
     if (this.calculating()) return;
     this.clear();
     const parse=(s:string)=>/^\d{1,3}(?:[.,]\d{1,2})?$/.test(s.trim())?Math.round(Number(s.replace(',','.'))*100):NaN;
-    const reference=parse(this.reference),payment=this.own?5000:parse(this.percentage);
+    const reference=parse(this.reference),payment=parse(this.percentage);
     if(![reference,payment].every(v=>Number.isInteger(v)&&v>=0&&v<=10000)){this.exampleError.set('Indica os fatores entre 0 e 100%.');return;}
     this.calculating.set(true);
     this.api.example(this.consumption.trim().replace(/[\s\u00a0]/g, ''), this.go.trim(),
-      reference,payment,this.own)
+      reference,payment,false)
       .pipe(takeUntilDestroyed(this.destroy), finalize(() => this.calculating.set(false)))
       .subscribe({
         next: result => this.result.set(result),

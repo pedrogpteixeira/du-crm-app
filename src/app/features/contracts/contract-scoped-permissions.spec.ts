@@ -49,7 +49,7 @@ const ordinary: readonly [string, object][] = [
 ];
 
 interface DetailHarness {
-  contract: { id: string; companyId: string; estado: string; tipoProduto: string; followers: string[] };
+  contract: { id: string; companyId: string; estado: string; tipoProduto: string; isFollower: boolean };
   contractId: string;
   currentUserId: string;
   isSuperAdmin: boolean;
@@ -70,7 +70,7 @@ function detail(prototype: object, companyId: string, id = userId, role = 'Comer
   page.auth = { getCurrentUser: () => ({ id, role }) };
   page.currentUserId = id;
   page.contractId = 'contract-test';
-  page.contract = { id: page.contractId, companyId, estado: 'Ativo', tipoProduto: 'Luz', followers: [id] };
+  page.contract = { id: page.contractId, companyId, estado: 'Ativo', tipoProduto: 'Luz', isFollower: true };
   page.isSuperAdmin = role.toLowerCase().includes('super admin') || role.toLowerCase().includes('du');
   page.isRequiredTeamMember = false;
   return page;
@@ -97,11 +97,11 @@ describe('Contract details — scoped management', () => {
       expect(other.canDeleteContract).toBeFalse();
       expect(other.canAccessInternalObservations).toBeFalse();
       const page = detail(prototype, companyId);
-      page.contract.followers = [];
+      page.contract.isFollower = false;
       expect(page.canEditContract).toBeFalse();
       expect(page.canDeleteContract).toBeFalse();
       expect(page.canAccessInternalObservations).toBeFalse();
-      page.contract.followers = [userId];
+      page.contract.isFollower = true;
       page.contract.companyId = 'cmp_Q5MgNAInW6';
       expect(page.canEditContract).toBeFalse();
       expect(page.canDeleteContract).toBeFalse();

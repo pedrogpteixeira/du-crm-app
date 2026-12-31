@@ -184,7 +184,7 @@ export interface PortulogosB2BContractDetail {
 
   user: PortulogosB2BContractUser | null;
   teams: PortulogosB2BContractTeam[];
-  followers: PortulogosB2BContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

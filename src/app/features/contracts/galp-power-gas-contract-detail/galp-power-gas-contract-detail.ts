@@ -1,3 +1,7 @@
+import { canViewSupplyDates } from '../../../core/utils/contract-supply-dates';
+import {viewChild} from "@angular/core";
+import {ContractRegistration} from "../../../shared/components/contract-registration";
+import {ContractAssignee} from "../../../shared/components/contract-assignee";
 import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
@@ -43,7 +47,6 @@ import { environment } from '../../../../environments/environment';
 import { ELECTRICITY_POWERS, GAS_LEVELS } from '../../../core/constants/energy';
 import { getContractEnergyValidationError } from '../../../core/utils/contract-energy-validation';
 import { getContractFormValidationError } from '../../../core/utils/contract-field-formatting';
-import { resolveContractRegistrationFromUser } from '../../../core/utils/contract-registration';
 import { appendObservationHistory } from '../../../core/utils/observation-history';
 import {
   canMutateContractByBusinessRule,
@@ -168,7 +171,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-galp-power-gas-contract-detail',
-  imports: [AttachmentRenameButton, 
+  imports: [ContractRegistration, ContractAssignee,AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
@@ -186,6 +189,11 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
   styleUrl: './galp-power-gas-contract-detail.scss',
 })
 export class GalpPowerGasContractDetail implements OnInit {
+  get canViewSupplyDates(): boolean {
+    const user = this.auth.getCurrentUser();
+    return canViewSupplyDates(user?.role, user?.id);
+  }
+
   readonly qualityControlBackofficeOptions = QUALITY_CONTROL_BACKOFFICE_OPTIONS;
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(Auth);
@@ -226,6 +234,8 @@ export class GalpPowerGasContractDetail implements OnInit {
 
   isLoading = false;
   isSaving = false;
+  readonly assignee = viewChild(ContractAssignee);
+  get editingAssignmentOnly(): boolean { return !!this.assignee()?.limited(); }
   isEditing = false;
   isSuperAdmin = false;
   isRequiredTeamMember = false;
@@ -856,6 +866,10 @@ export class GalpPowerGasContractDetail implements OnInit {
   }
 
   startEditing(): void {
+    if (!this.canEditContract) {
+      this.assignee()?.beginLimited();
+      return;
+    }
     if (!this.canEditContract || !this.contract) {
       return;
     }
@@ -864,48 +878,15 @@ export class GalpPowerGasContractDetail implements OnInit {
     this.dataBaixaBackendInvalid = false;
     this.selectedFiles = [];
     this.isEditing = true;
-    this.syncRegistrationFromAssignedUser();
     this.errorMessage = '';
     this.successMessage = '';
   }
 
-  private syncRegistrationFromAssignedUser(): void {
-    const assignedUserId = this.contract?.user?.id;
-
-    if (!assignedUserId) {
-      return;
-    }
-
-    const applyRegistration = (users: ReturnType<UserService['getAssignableUsersSnapshot']>): void => {
-      if (!this.isEditing || this.contract?.user?.id !== assignedUserId) {
-        return;
-      }
-
-      const assignedUser = users.find((user) => user.id === assignedUserId);
-
-      if (!assignedUser) {
-        return;
-      }
-
-      const registration = resolveContractRegistrationFromUser(assignedUser);
-      this.editForm.codigoRegistoCE = registration.codigoRegistoCE;
-      this.editForm.nomeRegistoCE = registration.nomeRegistoCE;
-    };
-
-    const cachedUsers = this.userService.getAssignableUsersSnapshot();
-
-    if (cachedUsers.some((user) => user.id === assignedUserId)) {
-      applyRegistration(cachedUsers);
-      return;
-    }
-
-    this.userService.getAssignableUsers().subscribe({
-      next: applyRegistration,
-      error: () => undefined,
-    });
-  }
 
   cancelEditing(): void {
+    const limited = this.editingAssignmentOnly;
+    this.assignee()?.reset();
+    if (limited) return;
     if (this.contract) {
       this.initializeEditForm(this.contract);
       this.dataBaixaBackendInvalid = false;
@@ -946,76 +927,81 @@ export class GalpPowerGasContractDetail implements OnInit {
   }
 
   saveChanges(): void {
-    if (!this.canEditContract || !this.contract || !this.contractId) {
-      return;
-    }
+    const limited = this.editingAssignmentOnly;
+    if (!this.contract || !this.contractId || this.isSaving || (!limited && !this.canEditContract)) return;
+    const userId = this.assignee()?.change();
+    const payload: UpdateGalpPowerGasContractRequest = limited ? {} : this.buildPatchPayload();
+    if (!limited && (!userId || Object.keys(payload).length)) {
+      if (!this.validateCancellationReasonRequirement()) {
+        return;
+      }
 
-    if (!this.validateCancellationReasonRequirement()) {
-      return;
-    }
+      if (!this.validateDataRegistoRequirement()) {
+        return;
+      }
 
-    if (!this.validateDataRegistoRequirement()) {
-      return;
-    }
+      if (!this.validateActivationDateRequirement()) {
+        return;
+      }
 
-    if (!this.validateActivationDateRequirement()) {
-      return;
-    }
+      if (!this.validateTerminationDateRequirement()) {
+        return;
+      }
 
-    if (!this.validateTerminationDateRequirement()) {
-      return;
-    }
+      if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
+        this.showError('O telefone deve ter exatamente 9 dígitos.');
+        return;
+      }
 
-    if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
-      this.showError('O telefone deve ter exatamente 9 dígitos.');
-      return;
-    }
+      const energyValidationError = getContractEnergyValidationError({
+        requiresElectricity: this.shouldShowLuzFields(),
+        requiresGas: this.shouldShowGasFields(),
+        cpe: this.editForm.cpe,
+        cui: this.editForm.cui,
+        potencia: this.editForm.potencia,
+        escalao: this.editForm.escalao,
+        cicloHorario: this.editForm.cicloHorario,
+      });
 
-    const energyValidationError = getContractEnergyValidationError({
-      requiresElectricity: this.shouldShowLuzFields(),
-      requiresGas: this.shouldShowGasFields(),
-      cpe: this.editForm.cpe,
-      cui: this.editForm.cui,
-      potencia: this.editForm.potencia,
-      escalao: this.editForm.escalao,
-      cicloHorario: this.editForm.cicloHorario,
-    });
+      if (energyValidationError) {
+        this.showError(energyValidationError);
+        return;
+      }
 
-    if (energyValidationError) {
-      this.showError(energyValidationError);
-      return;
-    }
+      const campaignValue = this.getCurrentCampaignValue();
 
-    const campaignValue = this.getCurrentCampaignValue();
+      if (!campaignValue) {
+        this.showError(
+          this.campaignSelectionMode === 'other'
+            ? 'O nome da campanha é obrigatório.'
+            : 'É obrigatório selecionar uma campanha.',
+        );
+        return;
+      }
 
-    if (!campaignValue) {
-      this.showError(
-        this.campaignSelectionMode === 'other'
-          ? 'O nome da campanha é obrigatório.'
-          : 'É obrigatório selecionar uma campanha.',
+      const fieldValidationError = getContractFormValidationError(
+        this.editForm as unknown as Record<string, unknown>,
+        {
+          requireCommercialChoices: true,
+          originalElectronicInvoice: this.originalEditForm,
+          validateCpe: this.shouldShowLuzFields(),
+          validateCui: this.shouldShowGasFields(),
+          ibanMode: 'international',
+        },
       );
+
+      if (fieldValidationError) {
+        this.showError(fieldValidationError);
+        return;
+      }
+    }
+    if (userId) Object.assign(payload, { userId });
+    if (limited && !userId) {
+      this.assignee()?.reset();
       return;
     }
-
-    const fieldValidationError = getContractFormValidationError(
-      this.editForm as unknown as Record<string, unknown>,
-      {
-        requireCommercialChoices: true,
-        originalElectronicInvoice: this.originalEditForm,
-        validateCpe: this.shouldShowLuzFields(),
-        validateCui: this.shouldShowGasFields(),
-        ibanMode: 'international',
-      },
-    );
-
-    if (fieldValidationError) {
-      this.showError(fieldValidationError);
-      return;
-    }
-
-    const payload = this.buildPatchPayload();
     const hasContractChanges = Object.keys(payload).length > 0;
-    const hasFiles = this.selectedFiles.length > 0;
+    const hasFiles = !limited && this.selectedFiles.length > 0;
 
     if (!hasContractChanges && !hasFiles) {
       this.showSuccess('Não existem alterações para guardar.');
@@ -1066,6 +1052,7 @@ export class GalpPowerGasContractDetail implements OnInit {
       )
       .subscribe({
         next: ({ contract: updatedContract, uploadFailed, uploadError }) => {
+          this.assignee()?.reset();
           const normalizedContract = this.normalizeContractResponse(updatedContract);
 
           this.contract = normalizedContract;
@@ -1134,6 +1121,7 @@ export class GalpPowerGasContractDetail implements OnInit {
   }
 
   private validateActivationDateRequirement(): boolean {
+    if (!this.canViewSupplyDates) return true;
     const validation = getEnergyActivationDateValidation(
       this.editForm.estado,
       this.editForm.tipoProduto,
@@ -1157,6 +1145,7 @@ export class GalpPowerGasContractDetail implements OnInit {
   }
 
   private validateTerminationDateRequirement(): boolean {
+    if (!this.canViewSupplyDates) return true;
     const validation = getTerminationDateValidation(
       'galp-power-gas',
       this.editForm.estado,
@@ -1533,14 +1522,7 @@ export class GalpPowerGasContractDetail implements OnInit {
       return true;
     }
 
-    return (contract.followers ?? []).some((follower: any) => {
-      const followerId =
-        typeof follower === 'string'
-          ? follower
-          : (follower.id ?? follower._id ?? follower.userId ?? '');
-
-      return followerId === this.currentUserId;
-    });
+    return contract.isFollower === true;
   }
 
   private normalizeContractResponse(
@@ -1825,25 +1807,25 @@ export class GalpPowerGasContractDetail implements OnInit {
       this.editForm.dataRegisto,
       this.originalEditForm.dataRegisto,
     );
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataAtivacaoCPE',
       this.editForm.dataAtivacaoCPE,
       this.originalEditForm.dataAtivacaoCPE,
     );
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataBaixaCPE',
       this.editForm.dataBaixaCPE,
       this.originalEditForm.dataBaixaCPE,
     );
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataAtivacaoCUI',
       this.editForm.dataAtivacaoCUI,
       this.originalEditForm.dataAtivacaoCUI,
     );
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataBaixaCUI',
       this.editForm.dataBaixaCUI,

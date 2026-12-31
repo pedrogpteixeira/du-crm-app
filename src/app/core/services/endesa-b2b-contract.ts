@@ -184,7 +184,7 @@ export interface EndesaB2BContractDetail {
 
   user: EndesaB2BContractUser | null;
   teams: EndesaB2BContractTeam[];
-  followers: EndesaB2BContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

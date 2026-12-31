@@ -196,7 +196,7 @@ export interface GalpPowerGasContractDetail {
 
   user: GalpPowerGasContractUser | null;
   teams: GalpPowerGasContractTeam[];
-  followers: GalpPowerGasContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

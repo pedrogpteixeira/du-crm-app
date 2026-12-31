@@ -7,7 +7,6 @@ export interface AgreementVersion {
   revision: number;
   rateBps: number | null;
   referenceRateBps?: number | null; // absent on historical versions
-  ownReferenceRateBps?: number | null;
   changedBy: string | null;
   changedAt: string | null;
 }
@@ -16,7 +15,6 @@ export interface AgreementMember extends AgreementVersion {
   membershipId: string;
   name: string;
   position: string;
-  ownAgreementEditable?: boolean;
   agreementEditable?: boolean; // Actor-specific; optional during coordinated deployment.
 }
 export interface AgreementTeam { id: string; name: string }
@@ -36,11 +34,6 @@ export class IndividualCommissionAgreementsService {
   save(teamId:string,provider:IndividualAutoProvider,member:AgreementMember,rateBps:number|null,referenceRateBps:number|null) {
     return this.http.put<AgreementVersion>(this.memberUrl(teamId,member.userId), {
       membershipId:member.membershipId,revision:member.revision,rateBps,referenceRateBps
-    },{params:{provider}});
-  }
-  saveOwn(teamId:string,provider:IndividualAutoProvider,member:AgreementMember,ownReferenceRateBps:number|null) {
-    return this.http.put<AgreementVersion>(this.memberUrl(teamId,member.userId)+'/own',{
-      membershipId:member.membershipId,revision:member.revision,ownReferenceRateBps
     },{params:{provider}});
   }
   history(teamId:string,provider:IndividualAutoProvider,userId:string) {

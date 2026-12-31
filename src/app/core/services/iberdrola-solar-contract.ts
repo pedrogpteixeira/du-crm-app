@@ -150,7 +150,7 @@ export interface IberdrolaSolarContract {
   userId?: string;
   user: IberdrolaSolarContractListUser | null;
   teams: IberdrolaSolarContractTeam[];
-  followers: IberdrolaSolarContractFollower[];
+  isFollower?: boolean;
 
   createdAt?: string;
   updatedAt?: string;

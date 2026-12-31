@@ -22,7 +22,7 @@
 
       <div class="header-actions">
         <button
-          *ngIf="canDuplicateContract && !isEditing"
+          *ngIf="canDuplicateContract && !isEditing && !editingAssignmentOnly"
           type="button"
           class="secondary-button duplicate-action-button"
           (click)="duplicateContract()"
@@ -30,7 +30,7 @@
           Duplicar
         </button>
         <button
-          *ngIf="canDeleteContract && !isEditing"
+          *ngIf="canDeleteContract && !isEditing && !editingAssignmentOnly"
           type="button"
           class="secondary-button delete-contract-action-button"
           [disabled]="isDeletingContract"
@@ -41,7 +41,7 @@
 
 
         <button
-          *ngIf="canEditContract && !isEditing"
+          *ngIf="(canEditContract || assignee()?.allowed()) && !isEditing && !editingAssignmentOnly"
           type="button"
           class="primary-button edit-action-button"
           (click)="startEditing()"
@@ -49,8 +49,8 @@
           Editar
         </button>
 
-        <ng-container *ngIf="canEditContract && isEditing">
-          <span class="editing-label">A editar contrato</span>
+        <ng-container *ngIf="(canEditContract && isEditing) || editingAssignmentOnly">
+          <span class="editing-label">{{ editingAssignmentOnly ? 'A editar o responsável' : 'A editar contrato' }}</span>
           <button
             type="button"
             class="secondary-button cancel-action-button"
@@ -63,7 +63,7 @@
           <button
             type="button"
             class="primary-button save-action-button"
-            [disabled]="isSaving"
+            [disabled]="isSaving || (editingAssignmentOnly && !assignee()?.change())"
             (click)="saveChanges()"
           >
             {{ isSaving ? 'A guardar...' : 'Guardar' }}
@@ -72,7 +72,7 @@
       </div>
     </header>
 
-    <p class="socket-message" *ngIf="!canMutateContract && !canEditContract">
+    <p class="socket-message" *ngIf="!canMutateContract && !canEditContract && !editingAssignmentOnly">
       Este contrato está em modo de consulta devido ao estado {{ contract.estado }}.
     </p>
 
@@ -212,39 +212,9 @@
                 </ng-template>
               </label>
 
-              <label>
-                Código Registo C.E.
-
-                <input
-                  *ngIf="isEditing; else codigoView"
-                  type="text"
-                  [value]="editForm.codigoRegistoCE"
-                  readonly
-                />
-
-                <ng-template #codigoView>
-                  <strong>
-                    {{ getValue(contract.codigoRegistoCE) }}
-                  </strong>
-                </ng-template>
-              </label>
-
-              <label>
-                Nome Registo C.E.
-
-                <input
-                  *ngIf="isEditing; else nomeRegistoView"
-                  type="text"
-                  [value]="editForm.nomeRegistoCE"
-                  readonly
-                />
-
-                <ng-template #nomeRegistoView>
-                  <strong>
-                    {{ getValue(contract.nomeRegistoCE) }}
-                  </strong>
-                </ng-template>
-              </label>
+              <app-contract-registration [contract]="contract" [draft]="editForm"
+                [editing]="isEditing" [canEdit]="canEditContract" provider="ezu-b2b"
+                (saved)="loadContract(contract.id)" />
             </div>
           </div>
         </article>
@@ -346,7 +316,7 @@
                 </label>
               </div>
 
-              <div class="status-sale-row status-sale-row--two">
+              <div *ngIf="canViewSupplyDates" class="status-sale-row status-sale-row--two">
                 <label>
                   <span class="data-ativacao-label">
                     Data de Ativação CPE
@@ -417,7 +387,7 @@
                 </label>
               </div>
 
-              <div class="status-sale-row status-sale-row--two">
+              <div *ngIf="canViewSupplyDates" class="status-sale-row status-sale-row--two">
                 <label>
                   <span class="data-ativacao-label">
                     Data de Ativação CUI
@@ -507,14 +477,14 @@
               </div>
 
               <small
-                  *ngIf="isDualDataAtivacaoRequirement && !activationDateValidation.valid"
+                  *ngIf="canViewSupplyDates && isDualDataAtivacaoRequirement && !activationDateValidation.valid"
                   class="data-ativacao-validation-message data-ativacao-dual-error"
                 >
                   {{ activationDateValidation.message }}
                 </small>
 
               <small
-                  *ngIf="isPartialDataBaixaRequirement"
+                  *ngIf="canViewSupplyDates && isPartialDataBaixaRequirement"
                   class="data-baixa-partial-helper"
                   [class.data-baixa-validation-message]="isPartialDataBaixaMissing"
                 >
@@ -1247,19 +1217,35 @@
               </span>
             </label>
 
-            <label>
-              Criado por
-              <a
-                *ngIf="contract.user; else noCreator"
-                class="linked-item"
-                [routerLink]="['/home/users', contract.user.id]"
-              >
-                {{ contract.user.name }}
-              </a>
-
-              <ng-template #noCreator>
-                <strong>Sem utilizador associado</strong>
-              </ng-template>
+            <label [appContractAssignee]="contract" [editing]="isEditing" #owner="contractAssignee">
+              Utilizador atribuído
+              @if ((isEditing || editingAssignmentOnly) && owner.allowed()) {
+                <select [disabled]="isSaving || owner.loading() || !owner.options().length"
+                  (change)="owner.selected.set($any($event.target).value)">
+                  <option value="" [selected]="!owner.selected()">
+                    {{ contract.user?.name || 'Sem utilizador atribuído' }}
+                  </option>
+                  @for (user of owner.options(); track user.id) {
+                    @if (user.id !== contract.user?.id) {
+                      <option [value]="user.id" [selected]="owner.selected() === user.id">{{ user.name }}</option>
+                    }
+                  }
+                </select>
+                @if (owner.loading()) { <small>A carregar utilizadores…</small> }
+                @if (owner.error()) { <small role="status">{{ owner.error() }}</small> }
+              } @else {
+                <a
+                  *ngIf="contract.user; else noCreator"
+                  class="linked-item"
+                  [routerLink]="['/home/users', contract.user.id]"
+                >
+                  {{ contract.user.name }}
+                </a>
+  
+                <ng-template #noCreator>
+                  <strong>Sem utilizador associado</strong>
+                </ng-template>
+              }
             </label>
 
             <label>
@@ -1289,24 +1275,6 @@
 
           <ng-template #noTeams>
             <p class="empty-state">Sem equipas associadas.</p>
-          </ng-template>
-        </article>
-
-        <article class="card">
-          <div class="section-title">Seguidores</div>
-
-          <div class="stack-list" *ngIf="contract.followers.length; else noFollowers">
-            <a
-              class="linked-item"
-              *ngFor="let follower of contract.followers"
-              [routerLink]="['/home/users', follower.id]"
-            >
-              {{ follower.name }}
-            </a>
-          </div>
-
-          <ng-template #noFollowers>
-            <p class="empty-state">Sem seguidores associados.</p>
           </ng-template>
         </article>
       </aside>

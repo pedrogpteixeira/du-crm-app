@@ -295,7 +295,7 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two" *ngIf="(isProLayout() || hasCustomCreationState) && (shouldShowLuzFields())">
+        <div class="status-sale-row status-sale-row--two" *ngIf="canViewSupplyDates && (isProLayout() || hasCustomCreationState) && (shouldShowLuzFields())">
           <label *ngIf="shouldShowLuzFields()">
             Data de Ativação CPE
 
@@ -308,7 +308,7 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two" *ngIf="(isProLayout() || hasCustomCreationState) && (shouldShowGasFields())">
+        <div class="status-sale-row status-sale-row--two" *ngIf="canViewSupplyDates && (isProLayout() || hasCustomCreationState) && (shouldShowGasFields())">
           <label *ngIf="shouldShowGasFields()">
             Data de Ativação CUI
 

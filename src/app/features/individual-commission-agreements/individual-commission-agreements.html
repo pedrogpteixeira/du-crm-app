@@ -1,7 +1,7 @@
 <section class="page">
   <section class="panel">
     <header class="section-toolbar">
-      <div><h2>Percentagens por membro</h2><p>Define os dois fatores de cálculo de cada parceiro por comercializadora.</p></div>
+      <div><h2>Percentagens por membro</h2><p>Define os dois fatores de cálculo de cada membro por comercializadora.</p></div>
       <button type="button" class="secondary view-action" (click)="refresh()" [disabled]="loading() || !!saving() || !!draftCount()"><span class="material-symbols-rounded" aria-hidden="true">refresh</span> Atualizar</button>
     </header>
     <div class="control-grid">
@@ -26,12 +26,12 @@
     @if(error()){<p role="alert" class="error">{{error()}}</p>}
   </section>
   @if(provider()==='portulogos-b2b'){
-    <div class="agreement-note"><span class="material-symbols-rounded" aria-hidden="true">info</span><span>Portulogos: nos contratos fixos de Luz BTN, o valor do parceiro é obtido diretamente da tabela de Condomínios ou Vantagem, conforme o segmento. Os fatores aplicam-se aos contratos indexados. Os contratos próprios de tarifário fixo aguardam confirmação da regra.</span></div>
+    <div class="agreement-note"><span class="material-symbols-rounded" aria-hidden="true">info</span><span>Portulogos B2B · Em Luz BTN, a potência determina o valor da tabela Condomínios ou Vantagem. Nos restantes casos, incluindo BTE, MT e potências sem valor tabelado, aplica-se a fórmula (consumo em kWh ÷ 1 000) × GO × referência × fator de pagamento.</span></div>
   }
   <section class="panel results-panel" [attr.aria-busy]="loading()">
     <header class="panel-header results-heading">
-      <div><h2>Membros da equipa</h2><p>{{providerName()}} · Os dois fatores determinam apenas o valor a pagar. Nos contratos próprios, o segundo fator é 50%.</p></div>
-      @if(!loading() && editableCount()){<span class="summary">{{count()}} / {{editableCount()}} com acordo</span>}
+      <div><h2>Membros da equipa</h2><p>{{providerName()}} · O cálculo usa os fatores do utilizador atribuído ao contrato.</p></div>
+      @if(!loading() && editableCount()){<span class="summary">{{count()}} / {{editableCount()}} configurados</span>}
     </header>
     @if(loading()){<app-loading-skeleton layout="table" [rows]="5" [columns]="5" [showHeader]="true" [minWidth]="960" gridColumns="29fr 19fr 19fr 16fr 17fr" />}
     @else if(rows().length){
@@ -39,51 +39,26 @@
         <thead><tr><th>Membro</th><th>Percentagem de referência</th><th>Fator de pagamento</th><th>Última alteração</th><th class="actions-cell">Ações</th></tr></thead>
         <tbody>
           @for(row of visible();track row.membershipId){
-            @for(kind of agreementKinds(row);track kind){
             <tr>
               <td><strong>{{row.name}}</strong><small>{{row.position}}</small>
-                @if(canEditOwn(row) && canEdit(row)){<small>{{kind==='own'?'Contratos próprios':'Acordo como parceiro'}}</small>}
               </td>
-              @if(kind==='partner'){
-              <td><div class="rate-input" [class.changed]="dirty(row,false)" [class.invalid-field]="invalid(row,false)||row.conflict"><input inputmode="decimal" [attr.aria-label]="'Percentagem de referência de '+row.name" [ngModel]="row.referenceDraft" (ngModelChange)="editReference(row,$event)" (keydown.enter)="save(row,false)" [disabled]="!!saving() || row.conflict" placeholder="Por definir" maxlength="6" /><span aria-hidden="true">%</span></div>
+              <td><div class="rate-input" [class.changed]="dirty(row)" [class.invalid-field]="invalid(row)||row.conflict"><input inputmode="decimal" [attr.aria-label]="'Percentagem de referência de '+row.name" [ngModel]="row.referenceDraft" (ngModelChange)="editReference(row,$event)" (keydown.enter)="save(row)" [disabled]="!!saving() || row.conflict" placeholder="Por definir" maxlength="6" /><span aria-hidden="true">%</span></div>
                 <div class="rate-feedback"></div>
               </td>
-              <td><div class="rate-input" [class.changed]="dirty(row,false)" [class.invalid-field]="invalid(row,false)||row.conflict"><input inputmode="decimal" [attr.aria-label]="'Percentagem de '+row.name" [ngModel]="row.draft" (ngModelChange)="edit(row,$event)" (keydown.enter)="save(row,false)" [disabled]="!!saving() || row.conflict" placeholder="Por definir" maxlength="6" /><span aria-hidden="true">%</span></div>
+              <td><div class="rate-input" [class.changed]="dirty(row)" [class.invalid-field]="invalid(row)||row.conflict"><input inputmode="decimal" [attr.aria-label]="'Percentagem de '+row.name" [ngModel]="row.draft" (ngModelChange)="edit(row,$event)" (keydown.enter)="save(row)" [disabled]="!!saving() || row.conflict" placeholder="Por definir" maxlength="6" /><span aria-hidden="true">%</span></div>
                 <div class="rate-feedback">
-                  @if(invalid(row,false)){<small class="invalid">Preenche os dois fatores (0–100) ou deixa ambos vazios.</small>}
+                  @if(invalid(row)){<small class="invalid">Preenche os dois fatores (0–100) ou deixa ambos vazios.</small>}
                   @else if(row.conflict){<small class="invalid">Atualiza a equipa.</small>}
-                  @else if(dirty(row,false)){<small class="pending-edit">Por guardar</small>}
+                  @else if(dirty(row)){<small class="pending-edit">Por guardar</small>}
                 </div>
               </td>
               
               <td>{{row.changedAt ? (row.changedAt | date:'dd/MM/yyyy HH:mm') : '—'}}</td>
               <td class="actions-cell"><div class="actions">
-                <button type="button" class="primary" (click)="save(row,false)" [disabled]="!!saving() || invalid(row,false) || !dirty(row,false) || row.conflict">{{saving()===row.membershipId+':partner'?'A guardar…':'Guardar'}}</button>
-                <button type="button" class="secondary" (click)="showHistory(row,false)" [disabled]="!!saving() || !row.revision">Histórico</button>
+                <button type="button" class="primary" (click)="save(row)" [disabled]="!!saving() || invalid(row) || !dirty(row) || row.conflict">{{saving()===row.membershipId?'A guardar…':'Guardar'}}</button>
+                <button type="button" class="secondary" (click)="showHistory(row)" [disabled]="!!saving() || !row.revision">Histórico</button>
               </div></td>
-              } @else if(kind==='own'){
-                <td><div class="rate-input" [class.changed]="dirty(row,true)" [class.invalid-field]="invalid(row,true)||row.conflict"><input inputmode="decimal" [attr.aria-label]="'Percentagem de referência dos contratos próprios de '+row.name" [ngModel]="row.ownDraft" (ngModelChange)="editOwn(row,$event)" (keydown.enter)="save(row,true)" [disabled]="!!saving() || row.conflict" placeholder="Por definir" maxlength="6" /><span aria-hidden="true">%</span></div><small>Contrato próprio</small></td>
-                <td><span class="automatic-rate">50%</span><small>Fator automático</small>
-                  @if(invalid(row,true)){<small class="invalid">Insere um valor entre 0 e 100.</small>}
-                  @else if(row.conflict){<small class="invalid">Atualiza a equipa.</small>}
-                  @else if(dirty(row,true)){<small class="pending-edit">Por guardar</small>}
-                </td>
-                <td>{{row.changedAt ? (row.changedAt | date:'dd/MM/yyyy HH:mm') : '—'}}</td>
-                <td class="actions-cell"><div class="actions">
-                  <button type="button" class="primary" (click)="save(row,true)" [disabled]="!!saving() || invalid(row,true) || !dirty(row,true) || row.conflict">{{saving()===row.membershipId+':own'?'A guardar…':'Guardar'}}</button>
-                  <button type="button" class="secondary" (click)="showHistory(row,true)" [disabled]="!!saving() || !row.revision">Histórico</button>
-                </div></td>
-              } @else {
-                <td><span class="automatic-rate">Contrato próprio</span><small>Sem acordo de parceiro</small></td>
-                <td><span class="automatic-remainder">50%</span></td>
-                <td>—</td>
-                <td class="actions-cell">
-                  @if(row.revision){<button type="button" class="secondary" (click)="showHistory(row)" [disabled]="!!saving()">Histórico</button>}
-                  @else {<span class="muted">—</span>}
-                </td>
-              }
             </tr>
-            }
           }
           @if(!visible().length){<tr><td colspan="5" class="empty">Nenhum membro encontrado.</td></tr>}
         </tbody>
@@ -94,11 +69,11 @@
   </section>
   @if(historyFor();as selected){
     <section class="panel history">
-      <header class="heading"><h2>Histórico · {{selected.name}} · {{providerName()}} @if(canEditOwn(selected) && canEdit(selected)){ · {{historyOwn()?'Contratos próprios':'Acordo como parceiro'}} }</h2><button class="secondary" (click)="closeHistory()">Fechar</button></header>
+      <header class="heading"><h2>Histórico · {{selected.name}} · {{providerName()}}</h2><button class="secondary" (click)="closeHistory()">Fechar</button></header>
       @if(historyBusy()){<app-loading-skeleton layout="table" [rows]="3" [columns]="4" />}
       @if(historyError()){<p class="error">{{historyError()}}</p>}
       @for(version of history()??[];track version.revision){
-        <div class="history-row"><strong>{{historyOwn() ? format(version.ownReferenceRateBps) + ' × 50%' : version.referenceRateBps == null && version.rateBps != null ? 'Acordo anterior: ' + format(version.rateBps) : format(version.referenceRateBps) + ' × ' + format(version.rateBps)}}</strong><span>Versão {{version.revision}}</span><span>{{version.changedAt | date:'dd/MM/yyyy HH:mm'}}</span><span>{{version.changedBy}}</span></div>
+        <div class="history-row"><strong>{{version.referenceRateBps == null && version.rateBps != null ? 'Acordo anterior: ' + format(version.rateBps) : format(version.referenceRateBps) + ' × ' + format(version.rateBps)}}</strong><span>Versão {{version.revision}}</span><span>{{version.changedAt | date:'dd/MM/yyyy HH:mm'}}</span><span>{{version.changedBy}}</span></div>
       }
       @if(history()?.length===0){<p class="empty">Sem alterações registadas.</p>}
     </section>

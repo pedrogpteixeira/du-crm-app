@@ -43,7 +43,7 @@ export interface ContractActivitySocketPayload {
 export interface ContractAssignmentCarrier {
   id?: string;
   teams?: unknown[];
-  followers?: unknown[];
+  isFollower?: boolean;
 }
 
 export function preserveContractAssignmentContext<
@@ -65,9 +65,7 @@ export function preserveContractAssignmentContext<
     ...(Array.isArray(current?.teams)
       ? { teams: current.teams }
       : {}),
-    ...(Array.isArray(current?.followers)
-      ? { followers: current.followers }
-      : {}),
+    isFollower: incoming.isFollower ?? current?.isFollower,
   } as T;
 }
 

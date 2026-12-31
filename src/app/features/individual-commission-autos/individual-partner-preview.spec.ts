@@ -31,7 +31,7 @@ describe('Partner-only commission preview', () => {
     component.start.set('2026-12-01');component.end.set('2026-12-31');
     component.calculate();fixture.detectChanges();
     const element=fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Pré-visualização dos parceiros');
+    expect(element.textContent).toContain('Pré-visualização dos membros');
     expect(element.textContent).toContain('309,60');
     expect(element.textContent).toContain('Tabela Vantagem');
     expect(element.textContent).not.toContain('Emitir Auto');

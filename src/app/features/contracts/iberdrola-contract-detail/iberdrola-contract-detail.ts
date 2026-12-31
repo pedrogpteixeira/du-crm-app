@@ -1,3 +1,7 @@
+import { canViewSupplyDates } from '../../../core/utils/contract-supply-dates';
+import {viewChild} from "@angular/core";
+import {ContractRegistration} from "../../../shared/components/contract-registration";
+import {ContractAssignee} from "../../../shared/components/contract-assignee";
 import { AttachmentRenameButton } from '../../../shared/components/attachment-rename-button/attachment-rename-button';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getContractCreateRouteByProvider } from '../../../core/config/contract-detail-route';
@@ -44,7 +48,6 @@ import { environment } from '../../../../environments/environment';
 
 import { getContractEnergyValidationError } from '../../../core/utils/contract-energy-validation';
 import { getContractFormValidationError } from '../../../core/utils/contract-field-formatting';
-import { resolveContractRegistrationFromUser } from '../../../core/utils/contract-registration';
 import { appendObservationHistory } from '../../../core/utils/observation-history';
 import {
   canMutateContractByBusinessRule,
@@ -190,7 +193,7 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
 
 @Component({
   selector: 'app-iberdrola-contract-detail',
-  imports: [AttachmentRenameButton, 
+  imports: [ContractRegistration, ContractAssignee,AttachmentRenameButton, 
     LoadingSkeleton,
     ContractDeleteConfirmModal,
     EditableSelectCombobox,
@@ -208,6 +211,11 @@ import { ContractDeleteConfirmModal } from '../../../shared/components/contract-
   styleUrl: './iberdrola-contract-detail.scss',
 })
 export class IberdrolaContractDetail implements OnInit {
+  get canViewSupplyDates(): boolean {
+    const user = this.auth.getCurrentUser();
+    return canViewSupplyDates(user?.role, user?.id);
+  }
+
   private readonly fileAccess = inject(FileAccessService);
   private readonly documentPreview = inject(DocumentPreviewService);
   readonly qualityControlBackofficeOptions = QUALITY_CONTROL_BACKOFFICE_OPTIONS;
@@ -261,6 +269,8 @@ export class IberdrolaContractDetail implements OnInit {
 
   isLoading = false;
   isSaving = false;
+  readonly assignee = viewChild(ContractAssignee);
+  get editingAssignmentOnly(): boolean { return !!this.assignee()?.limited(); }
   isEditing = false;
   isSuperAdmin = false;
   isRequiredTeamMember = false;
@@ -905,6 +915,10 @@ export class IberdrolaContractDetail implements OnInit {
   }
 
   startEditing(): void {
+    if (!this.canEditContract) {
+      this.assignee()?.beginLimited();
+      return;
+    }
     if (!this.canEditContract || !this.contract) {
       return;
     }
@@ -917,49 +931,16 @@ export class IberdrolaContractDetail implements OnInit {
     this.selectedFiles = [];
 
     this.isEditing = true;
-    this.syncRegistrationFromAssignedUser();
 
     this.errorMessage = '';
     this.successMessage = '';
   }
 
-  private syncRegistrationFromAssignedUser(): void {
-    const assignedUserId = this.contract?.user?.id;
-
-    if (!assignedUserId) {
-      return;
-    }
-
-    const applyRegistration = (users: ReturnType<UserService['getAssignableUsersSnapshot']>): void => {
-      if (!this.isEditing || this.contract?.user?.id !== assignedUserId) {
-        return;
-      }
-
-      const assignedUser = users.find((user) => user.id === assignedUserId);
-
-      if (!assignedUser) {
-        return;
-      }
-
-      const registration = resolveContractRegistrationFromUser(assignedUser);
-      this.editForm.codigoRegistoCE = registration.codigoRegistoCE;
-      this.editForm.nomeRegistoCE = registration.nomeRegistoCE;
-    };
-
-    const cachedUsers = this.userService.getAssignableUsersSnapshot();
-
-    if (cachedUsers.some((user) => user.id === assignedUserId)) {
-      applyRegistration(cachedUsers);
-      return;
-    }
-
-    this.userService.getAssignableUsers().subscribe({
-      next: applyRegistration,
-      error: () => undefined,
-    });
-  }
 
   cancelEditing(): void {
+    const limited = this.editingAssignmentOnly;
+    this.assignee()?.reset();
+    if (limited) return;
     if (this.contract) {
       this.initializeEditForm(this.contract);
       this.dataBaixaBackendInvalid = false;
@@ -1035,112 +1016,116 @@ export class IberdrolaContractDetail implements OnInit {
   }
 
   saveChanges(): void {
-    if (!this.canEditContract || !this.contract || !this.contractId) {
-      return;
-    }
+    const limited = this.editingAssignmentOnly;
+    if (!this.contract || !this.contractId || this.isSaving || (!limited && !this.canEditContract)) return;
+    const userId = this.assignee()?.change();
+    const payload: UpdateIberdrolaContractRequest = limited ? {} : this.buildPatchPayload();
+    if (!limited && (!userId || Object.keys(payload).length)) {
+      if (!this.validateCancellationReasonRequirement()) {
+        return;
+      }
 
-    if (!this.validateCancellationReasonRequirement()) {
-      return;
-    }
+      if (!this.validateDataRegistoRequirement()) {
+        return;
+      }
 
-    if (!this.validateDataRegistoRequirement()) {
-      return;
-    }
+      if (!this.validateActivationDateRequirement()) {
+        return;
+      }
 
-    if (!this.validateActivationDateRequirement()) {
-      return;
-    }
+      if (!this.validateTerminationDateRequirement()) {
+        return;
+      }
 
-    if (!this.validateTerminationDateRequirement()) {
-      return;
-    }
+      if (!this.editForm.nomeClienteEmpresa.trim()) {
+        this.showError('O nome do cliente é obrigatório.');
 
-    if (!this.editForm.nomeClienteEmpresa.trim()) {
-      this.showError('O nome do cliente é obrigatório.');
+        return;
+      }
 
-      return;
-    }
+      if (!this.editForm.nif) {
+        this.showError('O NIF é obrigatório.');
 
-    if (!this.editForm.nif) {
-      this.showError('O NIF é obrigatório.');
+        return;
+      }
 
-      return;
-    }
+      if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
+        this.showError('O telefone deve ter exatamente 9 dígitos.');
+        return;
+      }
 
-    if (!/^\d{9}$/.test(String(this.editForm.telefone ?? ''))) {
-      this.showError('O telefone deve ter exatamente 9 dígitos.');
-      return;
-    }
+      if (!this.shouldShowLuzFields() && (this.editForm.PEL || this.editForm.PELPlus)) {
+        this.showError('PEL e PEL Plus só podem ser utilizados em produtos com Luz.');
+        return;
+      }
 
-    if (!this.shouldShowLuzFields() && (this.editForm.PEL || this.editForm.PELPlus)) {
-      this.showError('PEL e PEL Plus só podem ser utilizados em produtos com Luz.');
-      return;
-    }
+      if (!this.shouldShowGasFields() && this.editForm.MGI) {
+        this.showError('MGI só pode ser utilizado em produtos com Gás.');
+        return;
+      }
 
-    if (!this.shouldShowGasFields() && this.editForm.MGI) {
-      this.showError('MGI só pode ser utilizado em produtos com Gás.');
-      return;
-    }
+      if (this.editForm.PEL && this.editForm.PELPlus) {
+        this.showError('PEL e PEL Plus não podem estar ativos em simultâneo.');
+        return;
+      }
 
-    if (this.editForm.PEL && this.editForm.PELPlus) {
-      this.showError('PEL e PEL Plus não podem estar ativos em simultâneo.');
-      return;
-    }
+      const energyValidationError = getContractEnergyValidationError({
+        requiresElectricity: this.shouldShowLuzFields(),
+        requiresGas: this.shouldShowGasFields(),
+        cpe: this.editForm.cpe,
+        cui: this.editForm.cui,
+        potencia: this.editForm.potencia,
+        escalao: this.editForm.escalao,
+        cicloHorario: this.editForm.cicloHorario,
+      });
 
-    const energyValidationError = getContractEnergyValidationError({
-      requiresElectricity: this.shouldShowLuzFields(),
-      requiresGas: this.shouldShowGasFields(),
-      cpe: this.editForm.cpe,
-      cui: this.editForm.cui,
-      potencia: this.editForm.potencia,
-      escalao: this.editForm.escalao,
-      cicloHorario: this.editForm.cicloHorario,
-    });
+      if (energyValidationError) {
+        this.showError(energyValidationError);
+        return;
+      }
 
-    if (energyValidationError) {
-      this.showError(energyValidationError);
-      return;
-    }
+      if (this.editForm.email.trim() && !this.isValidEmail(this.editForm.email)) {
+        this.showError('Indica um email válido.');
 
-    if (this.editForm.email.trim() && !this.isValidEmail(this.editForm.email)) {
-      this.showError('Indica um email válido.');
+        return;
+      }
 
-      return;
-    }
+      const campaignValue = this.getCurrentCampaignValue();
 
-    const campaignValue = this.getCurrentCampaignValue();
+      if (!campaignValue) {
+        this.showError(
+          this.campaignSelectionMode === 'other'
+            ? 'O nome da campanha é obrigatório.'
+            : 'É obrigatório selecionar uma campanha.',
+        );
 
-    if (!campaignValue) {
-      this.showError(
-        this.campaignSelectionMode === 'other'
-          ? 'O nome da campanha é obrigatório.'
-          : 'É obrigatório selecionar uma campanha.',
+        return;
+      }
+
+      const fieldValidationError = getContractFormValidationError(
+        this.editForm as unknown as Record<string, unknown>,
+        {
+          requireCommercialChoices: true,
+          originalElectronicInvoice: this.originalEditForm,
+          validateCpe: this.shouldShowLuzFields(),
+          validateCui: this.shouldShowGasFields(),
+          ibanMode: 'international',
+        },
       );
 
+      if (fieldValidationError) {
+        this.showError(fieldValidationError);
+        return;
+      }
+    }
+    if (userId) Object.assign(payload, { userId });
+    if (limited && !userId) {
+      this.assignee()?.reset();
       return;
     }
-
-    const fieldValidationError = getContractFormValidationError(
-      this.editForm as unknown as Record<string, unknown>,
-      {
-        requireCommercialChoices: true,
-        originalElectronicInvoice: this.originalEditForm,
-        validateCpe: this.shouldShowLuzFields(),
-        validateCui: this.shouldShowGasFields(),
-        ibanMode: 'international',
-      },
-    );
-
-    if (fieldValidationError) {
-      this.showError(fieldValidationError);
-      return;
-    }
-
-    const payload = this.buildPatchPayload();
-
     const hasContractChanges = Object.keys(payload).length > 0;
 
-    const hasFiles = this.selectedFiles.length > 0;
+    const hasFiles = !limited && this.selectedFiles.length > 0;
 
     if (!hasContractChanges && !hasFiles) {
       this.showSuccess('Não existem alterações para guardar.');
@@ -1203,6 +1188,7 @@ export class IberdrolaContractDetail implements OnInit {
       )
       .subscribe({
         next: ({ contract: updatedContract, uploadFailed, uploadError }: SaveContractResult) => {
+          this.assignee()?.reset();
           const normalizedContract = this.normalizeContractResponse(updatedContract);
 
           this.contract = normalizedContract;
@@ -1279,6 +1265,7 @@ export class IberdrolaContractDetail implements OnInit {
   }
 
   private validateActivationDateRequirement(): boolean {
+    if (!this.canViewSupplyDates) return true;
     const validation = getEnergyActivationDateValidation(
       this.editForm.estado,
       this.editForm.tipoProduto,
@@ -1302,6 +1289,7 @@ export class IberdrolaContractDetail implements OnInit {
   }
 
   private validateTerminationDateRequirement(): boolean {
+    if (!this.canViewSupplyDates) return true;
     const validation = getTerminationDateValidation(
       'iberdrola',
       this.editForm.estado,
@@ -1842,9 +1830,7 @@ export class IberdrolaContractDetail implements OnInit {
       return true;
     }
 
-    return (contract.followers ?? []).some((follower) => {
-      return follower.id === this.currentUserId;
-    });
+    return contract.isFollower === true;
   }
 
   private normalizeContractResponse(
@@ -2211,28 +2197,28 @@ export class IberdrolaContractDetail implements OnInit {
       this.originalEditForm.dataRegisto,
     );
 
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataAtivacaoCPE',
       this.editForm.dataAtivacaoCPE,
       this.originalEditForm.dataAtivacaoCPE,
     );
 
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataBaixaCPE',
       this.editForm.dataBaixaCPE,
       this.originalEditForm.dataBaixaCPE,
     );
 
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataAtivacaoCUI',
       this.editForm.dataAtivacaoCUI,
       this.originalEditForm.dataAtivacaoCUI,
     );
 
-    assignChangedContractLifecycleDate(
+    if (this.canViewSupplyDates) assignChangedContractLifecycleDate(
       payload,
       'dataBaixaCUI',
       this.editForm.dataBaixaCUI,

@@ -44,7 +44,7 @@
             <strong>{{ warning.previousClientName || warning.previousContractId }}</strong>
           </div>
 
-          <div>
+          <div *ngIf="warning.referenceDate">
             <span>Data de referência</span>
             <strong>
               {{ formatDate(warning.referenceDate) }} ·

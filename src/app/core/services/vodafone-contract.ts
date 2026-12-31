@@ -160,7 +160,7 @@ export interface VodafoneContractDetail {
 
   user: VodafoneContractUser | null;
   teams: VodafoneContractTeam[];
-  followers: VodafoneContractFollower[];
+  isFollower?: boolean;
   createdAt: string;
   updatedAt: string;
 

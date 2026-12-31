@@ -188,7 +188,7 @@ export interface PortulogosContractDetail {
 
   user: PortulogosContractUser | null;
   teams: PortulogosContractTeam[];
-  followers: PortulogosContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

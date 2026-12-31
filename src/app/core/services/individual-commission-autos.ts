@@ -23,7 +23,7 @@ export interface IndividualAutoSummary extends IndividualAutoFilters {
 }
 export interface IndividualAutoDetail extends IndividualAutoSummary {items:IndividualAutoItem[];paymentLedger?:IndividualPaymentLedger|null;paymentLedgerError?:string}
 export interface IndividualAutoPreview extends Omit<IndividualAutoDetail,'id'|'createdAt'> {
-  canEmit?:true;fingerprint:string;issues:{contractId:string;clientName?:string;status:string;message:string}[];
+  emptyReason?:string;canEmit?:true;fingerprint:string;issues:{contractId:string;clientName?:string;status:string;message:string}[];
 }
 export interface IndividualPartnerDraftItem {
   contractId:string; clientName?:string; memberName?:string; memberUserId:string|null; activationDate?:string;

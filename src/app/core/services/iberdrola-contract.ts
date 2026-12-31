@@ -237,7 +237,7 @@ export interface IberdrolaContractDetail {
 
   user: IberdrolaContractUser | null;
   teams: IberdrolaContractTeam[];
-  followers: IberdrolaContractFollower[];
+  isFollower?: boolean;
   createdAt: string;
   updatedAt: string;
 

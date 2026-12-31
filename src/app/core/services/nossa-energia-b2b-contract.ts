@@ -184,7 +184,7 @@ export interface NossaEnergiaB2BContractDetail {
 
   user: NossaEnergiaB2BContractUser | null;
   teams: NossaEnergiaB2BContractTeam[];
-  followers: NossaEnergiaB2BContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

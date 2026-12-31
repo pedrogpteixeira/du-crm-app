@@ -244,7 +244,7 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two" *ngIf="(isProLayout() || hasCustomCreationState || isTerminationState) && (shouldShowLuzFields())">
+        <div class="status-sale-row status-sale-row--two" *ngIf="canViewSupplyDates && (isProLayout() || hasCustomCreationState || isTerminationState) && (shouldShowLuzFields())">
           <label *ngIf="shouldShowLuzFields()">
             Data de Ativação CPE<span *ngIf="isTerminationState && activationDateValidation.requireCpe"> *</span>
 
@@ -257,7 +257,7 @@
           </label>
         </div>
 
-        <div class="status-sale-row status-sale-row--two" *ngIf="(isProLayout() || hasCustomCreationState || isTerminationState) && (shouldShowGasFields())">
+        <div class="status-sale-row status-sale-row--two" *ngIf="canViewSupplyDates && (isProLayout() || hasCustomCreationState || isTerminationState) && (shouldShowGasFields())">
           <label *ngIf="shouldShowGasFields()">
             Data de Ativação CUI<span *ngIf="isTerminationState && activationDateValidation.requireCui"> *</span>
 
@@ -292,10 +292,10 @@
         </label>
         </div>
 
-        <small *ngIf="isTerminationState && !activationDateValidation.valid" class="error-message" role="alert">
+        <small *ngIf="canViewSupplyDates && isTerminationState && !activationDateValidation.valid" class="error-message" role="alert">
           {{ activationDateValidation.message }}
         </small>
-        <small *ngIf="isTerminationState && !terminationDateValidation.valid" class="error-message" role="alert">
+        <small *ngIf="canViewSupplyDates && isTerminationState && !terminationDateValidation.valid" class="error-message" role="alert">
           {{ terminationDateValidation.message }}
         </small>
 

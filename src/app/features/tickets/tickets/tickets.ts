@@ -363,9 +363,7 @@ export class Tickets implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (ticket) => {
-          const isFollower = ticket.followers.some(
-            (follower) => follower.id === this.currentUserId,
-          );
+          const isFollower = ticket.isFollower === true;
 
           if (!isFollower) {
             this.removeTicket(ticketId);

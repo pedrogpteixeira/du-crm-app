@@ -1,3 +1,5 @@
+import { Auth } from '../../core/services/auth';
+import { canViewSupplyDates } from '../../core/utils/contract-supply-dates';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -37,6 +39,11 @@ export function beneficiaryTotals(items:IndividualAutoItem[], formulaVersion=1){
   templateUrl:'./individual-commission-autos.html',styleUrls: ['./individual-commission-common.scss', './individual-commission-autos.scss']
 })
 export class IndividualCommissionAutos {
+  private readonly auth = inject(Auth);
+  get showActivation(): boolean {
+    const user = this.auth.getCurrentUser();
+    return canViewSupplyDates(user?.role, user?.id);
+  }
   private readonly api=inject(IndividualCommissionAutosService);
   private readonly agreements=inject(IndividualCommissionAgreementsService);
   private readonly destroy=inject(DestroyRef);

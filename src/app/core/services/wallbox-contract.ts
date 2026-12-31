@@ -291,7 +291,7 @@ export interface WallboxContractDetail {
 
   user: WallboxContractUser | null;
   teams: WallboxContractTeam[];
-  followers: WallboxContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

@@ -940,7 +940,7 @@ export class TicketDetail implements OnInit {
 
     this.canEditTicket =
       this.ticket.userId === this.currentUserId ||
-      this.ticket.followers.some((follower) => follower.id === this.currentUserId);
+      this.ticket.isFollower === true;
   }
 
   private applyContractAccessFromTicket(ticket: TicketDetailModel): void {
@@ -1252,7 +1252,7 @@ export class TicketDetail implements OnInit {
         payload.estado &&
         payload.prioridade &&
         hasUser &&
-        Array.isArray(payload.followers) &&
+        typeof payload.isFollower === 'boolean' &&
         Array.isArray(payload.anexos ?? payload.documentos),
     );
   }

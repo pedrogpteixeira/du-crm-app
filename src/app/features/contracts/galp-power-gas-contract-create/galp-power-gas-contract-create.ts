@@ -1,3 +1,4 @@
+import { canViewSupplyDates } from '../../../core/utils/contract-supply-dates';
 import { canChooseContractCreationState, resolveContractCreationState, contractCreationStateError, contractCreationStateFields, cancellationReasonsFor, isContractCancellationState } from '../../../core/utils/contract-creation-state';
 import { LoadingSkeleton } from '../../../shared/components/loading-skeleton/loading-skeleton';
 import { getEnergyActivationDateValidation, getDataAtivacaoBackendMessage, isDataAtivacaoRequiredError } from '../../../core/config/contract-data-ativacao';
@@ -107,6 +108,11 @@ import { canAccessInternalObservations as hasInternalObservationsAccess } from '
   styleUrl: './galp-power-gas-contract-create.scss',
 })
 export class GalpPowerGasContractCreate implements OnInit {
+  get canViewSupplyDates(): boolean {
+    const user = this.auth.getCurrentUser();
+    return canViewSupplyDates(user?.role, user?.id);
+  }
+
   readonly qualityControlBackofficeOptions = QUALITY_CONTROL_BACKOFFICE_OPTIONS;
   private readonly clientService = inject(ClientService);
 
@@ -943,7 +949,7 @@ export class GalpPowerGasContractCreate implements OnInit {
       return;
     }
 
-    if (this.isTerminationState) {
+    if (this.canViewSupplyDates && this.isTerminationState) {
       const activation = this.activationDateValidation;
       const termination = this.terminationDateValidation;
       if (!activation.valid || !termination.valid) {
@@ -1219,12 +1225,12 @@ export class GalpPowerGasContractCreate implements OnInit {
 
     if (this.isTerminationState) {
       if (this.shouldShowLuzFields()) {
-        this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
-        this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
+        if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
+        if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
       }
       if (this.shouldShowGasFields()) {
-        this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
-        this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
+        if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
+        if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
       }
     }
 
@@ -1334,13 +1340,13 @@ export class GalpPowerGasContractCreate implements OnInit {
 
     this.addIfFilled(payload, 'dataRegisto', this.contractForm.dataRegisto);
 
-    this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataAtivacaoCPE', this.contractForm.dataAtivacaoCPE);
 
-    this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataBaixaCPE', this.contractForm.dataBaixaCPE);
 
-    this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataAtivacaoCUI', this.contractForm.dataAtivacaoCUI);
 
-    this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
+    if (this.canViewSupplyDates) this.addIfFilled(payload, 'dataBaixaCUI', this.contractForm.dataBaixaCUI);
 
     this.addIfFilled(payload, 'email', this.contractForm.email);
 

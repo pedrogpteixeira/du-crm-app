@@ -3,6 +3,7 @@ import { Routes } from '@angular/router';
 import { autosLandingGuard, individualCommissionAdminGuard, individualCommissionScopeGuard } from './core/guards/individual-commission-scope.guard';
 import { supplyPointReentryGuard } from './core/guards/supply-point-reentry.guard';
 import { authGuard } from './core/guards/auth-guard';
+import { dashboardLandingGuard } from './core/guards/dashboard-landing-guard';
 import { repsolBrokerAccessGuard } from './core/guards/repsol-broker-access-guard';
 import { guestGuard } from './core/guards/guest-guard';
 import { roleIncludesGuard } from './core/guards/role-includes-guard';
@@ -43,6 +44,12 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./layout/home-layout/home-layout').then((m) => m.HomeLayout),
     children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        canActivate: [dashboardLandingGuard],
+        children: [],
+      },
       {
         path: 'dashboard',
         canActivate: [roleIncludesGuard],
@@ -879,7 +886,7 @@ export const routes: Routes = [
   },
   {
     path: '',
-    redirectTo: 'home/dashboard',
+    redirectTo: 'home',
     pathMatch: 'full',
   },
   {

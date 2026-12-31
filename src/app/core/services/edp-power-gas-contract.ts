@@ -184,7 +184,7 @@ export interface EdpPowerGasContractDetail {
 
   user: EdpPowerGasContractUser | null;
   teams: EdpPowerGasContractTeam[];
-  followers: EdpPowerGasContractFollower[];
+  isFollower?: boolean;
 
   createdAt: string;
   updatedAt: string;

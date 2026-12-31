@@ -215,7 +215,7 @@ export interface MeoEnergiasContractDetail extends MeoHistoricalAssignment {
 
   user: MeoEnergiasContractUser | null;
   teams: MeoEnergiasContractTeam[];
-  followers: MeoEnergiasContractFollower[];
+  isFollower?: boolean;
   createdAt: string;
   updatedAt: string;
 

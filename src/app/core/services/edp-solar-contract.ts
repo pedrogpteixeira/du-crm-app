@@ -136,7 +136,7 @@ export interface EdpSolarContract {
   userId?: string;
   user?: EdpSolarContractListUser | null;
   teams?: EdpSolarContractTeam[];
-  followers?: EdpSolarContractFollower[];
+  isFollower?: boolean;
   createdAt?: string;
   updatedAt?: string;
 
